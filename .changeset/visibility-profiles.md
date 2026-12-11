@@ -22,6 +22,12 @@ with todos, draft content and a draft watermark.
   its own `RenderCtx` must add them.
 - **`composeDocument` takes an optional trailing `visibility` argument** (default
   `client`, drafts hidden). Callers must pre-filter the tree with `filterVisible`.
+- **`todo` and `todo-summary` are engine-managed.** A template's own `todo`
+  component, or an alias of it, is dropped in client renders in every form
+  (inline, leaf, container), and its uses are lint errors in the client profile.
+- **Directive lines inside fenced code blocks are no longer parsed as
+  directives.** A `:::` or `::name` line in a backtick or tilde fence stays literal
+  text.
 
 **New**
 
@@ -33,6 +39,10 @@ with todos, draft content and a draft watermark.
   `audience=internal|client|all` and `draft` on any directive, including includes
   (which hide the whole file). Hidden content is removed before diagrams and
   LaTeX, so it leaves no text and no table-of-contents entry.
+- Alias `defaults` may set `audience` and `draft` (an always-internal alias such
+  as `private: { extends: base.callout, defaults: { audience: internal } }`); the
+  directive's own attributes win, and `druck doctor` reports an invalid
+  `audience` in defaults.
 - `:todo[text]{who=name}` and `::todo-summary` (internal profile only), the
   `todo` colour token, the `\druckTodoBox{who}{text}` hook and
   `\druckTodoSummaryTitle` (default "Open items").
