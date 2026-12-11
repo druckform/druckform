@@ -8,7 +8,7 @@ import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { parseDocument } from "../parse/parser.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
-import { filterVisible } from "../parse/visibility.js";
+import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
 import type {
   Finding,
   ParsedDocument,
@@ -218,6 +218,24 @@ export async function renderCommand(
   }
 
   const resolved = await resolveTemplate(templateName, all);
+  // An invalid audience in a component's defaults would leave its content visible.
+  const badDefaults = invalidAudienceDefaults(resolved.components);
+  if (badDefaults.length > 0) {
+    emitResult(
+      withWarnings(
+        {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: { summary: badDefaults[0]?.message ?? "", findings: badDefaults },
+          profile,
+        },
+        doc,
+      ),
+      json,
+    );
+    process.exit(1);
+  }
   // Effective style = template's declared style, with the external --style merged on top.
   const externalStyle = stylePath ? loadStyle(stylePath) : undefined;
   const styleConfig = mergeStyle(resolved.style, externalStyle);

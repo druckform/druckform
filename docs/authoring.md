@@ -106,8 +106,8 @@ Or be marked as a draft.
 - On `::include`, the attributes hide the whole included file.
 - Nesting applies: content inside a hidden node is hidden too.
 - `internal`, `draft`, `raw` and `include` are reserved directive names. `audience` and `draft` are reserved parameter names; the engine removes them before a component sees its params, and `druck doctor` reports a component that declares one.
-- A template alias may set them in its `defaults`, e.g. `private: { extends: base.callout, defaults: { variant: info, audience: internal } }` makes every `:::private` internal. An attribute on the directive itself wins over the default. `druck doctor` reports an invalid `audience` in defaults.
-- Directive lines inside fenced code are literal text: a `:::` or `::name` line in a code block neither opens nor closes a directive, so code samples can show directive syntax.
+- A template alias may set them in its `defaults`, e.g. `private: { extends: base.callout, defaults: { variant: info, audience: internal } }` makes every `:::private` internal. An attribute on the directive itself wins over the default. An invalid `audience` in defaults is an error in `render` and `lint` (and `druck doctor`).
+- Directive lines inside fenced code are literal text: a `:::` or `::name` line in a code block neither opens nor closes a directive, so code samples can show directive syntax. A code fence left open at the end of a file keeps every directive after it literal, so `render` warns and `lint` fails with `unclosed code fence (opened at line N)`.
 
 | Rule | Hidden when |
 |---|---|

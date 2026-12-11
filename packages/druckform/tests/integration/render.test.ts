@@ -335,6 +335,73 @@ describe("render integration", () => {
     });
   });
 
+  describe("residual leak paths", () => {
+    async function render(template: string, file: string) {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      vi.mocked(runTectonic).mockClear();
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await renderCommand(
+        template,
+        STYLES,
+        path.join(FIXTURES, "documents", file),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-residual.pdf"),
+        true,
+        { profile: "client" },
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("fails on an invalid audience in a component's defaults", async () => {
+      const { out, exits } = await render("aliasaudiencetypo", "alias-typo.md");
+      expect(exits).toEqual([1]);
+      expect(out.status).toBe("error");
+      expect(out.profile.name).toBe("client");
+      expect(out.error.findings).toEqual([
+        {
+          severity: "error",
+          component: "intern",
+          message:
+            "component 'intern': audience must be 'internal', 'client' or 'all' (got 'intrnal')",
+        },
+      ]);
+      expect(runTectonic).not.toHaveBeenCalled();
+    });
+
+    it("renders with valid component defaults", async () => {
+      const { out, exits } = await render("aliasvis", "valid.md");
+      expect(exits).toEqual([]);
+      expect(out.status).toBe("ok");
+    });
+
+    it("warns about an unclosed fence and still produces the PDF", async () => {
+      const { out, exits } = await render("base", "unclosed-fence.md");
+      expect(exits).toEqual([]);
+      expect(out.status).toBe("ok");
+      expect(out.warnings).toEqual([
+        {
+          severity: "warning",
+          component: "document",
+          message: "unclosed code fence (opened at line 7)",
+          file: "unclosed-fence.md",
+          line: 7,
+        },
+      ]);
+    });
+  });
+
   describe("visibility warnings", () => {
     it("keeps every todo form, alias-defaulted audience and fenced ::: out of the client tex", async () => {
       process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");

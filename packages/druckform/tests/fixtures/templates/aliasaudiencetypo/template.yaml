@@ -1,0 +1,7 @@
+name: aliasaudiencetypo
+description: "Fixture: an alias whose defaults misspell the audience value."
+extends: report
+components:
+  intern:
+    extends: base.callout
+    defaults: { variant: info, audience: intrnal }

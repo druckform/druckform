@@ -4,7 +4,11 @@ import { DocumentError, documentErrorToFinding } from "../parse/document-error.j
 import { validateFrontmatter } from "../parse/frontmatter.js";
 import { parseDocument } from "../parse/parser.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
-import { stripEngineAttrs } from "../parse/visibility.js";
+import {
+  escalateUnclosedFences,
+  invalidAudienceDefaults,
+  stripEngineAttrs,
+} from "../parse/visibility.js";
 import type {
   ASTNode,
   Finding,
@@ -166,7 +170,21 @@ export async function lintCommand(
   }
 
   const resolved = await resolveTemplate(templateName, all);
-  const findings: Finding[] = [...doc.findings];
+  // An invalid audience in a component's defaults would leave its content visible.
+  const badDefaults = invalidAudienceDefaults(resolved.components);
+  if (badDefaults.length > 0) {
+    emitLint(
+      {
+        schemaVersion: "1",
+        ok: false,
+        findings: [...escalateUnclosedFences(doc.findings), ...badDefaults],
+        profile,
+      },
+      json,
+    );
+    process.exit(1);
+  }
+  const findings: Finding[] = escalateUnclosedFences(doc.findings);
 
   // Validate component names and required params recursively (handles nested blocks)
   lintNodes(doc.nodes, resolved, findings, doc.rootFile ? path.dirname(doc.rootFile) : undefined);

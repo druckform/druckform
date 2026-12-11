@@ -1,4 +1,4 @@
-import type { ASTNode, ResolvedComponentEntry, Visibility } from "../sdk/types.js";
+import type { ASTNode, Finding, ResolvedComponentEntry, Visibility } from "../sdk/types.js";
 import { DocumentError } from "./document-error.js";
 
 /** Attributes the engine interprets on any directive; never passed to components. */
@@ -65,6 +65,36 @@ export function assertValidAudience(
     file,
     line,
   );
+}
+
+/** Message prefix of the finding for a code fence left open at the end of a file. */
+export const UNCLOSED_FENCE_MESSAGE = "unclosed code fence";
+
+/** Lint is the delivery gate: an unclosed fence (a warning at parse time) is an error there. */
+export function escalateUnclosedFences(findings: Finding[]): Finding[] {
+  return findings.map((f) =>
+    f.component === "document" && f.message.startsWith(UNCLOSED_FENCE_MESSAGE)
+      ? { ...f, severity: "error" }
+      : f,
+  );
+}
+
+/** One error finding per resolved component whose defaults carry an invalid `audience`. */
+export function invalidAudienceDefaults(components: ComponentMap): Finding[] {
+  const out: Finding[] = [];
+  for (const [name, entry] of Object.entries(components)) {
+    try {
+      assertValidAudience(engineAttrsFrom(entry.defaults));
+    } catch (err) {
+      if (!(err instanceof DocumentError)) throw err;
+      out.push({
+        severity: "error",
+        component: name,
+        message: `component '${name}': ${err.message}`,
+      });
+    }
+  }
+  return out;
 }
 
 /**

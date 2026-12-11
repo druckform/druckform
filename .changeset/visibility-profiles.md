@@ -18,6 +18,10 @@ with todos, draft content and a draft watermark.
   an error.
 - **An invalid `audience` value is an error** in `render` and `lint`. Only
   `internal`, `client` and `all` are accepted.
+- **An invalid `audience` in a template's component defaults is an error** in
+  `render` and `lint` (it used to be reported only by `druck doctor`).
+- **An unclosed code fence is a lint error and a render warning.** It keeps every
+  directive after it literal, including `:::internal` blocks.
 - **`RenderCtx` gains required `profile` and `includeDrafts`.** Code that builds
   its own `RenderCtx` must add them.
 - **`composeDocument` takes an optional trailing `visibility` argument** (default

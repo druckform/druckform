@@ -10,7 +10,7 @@ import {
   expandInclude,
   warnUnterminated,
 } from "./include.js";
-import { assertValidAudience } from "./visibility.js";
+import { UNCLOSED_FENCE_MESSAGE, assertValidAudience } from "./visibility.js";
 
 export { RESERVED_DIRECTIVES } from "./visibility.js";
 
@@ -35,6 +35,17 @@ function embedTarget(line: string): string | undefined {
   return IMAGE_EMBED_RE.exec(line)?.[1];
 }
 
+/** Warning for a fenced code block still open at the end of its file. */
+function unclosedFenceFinding(line: number, file: string | undefined): Finding {
+  return {
+    severity: "warning",
+    component: "document",
+    message: `${UNCLOSED_FENCE_MESSAGE} (opened at line ${line})`,
+    ...(file !== undefined && { file }),
+    line,
+  };
+}
+
 export function parseDocument(filePath: string): ParsedDocument {
   const rootFile = path.resolve(filePath);
   const ctx = createIncludeContext(rootFile);
@@ -50,13 +61,13 @@ export function parseMarkdownString(content: string): ParsedDocument {
   const { text, lineMap, unterminated } = stripHtmlComments(content);
   const lines = text.split("\n");
   const { frontmatter, bodyStart } = extractFrontmatter(lines);
-  const [nodes] = parseLines(lines, bodyStart, lineMap);
   const findings: Finding[] = unterminated.map((line) => ({
     severity: "warning",
     component: "document",
     message: "unterminated HTML comment",
     line,
   }));
+  const [nodes] = parseLines(lines, bodyStart, lineMap, undefined, undefined, findings);
   return { nodes, frontmatter, files: [], findings };
 }
 
@@ -77,6 +88,7 @@ function parseLines(
   lineMap: number[],
   file?: string,
   scope?: IncludeScope,
+  sink: Finding[] | undefined = scope?.ctx.findings,
 ): [ASTNode[], number] {
   // Original 1-based source line of output line index `idx`.
   const srcLine = (idx: number) => lineMap[idx] ?? idx + 1;
@@ -90,6 +102,7 @@ function parseLines(
   let textStartLine = srcLine(i);
   // Open fenced-code run: directive syntax inside fenced code stays literal text.
   let fence: string | null = null;
+  let fenceLine = 0;
 
   const flushText = () => {
     const raw = textBuf.join("\n");
@@ -109,6 +122,7 @@ function parseLines(
     const inFence = fence !== null;
     if (fence === null) {
       fence = FENCE_OPEN_RE.exec(line)?.[1] ?? null;
+      if (fence !== null) fenceLine = srcLine(i);
     } else if (closesFence(line, fence)) {
       fence = null;
     }
@@ -151,7 +165,7 @@ function parseLines(
         textStartLine = srcLine(i);
         continue;
       }
-      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope);
+      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope, sink);
       i = closedAt + 1; // skip the closing :::
       nodes.push({
         type: "component",
@@ -218,5 +232,7 @@ function parseLines(
   }
 
   flushText();
+  // A fence that runs to the end of the file swallows every directive after it as literal code.
+  if (fence !== null) sink?.push(unclosedFenceFinding(fenceLine, relFile()));
   return [nodes, i];
 }

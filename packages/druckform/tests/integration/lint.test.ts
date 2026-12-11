@@ -268,6 +268,61 @@ describe("lint integration", () => {
     });
   });
 
+  describe("residual leak paths", () => {
+    async function lintWith(template: string, file: string) {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await lintCommand(template, path.join(FIXTURES, "documents", file), undefined, true, false, {
+        profile: "client",
+      }).catch(() => {});
+      vi.restoreAllMocks();
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("fails on an invalid audience in a component's defaults", async () => {
+      const { out, exits } = await lintWith("aliasaudiencetypo", "alias-typo.md");
+      expect(exits).toEqual([1]);
+      expect(out.ok).toBe(false);
+      expect(out.profile.name).toBe("client");
+      expect(out.findings).toEqual([
+        {
+          severity: "error",
+          component: "intern",
+          message:
+            "component 'intern': audience must be 'internal', 'client' or 'all' (got 'intrnal')",
+        },
+      ]);
+    });
+
+    it("accepts valid component defaults", async () => {
+      const { out, exits } = await lintWith("aliasvis", "valid.md");
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+    });
+
+    it("reports an unclosed fence as an error", async () => {
+      const { out, exits } = await lintWith("base", "unclosed-fence.md");
+      expect(exits).toEqual([1]);
+      expect(out.findings).toContainEqual({
+        severity: "error",
+        component: "document",
+        message: "unclosed code fence (opened at line 7)",
+        file: "unclosed-fence.md",
+        line: 7,
+      });
+    });
+  });
+
   describe("open todos and inline audience", () => {
     async function lintDoc(file: string, options: { profile?: string; allowTodos?: boolean } = {}) {
       const writes: string[] = [];
