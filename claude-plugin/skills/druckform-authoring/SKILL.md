@@ -63,6 +63,8 @@ Components are invoked via generic directives, one syntax with three forms by co
 
 **`raw` escape hatch** — reserved name, all three forms, emits its body verbatim (unescaped): `:::raw{format=latex} ... :::`, `::raw[...]{format=latex}`, `:raw[...]{format=latex}`. Only `format=latex` is honored (emitted as-is); `format=html` is reserved for a future Obsidian renderer and is skipped by druckform. Use it when you need LaTeX the component model can't express.
 
+**Reserved names:** directives `raw`, `include`, `internal` and `draft` cannot be component names; params `audience` and `draft` cannot be declared (the engine consumes them as visibility attributes on every directive and `druck doctor` reports an error). `ctx.profile` (`"client"|"internal"`) and `ctx.includeDrafts` tell a component which render it is in; hidden content never reaches a component. A template with its own `document` shell must add the frontmatter `watermark` itself (internal profile only).
+
 **Portability:** the syntax follows the CommonMark generic-directives convention (micromark/remark-directive compatible) so the same document could later be opened by an Obsidian plugin — not part of druckform today.
 
 ## TypeScript Component Contract

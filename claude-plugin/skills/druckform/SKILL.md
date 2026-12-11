@@ -33,9 +33,9 @@ Run this preflight once at the start of a druckform task, before the first rende
 |---------|----------------|-----------------|--------|
 | `druck templates` | — | `--json` | list of available templates |
 | `druck components -t <template>` | `--template/-t` | `--json` | resolved components for a template (name, description, params, `acceptsChildren`, `example`, `source`, `acceptsElement`, `form`, `contractVersion`) |
-| `druck lint --in <md>` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json` | `LintContract` — validates without rendering |
+| `druck lint --in <md>` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
 | `druck doctor -t <template>` | `--template/-t` | `--json` | `LintContract` — validates a template's components (exports, slot/param consistency, token coverage); no document or style needed |
-| `druck render` | `--in`, `--out` | `--template/-t`, `--style`, `--assets` (default `.`), `--engine`, `--json` | `RenderContract` + PDF on disk |
+| `druck render` | `--in`, `--out` | `--template/-t`, `--style`, `--assets` (default `.`), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
 | `druck preview-component` | `--template/-t`, `--name`, `--out` | `--params` (JSON), `--children`, `--style`, `--watch`, `--engine`, `--json` | `RenderContract` + PDF on disk — fast one-component preview |
 | `druck new component --template <t> --name <n>` | `--name`, `--template` | `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
 | `druck new template --name <n>` | `--name` | `--extends` | scaffolds a `template.yaml` |
@@ -68,6 +68,10 @@ Run this preflight once at the start of a druckform task, before the first rende
    `--style` is optional if the template carries its own style — pass it only to override. `--template` is optional if the document's frontmatter declares `template:`.
 
 That's the whole loop — `render` writes the PDF directly to `--out`; there is no separate upload/download step.
+
+## Visibility profiles
+
+Documents render in the `client` profile by default: `:::internal`, `audience=internal` content, `:todo[...]{who=...}` and drafts (`:::draft{note="..."}`, the `draft` attribute) are removed. `--profile internal` (or frontmatter `profile: internal`) shows internal content and todos; `--include-drafts` (or frontmatter `drafts: "true"`) shows drafts. Frontmatter `watermark: "DRAFT"` stamps internal renders. `druck lint` in the client profile fails on open todos (`--allow-todos` skips this), so use `profile: internal` while writing and `druck lint --profile client` before delivery. Render and lint print `Profile: <name> (<source>) · drafts: ...` on stderr; check it to confirm which version you produced. Full syntax is in `docs/authoring.md`.
 
 ## Execution engines
 

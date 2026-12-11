@@ -243,6 +243,53 @@ describe("render integration", () => {
       expect(internal.tex).toContain("fake-mermaid.pdf");
     });
 
+    it("renders the profiles fixture differently per profile", async () => {
+      async function renderAs(options: { profile: string; includeDrafts?: boolean }) {
+        let tex = "";
+        vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+          tex = fs.readFileSync(texPath, "utf8");
+          return { ok: true, log: "" };
+        });
+        const writes: string[] = [];
+        vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+          writes.push(String(s));
+          return true;
+        });
+        await renderCommand(
+          "base",
+          STYLES,
+          path.join(FIXTURES, "documents/profiles/index.md"),
+          FIXTURES,
+          path.join(import.meta.dirname, "../../dist/test-profiles.pdf"),
+          true,
+          options,
+        );
+        vi.restoreAllMocks();
+        return { tex, out: JSON.parse(writes.join("")) };
+      }
+      const client = await renderAs({ profile: "client" });
+      expect(client.out.status).toBe("ok");
+      expect(client.out.profile).toMatchObject({ name: "client", source: "flag" });
+      expect(client.tex).toContain("Client-only callout");
+      expect(client.tex).not.toContain("Internal-only paragraph");
+      expect(client.tex).not.toContain("Draft-only paragraph");
+      expect(client.tex).not.toContain("Included-file text");
+      expect(client.tex).not.toContain("Confirm the delivery date");
+      expect(client.tex).not.toContain("DRAFT");
+      expect(client.out.warnings ?? []).toEqual(
+        expect.arrayContaining([expect.objectContaining({ component: "todo" })]),
+      );
+
+      const internal = await renderAs({ profile: "internal", includeDrafts: true });
+      expect(internal.out.profile).toMatchObject({ name: "internal", includeDrafts: true });
+      expect(internal.tex).not.toContain("Client-only callout");
+      expect(internal.tex).toContain("Internal-only paragraph");
+      expect(internal.tex).toContain("Draft-only paragraph");
+      expect(internal.tex).toContain("Included-file text");
+      expect(internal.tex).toContain("Confirm the delivery date");
+      expect(internal.tex).toContain("druckWatermarkMark");
+    });
+
     async function renderDoc(file: string) {
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
       const writes: string[] = [];
