@@ -15,7 +15,7 @@ export const preamble = [
 // Cells arrive as inline LaTeX, so `\%`, `\$`, `\&` are unescaped first.
 export function isNumericCell(text: string): boolean {
   const t = text.replace(/\\([%$&])/g, "$1");
-  return /^[+\-−]?\d[\d.,]*(\s?[^\d\s]{1,4})?$/u.test(t.trim());
+  return /^[+\-−]?\d(?:[\d.,']|[ \u2009\u202F\u00A0](?=\d))*(\s?[^\d\s]{1,4})?$/u.test(t.trim());
 }
 
 type Align = "left" | "center" | "right" | null;
@@ -69,10 +69,13 @@ export function render(
   if (!compact && !hasCaption) return tabular;
   const lines: string[] = [];
   if (hasCaption) lines.push("\\par\\medskip\\noindent", "\\begin{minipage}{\\linewidth}");
-  if (compact) lines.push("{\\small\\renewcommand{\\arraystretch}{0.85}");
+  if (compact)
+    lines.push(`${hasCaption ? "" : "\\noindent"}{\\small\\renewcommand{\\arraystretch}{0.85}`);
   if (hasCaption) {
     const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
     lines.push(`\\captionof{table}{${attrs.caption}}${label}`);
+    // capt-of leaves the caption nearly touching \toprule; add a little air.
+    lines.push("\\vspace{4pt}");
   }
   lines.push(tabular);
   if (compact) lines.push("}");

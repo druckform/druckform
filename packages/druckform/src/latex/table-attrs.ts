@@ -73,5 +73,5 @@ export function readTableAttrs(
 
 /** True for cells that read as a number, optionally with a unit/currency: `82,0 %`, `1.234`, `-5`, `268 T€`. */
 export function isNumericCell(text: string): boolean {
-  return /^[+\-−]?\d[\d.,]*(\s?[^\d\s]{1,4})?$/u.test(text.trim());
+  return /^[+\-−]?\d(?:[\d.,']|[ \u2009\u202F\u00A0](?=\d))*(\s?[^\d\s]{1,4})?$/u.test(text.trim());
 }

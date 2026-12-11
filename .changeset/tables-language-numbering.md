@@ -27,7 +27,8 @@ and per-section numbering for figures and tables.
 - `:ref[id]{kind=tab}` refers to a captioned table by number.
 - `::list-of-figures` and `::list-of-tables` leaf components.
 - Frontmatter `lang` (`en`, `de`, `fr`, `es`, `it`, `nl`) switches LaTeX's
-  generated labels and hyphenation through babel. Unknown values are an error.
+  generated labels and hyphenation through babel (shorthands off, so quote
+  characters print as typed). Unknown values are an error.
   A template that loads babel or polyglossia itself conflicts with it.
 - Frontmatter `figure-numbering: section` numbers figures and tables per
   level-1 section (`2.1`, `A.1` in an appendix); default `global` is unchanged.

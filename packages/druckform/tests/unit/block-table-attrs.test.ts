@@ -80,11 +80,19 @@ describe("block:table attributes", () => {
     expect(out).not.toContain("\\label");
   });
 
+  it("leaves a gap between the caption and the table", async () => {
+    const out = await run(table({ attrs: { caption: "Cap", classes: [] } }));
+    const i = out.indexOf("\\captionof{table}{Cap}");
+    expect(out.slice(i).split("\n")[1]).toBe("\\vspace{4pt}");
+    expect(out.indexOf("\\vspace{4pt}")).toBeLessThan(out.indexOf("\\begin{tabularx}"));
+  });
+
   it("compact scopes \\small and a smaller arraystretch", async () => {
     const out = await run(table({ attrs: { classes: ["compact"] } }));
     expect(out).toContain("\\small");
     expect(out).toMatch(/\\renewcommand\{\\arraystretch\}\{0\.\d+\}/);
-    expect(out.startsWith("{")).toBe(true);
+    // \noindent keeps the paragraph start from adding \parindent (overflow).
+    expect(out.startsWith("\\noindent{\\small")).toBe(true);
     expect(out.trimEnd().endsWith("}")).toBe(true);
   });
 
@@ -140,7 +148,19 @@ describe("isNumericCell copies agree", async () => {
   const mod = (await import(path.join(DIR, "block-table.ts"))) as {
     isNumericCell: (s: string) => boolean;
   };
-  const yes = ["82,0 %", "1.234", "-5", "268 T€", "12 $"];
+  const yes = [
+    "82,0 %",
+    "1.234",
+    "-5",
+    "268 T€",
+    "12 $",
+    "1 234",
+    "1'234",
+    "1 234,5 €",
+    "1\u2009234",
+    "1\u202F234",
+    "1\u00A0234",
+  ];
   const no = ["n/a", "Alpha", "v2", ""];
   it.each([...yes, ...no])("agrees on %j", (s) => {
     expect(mod.isNumericCell(s)).toBe(sourceIsNumeric(s));

@@ -167,14 +167,14 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
       }
       case "table_open": {
         const close = matchClose(tokens, i);
-        let end = close;
+        let last = close;
         let raw: string | undefined;
         if (tokens[close + 1]?.type === "paragraph_open") {
           raw = attrLineContent(tokens[close + 2]?.content ?? "");
-          if (raw !== undefined) end = close + 3;
+          if (raw !== undefined) last = close + 3;
         }
         out.push(renderTable(tokens, i, close, opts, raw));
-        i = end + 1;
+        i = last + 1;
         break;
       }
       case "fence":

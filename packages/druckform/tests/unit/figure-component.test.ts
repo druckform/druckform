@@ -73,6 +73,11 @@ describe("ref kind", () => {
     expect(out).toBe(`\\ref{tab:${sanitizeLabelId("a_b")}}`);
   });
 
+  it("trims the target, so ' t ' references the table #t", async () => {
+    const out = await renderComponent(REF, { kind: "tab" }, { children: " t " });
+    expect(out).toBe("\\ref{tab:t}");
+  });
+
   // An unknown kind must fail loudly at validation time. A free-form string
   // would instead emit \ref{typo:F-01}, which LaTeX renders as "??" with only
   // a warning — the silent failure this enum exists to prevent.

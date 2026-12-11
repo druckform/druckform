@@ -80,7 +80,7 @@ That's the whole loop — `render` writes the PDF directly to `--out`; there is 
 ## Tables, language and numbering
 
 - Table attribute line: a paragraph with only `{ ... }` right after a table (blank line between) sets `caption="..."`, `#id`, `widths="1,3,1"` (relative column weights), `.compact` and `.numeric` (right-align numeric columns). The line prints nothing. Reference a captioned table with `:ref[id]{kind=tab}`.
-- Frontmatter `lang: de` (also `en`, `fr`, `es`, `it`, `nl`) sets LaTeX's generated labels via babel; `figure-numbering: section` numbers figures and tables per section ("2.1"); `table-numeric-align: "true"` right-aligns numeric columns in every table.
+- Frontmatter `lang: de` (also `en`, `fr`, `es`, `it`, `nl`) sets LaTeX's generated labels via babel (shorthands off, so `"` and `<<` print as typed); `figure-numbering: section` numbers figures and tables per section ("2.1"); `table-numeric-align: "true"` right-aligns numeric columns in every table.
 - `::list-of-figures` and `::list-of-tables` insert the lists (captioned items only).
 - Lint errors: unknown `lang`, bad `figure-numbering`, `widths` count mismatch or non-positive; warnings: `#id` without caption, unknown table key, unresolved `kind=tab` reference. Details in `docs/authoring.md`.
 

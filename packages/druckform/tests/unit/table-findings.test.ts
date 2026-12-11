@@ -74,6 +74,20 @@ describe("tableFindings", () => {
     ]);
   });
 
+  it("compares sanitised ids, as the LaTeX labels do", async () => {
+    const found = await check({
+      "index.md": `# H\n\n${T}\n{#a_b caption="Cap"}\n\nSee :ref[a-b]{kind=tab}.\n`,
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("trims the ref target", async () => {
+    const found = await check({
+      "index.md": `# H\n\n${T}\n{#t caption="Cap"}\n\nSee :ref[ t ]{kind=tab}.\n`,
+    });
+    expect(found).toEqual([]);
+  });
+
   it("does not resolve a ref to a table hidden in the profile", async () => {
     const body = `# H\n\n:::internal\n${T}\n{id=h caption="Cap"}\n:::\n\n:ref[h]{kind=tab}\n`;
     expect((await check({ "index.md": body }, "client")).map((f) => f.message)).toEqual([

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { markdown } from "../latex/md-to-latex.js";
 import { attrLineContent, readTableAttrs } from "../latex/table-attrs.js";
+import { sanitizeLabelId } from "../sdk/tex.js";
 import type { ASTNode, Finding, ParsedDocument } from "../sdk/types.js";
 import { walkInline } from "./inline-walk.js";
 import { type ComponentMap, isTodoDirective } from "./visibility.js";
@@ -50,7 +51,7 @@ export function tableFindings(visibleDoc: ParsedDocument, components?: Component
         const raw = attrLineContent(tokens[close + 2]?.content ?? "");
         if (raw === undefined) continue;
         const { attrs, problems } = readTableAttrs(raw, columnCount(tokens, i));
-        if (attrs.id !== undefined) ids.add(attrs.id);
+        if (attrs.id !== undefined) ids.add(sanitizeLabelId(attrs.id));
         for (const p of problems) {
           findings.push({
             severity: p.severity,
@@ -82,7 +83,7 @@ export function tableFindings(visibleDoc: ParsedDocument, components?: Component
   walkNodes(visibleDoc.nodes);
 
   for (const { target, at } of refs) {
-    if (!ids.has(target)) {
+    if (!ids.has(sanitizeLabelId(target.trim()))) {
       findings.push({
         severity: "warning",
         component: "ref",

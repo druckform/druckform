@@ -512,13 +512,13 @@ A GFM table becomes a captioned, numbered, referenceable table when it is follow
 
 Only the first such paragraph after a table is consumed, and it prints nothing. A `{ ... }` paragraph anywhere else is ordinary text. Reference the table with `:ref[shortlist]{kind=tab}`. A table without attributes renders as before.
 
-`druck lint` and render warn about: `widths` with the wrong number of values or non-positive numbers (errors), an `#id` without a caption, unknown keys, and `:ref{kind=tab}` to an id that is not a table.
+`druck lint` and render report these problems. Errors: `widths` with the wrong number of values, and `widths` with non-positive numbers. Warnings: an `#id` without a caption, an unknown attribute key, and `:ref{kind=tab}` to an id that is not a table.
 
 Frontmatter `table-numeric-align: "true"` applies `.numeric` to every table in the document.
 
 ## Document language and numbering
 
-Frontmatter `lang` sets the language of LaTeX's generated labels ("Table"/"Tabelle", "Contents"/"Inhaltsverzeichnis", hyphenation) through babel. Supported: `en`, `de`, `fr`, `es`, `it`, `nl`. Without `lang` the document stays as it was (English labels). An unknown value is an error. A template that loads babel or polyglossia itself conflicts with `lang`; use one or the other.
+Frontmatter `lang` sets the language of LaTeX's generated labels ("Table"/"Tabelle", "Contents"/"Inhaltsverzeichnis", hyphenation) through babel, with babel's shorthands switched off: characters such as `"`, `<`, `>` and `'` print as typed, never as language-specific shortcuts. Spanish captions read "Tabla" (not "Cuadro"). Supported: `en`, `de`, `fr`, `es`, `it`, `nl`. Without `lang` the document stays as it was (English labels). An unknown value is an error. A template that loads babel or polyglossia itself conflicts with `lang`; use one or the other.
 
 Frontmatter `figure-numbering: section` numbers figures and tables per level-1 section ("Figure 2.1", "Table 1.3"; "A.1" inside an `::appendix`). The default `global` numbers them 1, 2, 3 through the whole document. Any other value is an error.
 

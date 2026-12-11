@@ -50,7 +50,19 @@ describe("readTableAttrs", () => {
 
 describe("isNumericCell", () => {
   it("detects numbers with units", () => {
-    for (const s of ["82,0 %", "1.234", "-5", "268 T€", "12 $"])
+    for (const s of [
+      "82,0 %",
+      "1.234",
+      "-5",
+      "268 T€",
+      "12 $",
+      "1 234",
+      "1'234",
+      "1 234,5 €",
+      "1\u2009234",
+      "1\u202F234",
+      "1\u00A0234",
+    ])
       expect(isNumericCell(s)).toBe(true);
     for (const s of ["n/a", "Alpha", "v2", ""]) expect(isNumericCell(s)).toBe(false);
   });

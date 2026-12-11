@@ -40,5 +40,5 @@ export const render: Component<typeof schema> = (
   // Both interpolations are wrapped in raw(): `kind` is zod-enum-restricted
   // (never free text) and sanitizeLabelId already stripped children down to
   // a safe charset, so escaping again would be redundant, not safer.
-  return Tex`\ref{${raw(params.kind)}:${raw(sanitizeLabelId(children))}}`;
+  return Tex`\ref{${raw(params.kind)}:${raw(sanitizeLabelId(children.trim()))}}`;
 };
