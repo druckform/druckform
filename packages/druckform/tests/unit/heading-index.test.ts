@@ -80,6 +80,27 @@ describe("buildHeadingIndex", () => {
     expect(idx.resolve("/d/index.md", "z.md")).toEqual({ ok: false, reason: "file-not-included" });
   });
 
+  it("resolves anchors written as heading text", () => {
+    const b = text("## Open Points\n\n## Mengengerüst", "/d/b.md");
+    const idx = buildHeadingIndex([b], ["/d/b.md", "/d/index.md"], "/d/b.md");
+    const op = { ok: true, label: "sec:1" };
+    expect(idx.resolve("/d/index.md", "b.md#Open%20Points")).toEqual(op);
+    expect(idx.resolve("/d/b.md", "#Open Points")).toEqual(op);
+    expect(idx.resolve("/d/b.md", "Open Points")).toEqual(op);
+    expect(idx.resolve("/d/b.md", "#Mengenger%C3%BCst")).toEqual({ ok: true, label: "sec:2" });
+    expect(idx.resolve("/d/b.md", "#No Such Heading")).toEqual({
+      ok: false,
+      reason: "unknown-anchor",
+    });
+  });
+
+  it("prefers exact ids over the heading-text fallback", () => {
+    const a = text("## A {#Open-Points}\n\n## Open Points", "/d/a.md");
+    const idx = buildHeadingIndex([a], ["/d/a.md"]);
+    expect(idx.resolve("/d/a.md", "#Open-Points")).toEqual({ ok: true, label: "sec:1" });
+    expect(idx.resolve("/d/a.md", "#open-points")).toEqual({ ok: true, label: "sec:2" });
+  });
+
   it("reports a file without headings", () => {
     const idx = buildHeadingIndex([text("just text", "/d/a.md")], ["/d/a.md"]);
     expect(idx.resolve("/d/a.md", "a.md")).toEqual({ ok: false, reason: "no-heading" });

@@ -161,7 +161,9 @@ export function buildHeadingIndex(
       if (rawAnchor === undefined || rawAnchor === "") {
         return entry.first ? { ok: true, label: entry.first } : { ok: false, reason: "no-heading" };
       }
-      const label = entry.ids.get(decode(rawAnchor));
+      const anchor = decode(rawAnchor);
+      // Obsidian-style heading links carry the heading text; exact ids win.
+      const label = entry.ids.get(anchor) ?? entry.ids.get(slugify(anchor));
       return label ? { ok: true, label } : { ok: false, reason: "unknown-anchor" };
     },
   };

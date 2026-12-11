@@ -483,22 +483,20 @@ describe("render integration", () => {
         writes.push(String(s));
         return true;
       });
-      // The links fixture uses a test-only inline component; copy it without that.
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "druck-links-"));
-      fs.mkdirSync(path.join(dir, "appendix"));
-      for (const f of ["index.md", "a.md", "b.md", "my chapter.md", "appendix/c.md"]) {
-        const text = fs.readFileSync(path.join(FIXTURES, "documents/links", f), "utf8");
-        fs.writeFileSync(path.join(dir, f), text.replace(/ and :x\[[^\]]*\]/, ""));
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "druck-links-"));
+      try {
+        await renderCommand(
+          "base",
+          STYLES,
+          path.join(FIXTURES, "documents/links/index.md"),
+          FIXTURES,
+          path.join(outDir, "links.pdf"),
+          true,
+          { profile: "client" },
+        );
+      } finally {
+        fs.rmSync(outDir, { recursive: true, force: true });
       }
-      await renderCommand(
-        "base",
-        STYLES,
-        path.join(dir, "index.md"),
-        FIXTURES,
-        path.join(import.meta.dirname, "../../dist/test-links.pdf"),
-        true,
-        { profile: "client" },
-      );
       vi.restoreAllMocks();
       const out = JSON.parse(writes.join(""));
       expect(out.status).toBe("ok");

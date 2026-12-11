@@ -99,6 +99,10 @@ describe("composer links", () => {
     expect(withPage).toContain("\\newcommand{\\druckPageRefText}{p.}");
   });
 
+  it("resolves an anchor written as heading text", () => {
+    expect(tex).toContain(`\\hyperref[${labelOf(tex, "Open Points")}]{op}`);
+  });
+
   it("resolves an anchor in string input", () => {
     const t = composeDoc(parseMarkdownString("# Some heading\n\n[x](#some-heading)"));
     expect(t).toContain("\\hyperref[sec:1]{x}");
@@ -126,6 +130,7 @@ describe("section references", () => {
   });
 
   it("exposes the raw directive content to components", () => {
-    expect(tex).toContain("X<b.md#detail>");
+    const t = composeDoc(parseMarkdownString("# H\n\nSee :x[b.md#detail]."));
+    expect(t).toContain("X<b.md#detail>");
   });
 });
