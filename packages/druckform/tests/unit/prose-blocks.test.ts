@@ -11,6 +11,16 @@ describe("pagebreak", () => {
   });
 });
 
+describe("list of figures and tables", () => {
+  it("emits \\listoffigures", async () => {
+    expect(await renderComponent(at("list-of-figures.component.yaml"))).toBe("\\listoffigures\n");
+  });
+
+  it("emits \\listoftables", async () => {
+    expect(await renderComponent(at("list-of-tables.component.yaml"))).toBe("\\listoftables\n");
+  });
+});
+
 describe("pullquote", () => {
   it("wraps children in a quote environment", async () => {
     const out = await renderComponent(

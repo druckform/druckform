@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { escapeTeX } from "../../src/sdk/tex.js";
+import { escapeTeX, sanitizeLabelId } from "../../src/sdk/tex.js";
 import { renderComponent } from "../helpers/render-component.js";
 
 const FIGURE = path.resolve(import.meta.dirname, "../../templates/base/components/figure.ts");
@@ -66,6 +66,11 @@ describe("ref kind", () => {
   it("references a finding when kind=finding", async () => {
     const out = await renderComponent(REF, { kind: "finding" }, { children: "F-01" });
     expect(out).toContain("\\ref{finding:F-01}");
+  });
+
+  it("references a table when kind=tab", async () => {
+    const out = await renderComponent(REF, { kind: "tab" }, { children: "a_b" });
+    expect(out).toBe(`\\ref{tab:${sanitizeLabelId("a_b")}}`);
   });
 
   // An unknown kind must fail loudly at validation time. A free-form string

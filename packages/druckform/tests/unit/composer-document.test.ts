@@ -118,3 +118,13 @@ describe("composer: ctx.profile and ctx.includeDrafts", () => {
     expect(dflt.tex).toContain("PROFILE=client DRAFTS=false");
   });
 });
+
+describe("list components in a composed document", () => {
+  it("renders ::list-of-figures and ::list-of-tables in the body", () => {
+    const doc = parseMarkdownString("::list-of-figures\n\n::list-of-tables\n");
+    const { tex } = composeDocument(doc, template, style, new Map(), "/a");
+    const body = tex.slice(tex.indexOf("\\begin{document}"));
+    expect(body).toContain("\\listoffigures");
+    expect(body).toContain("\\listoftables");
+  });
+});

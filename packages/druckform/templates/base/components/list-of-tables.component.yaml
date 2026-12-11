@@ -1,0 +1,10 @@
+name: list-of-tables
+description: "Insert a list of tables at this point. Lists every table that has a caption, in document order."
+form: leaf
+params: {}
+slots:
+  children: false
+emits: |
+  \listoftables
+example: |
+  ::list-of-tables

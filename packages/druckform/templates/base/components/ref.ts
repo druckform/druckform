@@ -6,7 +6,7 @@ export const schema = z.object({
    *  thing extends this enum. It is an enum rather than a free string on
    *  purpose: a typo'd kind would emit a dangling \ref, which LaTeX renders
    *  as "??" with a warning rather than an error. */
-  kind: z.enum(["fig", "finding", "section"]).default("fig"),
+  kind: z.enum(["fig", "tab", "finding", "section"]).default("fig"),
   /** For kind=section: the section number or its title. */
   show: z.enum(["number", "title"]).default("number"),
 });
@@ -14,7 +14,7 @@ export const schema = z.object({
 export const meta = {
   name: "ref",
   description:
-    "Inline cross-reference, e.g. :ref[arch], :ref[F-01]{kind=finding}, or a heading by id or file: :ref[volumes]{kind=section} (show=title for its title).",
+    "Inline cross-reference, e.g. :ref[arch], :ref[sales]{kind=tab} for a table with an id, :ref[F-01]{kind=finding}, or a heading by id or file: :ref[volumes]{kind=section} (show=title for its title).",
   acceptsChildren: true,
   form: "inline" as const,
   example: "See :ref[arch] for the layout.",

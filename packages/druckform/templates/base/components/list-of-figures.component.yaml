@@ -1,0 +1,10 @@
+name: list-of-figures
+description: "Insert a list of figures (the table of figures) at this point. Lists every figure that has a caption, in document order."
+form: leaf
+params: {}
+slots:
+  children: false
+emits: |
+  \listoffigures
+example: |
+  ::list-of-figures

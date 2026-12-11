@@ -98,6 +98,10 @@ components:
     source: components/ref.ts
   pagebreak:
     source: components/pagebreak.component.yaml
+  list-of-figures:
+    source: components/list-of-figures.component.yaml
+  list-of-tables:
+    source: components/list-of-tables.component.yaml
   pullquote:
     source: components/pullquote.component.yaml
   deflist:
