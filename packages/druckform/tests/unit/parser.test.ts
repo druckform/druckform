@@ -63,3 +63,20 @@ describe("directive block parser", () => {
     expect(node.block.children).toEqual([]);
   });
 });
+
+describe("parseMarkdownString HTML comments", () => {
+  it("keeps sourceLine true after a multi-line whole-line comment", () => {
+    const doc = parseMarkdownString("Line1\n<!-- c\nc -->\n:::box\nBody\n:::");
+    const comp = doc.nodes.find((n) => n.type === "component");
+    expect(comp?.type === "component" && comp.block.sourceLine).toBe(4);
+  });
+
+  it("joins lines around an inline multi-line comment", () => {
+    const doc = parseMarkdownString("foo <!--\nn\n--> bar\nbaz\n:::box\nB\n:::");
+    const texts = doc.nodes.filter((n) => n.type === "text");
+    expect(texts).toHaveLength(1);
+    expect(texts[0]?.type === "text" && texts[0].content).toBe("foo  bar\nbaz");
+    const comp = doc.nodes.find((n) => n.type === "component");
+    expect(comp?.type === "component" && comp.block.sourceLine).toBe(5);
+  });
+});

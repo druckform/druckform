@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import yaml from "js-yaml";
 import type { ASTNode, ParsedDocument } from "../sdk/types.js";
+import { stripHtmlComments } from "./comments.js";
 import { parseDirectiveAttributes } from "./directive-attrs.js";
 
 // Container: three colons, tight name, optional {attrs}. Closed by a `:::` line.
@@ -39,17 +40,20 @@ export function parseDocument(filePath: string): ParsedDocument {
 }
 
 export function parseMarkdownString(content: string): ParsedDocument {
-  const lines = content.split("\n");
+  const { text, lineMap } = stripHtmlComments(content);
+  const lines = text.split("\n");
   const { frontmatter, bodyStart } = extractFrontmatter(lines);
-  const [nodes] = parseLines(lines, bodyStart);
+  const [nodes] = parseLines(lines, bodyStart, lineMap);
   return { nodes, frontmatter };
 }
 
-function parseLines(lines: string[], startLine: number): [ASTNode[], number] {
+function parseLines(lines: string[], startLine: number, lineMap: number[]): [ASTNode[], number] {
+  // Original 1-based source line of output line index `idx`.
+  const srcLine = (idx: number) => lineMap[idx] ?? idx + 1;
   const nodes: ASTNode[] = [];
   let i = startLine;
   let textBuf: string[] = [];
-  let textStartLine = i + 1;
+  let textStartLine = srcLine(i);
 
   const flushText = () => {
     const content = textBuf.join("\n").trim();
@@ -57,7 +61,7 @@ function parseLines(lines: string[], startLine: number): [ASTNode[], number] {
       nodes.push({ type: "text", content, sourceLine: textStartLine });
     }
     textBuf = [];
-    textStartLine = i + 1;
+    textStartLine = srcLine(i);
   };
 
   while (i < lines.length) {
@@ -74,7 +78,7 @@ function parseLines(lines: string[], startLine: number): [ASTNode[], number] {
       flushText();
       const name = containerOpen[1] ?? "";
       const params = parseDirectiveAttributes(containerOpen[2] ?? "");
-      const sourceLine = i + 1;
+      const sourceLine = srcLine(i);
       i++;
       if (name === "raw") {
         const rawLines: string[] = [];
@@ -94,16 +98,16 @@ function parseLines(lines: string[], startLine: number): [ASTNode[], number] {
             rawBody: rawLines.join("\n"),
           },
         });
-        textStartLine = i + 1;
+        textStartLine = srcLine(i);
         continue;
       }
-      const [children, closedAt] = parseLines(lines, i);
+      const [children, closedAt] = parseLines(lines, i, lineMap);
       i = closedAt + 1; // skip the closing :::
       nodes.push({
         type: "component",
         block: { name, params, children, sourceLine, form: "container" },
       });
-      textStartLine = i + 1;
+      textStartLine = srcLine(i);
       continue;
     }
 
@@ -113,7 +117,7 @@ function parseLines(lines: string[], startLine: number): [ASTNode[], number] {
       const name = leaf[1] ?? "";
       const content = leaf[2];
       const params = parseDirectiveAttributes(leaf[3] ?? "");
-      const sourceLine = i + 1;
+      const sourceLine = srcLine(i);
       if (name === "raw") {
         nodes.push({
           type: "component",
@@ -127,7 +131,7 @@ function parseLines(lines: string[], startLine: number): [ASTNode[], number] {
         });
       }
       i++;
-      textStartLine = i + 1;
+      textStartLine = srcLine(i);
       continue;
     }
 
