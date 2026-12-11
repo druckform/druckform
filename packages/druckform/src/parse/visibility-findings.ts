@@ -3,6 +3,7 @@ import type Token from "markdown-it/lib/token.mjs";
 import { markdown } from "../latex/md-to-latex.js";
 import type { ASTNode, Finding, ParsedDocument, ProfileInfo } from "../sdk/types.js";
 import { DocumentError } from "./document-error.js";
+import { type Location, walkInline } from "./inline-walk.js";
 import {
   type ComponentMap,
   assertValidAudience,
@@ -26,8 +27,6 @@ export interface VisibilityFindingOpts {
   components?: ComponentMap;
 }
 
-type Location = { file?: string; line: number };
-
 /** Plain text of inline tokens, directive children included. */
 function plainText(tokens: Token[] | null): string {
   let out = "";
@@ -38,34 +37,6 @@ function plainText(tokens: Token[] | null): string {
     else if (t.children) out += plainText(t.children);
   }
   return out.trim();
-}
-
-/**
- * Visits every inline directive of a text node's markdown. `line` is the text node's
- * `sourceLine` plus the enclosing block token's `map[0]`. Fenced code is a `fence`
- * token without inline children, so literal directive syntax in it is never visited.
- */
-function walkInline(
-  node: Extract<ASTNode, { type: "text" }>,
-  visit: (token: Token, at: (rootDir: string | undefined) => Location) => boolean,
-): void {
-  const walk = (tokens: Token[], blockLine: number): void => {
-    for (const t of tokens) {
-      if (t.type !== "directive_inline") continue;
-      const at = (rootDir: string | undefined): Location => ({
-        ...(rootDir !== undefined &&
-          node.sourceFile !== undefined && {
-            file: path.relative(rootDir, node.sourceFile).split(path.sep).join("/"),
-          }),
-        line: node.sourceLine + blockLine,
-      });
-      if (visit(t, at) === false) continue;
-      if (t.children) walk(t.children, blockLine);
-    }
-  };
-  for (const block of markdown.parse(node.content, {})) {
-    if (block.type === "inline" && block.children) walk(block.children, block.map?.[0] ?? 0);
-  }
 }
 
 /** Plain text of a block's children (text nodes' markdown, nested blocks included). */

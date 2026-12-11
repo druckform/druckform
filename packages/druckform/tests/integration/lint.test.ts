@@ -423,4 +423,60 @@ describe("lint integration", () => {
       });
     });
   });
+
+  describe("links", () => {
+    async function run(strict: boolean) {
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      try {
+        await lintCommand(
+          "base",
+          path.join(FIXTURES, "documents/links/index.md"),
+          undefined,
+          true,
+          strict,
+        );
+      } catch {
+        // process.exit mocked
+      }
+      vi.restoreAllMocks();
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("lists broken links and section references as warnings and passes", async () => {
+      const { out, exits } = await run(false);
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+      expect(out.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: "warning",
+            component: "link",
+            message: "unknown anchor: b.md#nope",
+            file: "a.md",
+            line: 9,
+          }),
+          expect.objectContaining({
+            severity: "warning",
+            component: "ref",
+            message: "unresolved section reference: nowhere",
+          }),
+        ]),
+      );
+    });
+
+    it("fails on them with strict", async () => {
+      const { out, exits } = await run(true);
+      expect(out.ok).toBe(false);
+      expect(exits).toEqual([1]);
+    });
+  });
 });

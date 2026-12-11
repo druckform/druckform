@@ -42,11 +42,7 @@ export function visibilityParams(
  * Whether a directive is the engine-managed `todo` (or `todo-summary` with
  * `which`), by name or by the resolved component's identity, so aliases count.
  */
-export function isTodoDirective(
-  name: string,
-  components?: ComponentMap,
-  which: "todo" | "todo-summary" = "todo",
-): boolean {
+export function isTodoDirective(name: string, components?: ComponentMap, which = "todo"): boolean {
   if (name === which) return true;
   if (!components || RESERVED_DIRECTIVES.has(name)) return false;
   return components[name]?.def.meta.name === which;
