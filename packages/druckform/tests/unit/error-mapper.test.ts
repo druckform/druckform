@@ -21,6 +21,39 @@ describe("mapErrors", () => {
     expect(findings[0]).toMatchObject({ file: "chapters/b.md", line: 3 });
   });
 
+  const bMap: SourceMap = new Map([
+    [42, { componentName: "text", sourceLine: 3, sourceFile: "/r/chapters/b.md" }],
+  ]);
+
+  it("maps a classic TeX error whose line number follows on an l.N line", () => {
+    const log = [
+      "! Undefined control sequence.",
+      "<recently read> \\foo",
+      "",
+      "l.42 \\foo",
+      "",
+      "? ",
+    ].join("\n");
+    const findings = mapErrors(log, bMap, "/r");
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      file: "chapters/b.md",
+      line: 3,
+      message: "Undefined LaTeX command: \\foo",
+    });
+  });
+
+  it("maps a tectonic error and ignores warnings", () => {
+    const log = [
+      "warning: document.tex:7: Overfull \\hbox",
+      "error: document.tex:42: Undefined control sequence",
+      "error: halted on potentially-recoverable error as specified",
+    ].join("\n");
+    const findings = mapErrors(log, bMap, "/r");
+    expect(findings[0]).toMatchObject({ file: "chapters/b.md", line: 3 });
+    expect(findings.some((f) => /Overfull/.test(f.message))).toBe(false);
+  });
+
   it("falls back to unknown component when not in source map", () => {
     const log = "error: undefined reference at l. 99";
     const findings = mapErrors(log, new Map());
