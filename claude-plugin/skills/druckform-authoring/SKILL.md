@@ -189,6 +189,10 @@ Only populated for:
 
 Guard on `kind` and fall back gracefully for `:::` components (element is undefined).
 
+**Heading element:** `{ kind: "heading"; level: number; id?: string }`, where `id` is the heading's LaTeX label (`sec:<n>`). A `block:heading` override must emit `\label{element.id}` (after the sectioning command), or links and `:ref{kind=section}` to that heading break; `druck doctor` warns when a TS/JS override's source never reads `element.id`.
+
+**More RenderCtx fields:** `ctx.resolveSection(target)` returns the label of the heading that `target` (`id`, `file.md#id` or `file.md`) points to, relative to the file being rendered, or `undefined`. `ctx.directiveContent` is the raw `[content]` of the inline directive being rendered (optional). Code that builds its own `RenderCtx` must supply `resolveSection`.
+
 ## Reserved Names
 
 | Name | Rule |
