@@ -28,6 +28,8 @@ export interface EmitOpts {
   resolve?: (target: string) => Resolution;
   /** Append a page reference after each resolved internal link. */
   xrefPage?: boolean;
+  /** @internal set while rendering heading text, where a page reference would leak into the TOC and running heads */
+  inHeading?: boolean;
   /** @internal per-call cursor into headingLabels */
   _headingCursor?: { next: number };
 }
@@ -100,7 +102,7 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
         const level = Number(t.tag.slice(1));
         const inline = tokens[i + 1];
         if (inline) takeExplicitId(inline);
-        const children = renderInline(inline, opts);
+        const children = renderInline(inline, { ...opts, inHeading: true });
         const cursor = opts._headingCursor ?? { next: 0 };
         opts._headingCursor = cursor;
         const id = opts.headingLabels?.[cursor.next];
@@ -316,7 +318,11 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         const res = opts.resolve?.(href);
         if (res?.ok) {
           out += `\\hyperref[${res.label}]{`;
-          closers.push(opts.xrefPage ? `} (\\druckPageRefText~\\pageref{${res.label}})` : "}");
+          closers.push(
+            opts.xrefPage && !opts.inHeading
+              ? `} (\\druckPageRefText~\\pageref{${res.label}})`
+              : "}",
+          );
         } else {
           closers.push("");
         }

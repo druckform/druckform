@@ -65,6 +65,36 @@ describe("druck doctor", () => {
     restore();
   });
 
+  it("does not warn when a block:heading override reads el.id", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = path.resolve(
+      import.meta.dirname,
+      "../fixtures/templates",
+    );
+    const { writes, restore } = capture();
+    await doctorCommand("headingok", true).catch(() => undefined);
+    const out = JSON.parse(writes.join(""));
+    expect(out.findings.filter((f: { message: string }) => /\\label/.test(f.message))).toEqual([]);
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    restore();
+  });
+
+  it("warns that a declarative block:heading override cannot emit a label", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = path.resolve(
+      import.meta.dirname,
+      "../fixtures/templates",
+    );
+    const { writes, restore } = capture();
+    await doctorCommand("headingdecl", true).catch(() => undefined);
+    const out = JSON.parse(writes.join(""));
+    const hits = out.findings.filter(
+      (f: { component: string; message: string }) =>
+        f.component === "block:heading" && /declarative/.test(f.message),
+    );
+    expect(hits).toHaveLength(1);
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    restore();
+  });
+
   it("warns when a TS component uses a token it does not declare", async () => {
     const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
     process.env.DRUCKFORM_TEMPLATES_DIR = USER;

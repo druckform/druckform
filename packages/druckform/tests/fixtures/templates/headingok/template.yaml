@@ -1,0 +1,5 @@
+name: headingok
+extends: base
+components:
+  "block:heading":
+    source: components/heading.ts

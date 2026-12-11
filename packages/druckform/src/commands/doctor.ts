@@ -127,9 +127,18 @@ function checkTsSource(resolved: ResolvedTemplate, findings: Finding[]): void {
 
 function checkHeadingOverride(resolved: ResolvedTemplate, findings: Finding[]): void {
   const entry = resolved.components["block:heading"];
-  if (!entry || !/\.(ts|js|mjs)$/i.test(entry.sourcePath)) return;
+  if (!entry) return;
+  if (!/\.(ts|js|mjs)$/i.test(entry.sourcePath)) {
+    findings.push({
+      severity: "warning",
+      component: "block:heading",
+      message:
+        "a declarative block:heading override cannot emit \\label{element.id}, so links to headings will not land — use a TypeScript override",
+    });
+    return;
+  }
   const src = blankComments(fs.readFileSync(entry.sourcePath, "utf8"));
-  if (/\belement\??\.id\b/.test(src) || /\{[^}]*\bid\b[^}]*\}\s*=\s*element\b/.test(src)) return;
+  if (/\??\.id\b/.test(src) || /\{[^}]*\bid\b[^}]*\}\s*=/.test(src)) return;
   findings.push({
     severity: "warning",
     component: "block:heading",

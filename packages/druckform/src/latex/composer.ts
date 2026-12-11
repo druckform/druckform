@@ -189,7 +189,9 @@ export function composeDocument(
           placeholder,
           `\\begin{center}\\includegraphics[width=\\linewidth,height=${heightArg},keepaspectratio]{${pdfPath}}\\end{center}`,
         );
-        text = text.replaceAll(fence, placeholder);
+        // Blank lines keep the placeholder a paragraph of its own, so a following
+        // `---`/`===` cannot turn it into a setext heading the index never saw.
+        text = text.replaceAll(fence, `\n\n${placeholder}\n\n`);
       }
       // mdToLatex escapes user text; the placeholder is letters+digits only, so it
       // passes through escapeTeX unaltered and the replaceAll below matches.

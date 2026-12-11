@@ -1,0 +1,5 @@
+name: headingdecl
+extends: base
+components:
+  "block:heading":
+    source: components/heading.component.yaml

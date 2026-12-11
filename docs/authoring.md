@@ -90,6 +90,8 @@ Set `xref-page: "true"` in the frontmatter to add ` (p. N)` after every internal
 
 `:ref[target]{kind=section}` prints the section number of a heading; `show=title` prints its title instead. The target is `id`, `file.md#id` or `file.md` (the file's first heading), relative to the current file.
 
+A section reference to a level-4 or deeper heading (`\paragraph`, unnumbered in the base article class) prints a number that is not shown in the document; use `show=title` there.
+
 ```markdown
 See section :ref[open]{kind=section} (:ref[open]{kind=section show=title}).
 ```

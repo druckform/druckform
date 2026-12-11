@@ -84,19 +84,34 @@ export function buildHeadingIndex(
   const findings: Finding[] = [];
   let counter = 0;
 
-  interface Occurrence {
-    byFile: Map<string, { used: Set<string>; registers: boolean }>;
+  interface State {
+    used: Set<string>;
+    /** Explicit ids anywhere in this occurrence; generated slugs avoid them. */
+    reserved: Set<string>;
+    registers: boolean;
   }
+  interface Occurrence {
+    byFile: Map<string, State>;
+  }
+  interface Job {
+    node: Extract<ASTNode, { type: "text" }>;
+    state: State;
+    entry: FileEntry;
+    nodeLabels: string[];
+    heads: Array<{ explicit: string | undefined; text: string; line: number }>;
+  }
+  const jobs: Job[] = [];
   const occurrenceFor = (occ: Occurrence, file: string) => {
     let state = occ.byFile.get(file);
     if (!state) {
-      state = { used: new Set(), registers: !files.has(file) };
+      state = { used: new Set(), reserved: new Set(), registers: !files.has(file) };
       occ.byFile.set(file, state);
       if (state.registers) files.set(file, { ids: new Map() });
     }
     return state;
   };
 
+  // Pass 1: parse headings and reserve explicit ids per file occurrence.
   const walk = (nodes: ASTNode[], occ: Occurrence): void => {
     for (const node of nodes) {
       if (node.type === "component") {
@@ -106,45 +121,64 @@ export function buildHeadingIndex(
       }
       const file = node.sourceFile ?? rootFile ?? "";
       const state = occurrenceFor(occ, file);
-      const entry = files.get(file) as FileEntry;
       const nodeLabels: string[] = [];
       labels.set(node, nodeLabels);
+      const heads: Job["heads"] = [];
       const tokens = markdown.parse(node.content, {});
       for (let i = 0; i < tokens.length; i++) {
         const open = tokens[i];
         const inline = tokens[i + 1];
         if (open?.type !== "heading_open" || inline?.type !== "inline") continue;
         const explicit = takeExplicitId(inline);
-        const base = explicit ?? slugify(headingText(inline));
-        let id: string | undefined = base;
-        if (state.used.has(base)) {
-          if (explicit !== undefined) {
-            // A repeated explicit id is not a target; the heading still gets a label.
-            findings.push({
-              severity: "warning",
-              component: "heading",
-              message: `duplicate heading id '${explicit}'`,
-              line: node.sourceLine + (inline.map?.[0] ?? 0),
-              ...(node.sourceFile !== undefined && { file: node.sourceFile }),
-            });
-            id = undefined;
-          } else {
-            let n = 1;
-            while (state.used.has(`${base}-${n}`)) n++;
-            id = `${base}-${n}`;
-          }
-        }
-        const label = `sec:${++counter}`;
-        nodeLabels.push(label);
-        if (id !== undefined) state.used.add(id);
-        if (state.registers) {
-          entry.first ??= label;
-          if (id !== undefined) entry.ids.set(id, label);
-        }
+        if (explicit !== undefined) state.reserved.add(explicit);
+        heads.push({
+          explicit,
+          text: headingText(inline),
+          line: node.sourceLine + (inline.map?.[0] ?? 0),
+        });
       }
+      jobs.push({ node, state, entry: files.get(file) as FileEntry, nodeLabels, heads });
     }
   };
   walk(visibleNodes, { byFile: new Map() });
+
+  // Pass 2: assign ids and labels in document order.
+  for (const { node, state, entry, nodeLabels, heads } of jobs) {
+    for (const head of heads) {
+      const { explicit } = head;
+      let id: string | undefined;
+      if (explicit !== undefined) {
+        if (state.used.has(explicit)) {
+          // A repeated explicit id is not a target; the heading still gets a label.
+          findings.push({
+            severity: "warning",
+            component: "heading",
+            message: `duplicate heading id '${explicit}'`,
+            line: head.line,
+            ...(node.sourceFile !== undefined && { file: node.sourceFile }),
+          });
+        } else {
+          id = explicit;
+        }
+      } else {
+        const base = slugify(head.text);
+        const taken = (c: string) => state.used.has(c) || state.reserved.has(c);
+        id = base;
+        if (taken(base)) {
+          let n = 1;
+          while (taken(`${base}-${n}`)) n++;
+          id = `${base}-${n}`;
+        }
+      }
+      const label = `sec:${++counter}`;
+      nodeLabels.push(label);
+      if (id !== undefined) state.used.add(id);
+      if (state.registers) {
+        entry.first ??= label;
+        if (id !== undefined) entry.ids.set(id, label);
+      }
+    }
+  }
 
   return {
     labelsFor: (node) => labels.get(node) ?? [],

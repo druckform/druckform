@@ -10,7 +10,9 @@ and `:ref{kind=section}` refers to a section by number or title.
 - **`.md` links to included files become internal links.** Links that resolve
   to an included file or heading are now cross-references; internal links that
   cannot be resolved render as plain text with a warning instead of a dead
-  `\href`. URLs with a scheme and other relative links are unchanged.
+  `\href`. Same-file `[t](#anchor)` links (previously `\href{\#anchor}`) now
+  become internal links or plain text. URLs with a scheme and other relative
+  links are unchanged.
 - **A trailing `{#id}` on a heading is consumed as its id.** It is removed from
   the heading text.
 - **`RenderCtx` gains a required `resolveSection`.** Code that builds its own

@@ -57,4 +57,15 @@ describe("composer diagram substitution", () => {
     expect(tex).toContain("{/tmp/mermaid-1.pdf}");
     expect(tex).not.toMatch(/DRUCKFORM\\?_?DIAGRAM/);
   });
+
+  it("keeps heading labels aligned when a fence is followed by a setext underline", () => {
+    const md = "```mermaid\ngraph TD; A-->B\n```\n---\n\n## After\n";
+    const doc = parseMarkdownString(md);
+    const diagramMap = new Map([["```mermaid\ngraph TD; A-->B\n```", { pdfPath: "/tmp/m.pdf" }]]);
+    const { tex } = composeDocument(doc, template, style, diagramMap, "/a");
+    expect(tex).toContain("/tmp/m.pdf");
+    expect(tex).toMatch(/\\subsection\{After\}\\label\{sec:1\}/);
+    expect(tex).not.toMatch(/DRUCKFORMDIAGRAM/);
+    expect(tex.match(/\\label\{sec:/g)).toHaveLength(1);
+  });
 });

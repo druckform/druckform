@@ -133,4 +133,13 @@ describe("section references", () => {
     const t = composeDoc(parseMarkdownString("# H\n\nSee :x[b.md#detail]."));
     expect(t).toContain("X<b.md#detail>");
   });
+
+  it("omits the page reference inside heading text but keeps it in paragraphs", () => {
+    const doc = parseMarkdownString("# B\n\n## See [B](#b)\n\nPara [B](#b).");
+    const t = composeDoc({ ...doc, frontmatter: { "xref-page": "true" } });
+    const heading = t.split("\n").find((l) => l.includes("See \\hyperref")) ?? "";
+    expect(heading).toMatch(/\\hyperref\[sec:1\]\{B\}/);
+    expect(heading).not.toContain("pageref");
+    expect(t).toMatch(/Para \\hyperref\[sec:1\]\{B\} \(\\druckPageRefText~\\pageref\{sec:1\}\)/);
+  });
 });

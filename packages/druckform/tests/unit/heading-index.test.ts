@@ -188,4 +188,35 @@ describe("buildHeadingIndex", () => {
     expect(idx.resolve("/d/index.md", "./b.md")).toEqual({ ok: true, label: "sec:2" });
     expect(idx.resolve("/d/index.md", "sub/x.md")).toEqual({ ok: true, label: "sec:3" });
   });
+
+  it("lets an explicit id beat an earlier auto-slug", () => {
+    const n = text("## Same\n\n## X {#same}", "/d/index.md");
+    const idx = buildHeadingIndex([n], ["/d/index.md"], "/d/index.md");
+    expect(idx.findings).toEqual([]);
+    expect(idx.resolve("/d/index.md", "#same")).toEqual({ ok: true, label: "sec:2" });
+    expect(idx.resolve("/d/index.md", "#same-1")).toEqual({ ok: true, label: "sec:1" });
+  });
+
+  it("keeps an explicit id that precedes a same-slug heading", () => {
+    const n = text("## X {#same}\n\n## Same", "/d/index.md");
+    const idx = buildHeadingIndex([n], ["/d/index.md"], "/d/index.md");
+    expect(idx.findings).toEqual([]);
+    expect(idx.resolve("/d/index.md", "#same")).toEqual({ ok: true, label: "sec:1" });
+    expect(idx.resolve("/d/index.md", "#same-1")).toEqual({ ok: true, label: "sec:2" });
+  });
+
+  it("reserves explicit ids across text nodes of one file occurrence", () => {
+    const a = text("## Same", "/d/index.md");
+    const b = text("## X {#same}", "/d/index.md");
+    const idx = buildHeadingIndex([a, b], ["/d/index.md"], "/d/index.md");
+    expect(idx.resolve("/d/index.md", "#same")).toEqual({ ok: true, label: "sec:2" });
+  });
+
+  it("still warns on two explicit ids and the first wins", () => {
+    const n = text("## A {#k}\n\n## B {#k}", "/d/index.md");
+    const idx = buildHeadingIndex([n], ["/d/index.md"], "/d/index.md");
+    expect(idx.findings).toHaveLength(1);
+    expect(idx.findings[0]?.message).toBe("duplicate heading id 'k'");
+    expect(idx.resolve("/d/index.md", "#k")).toEqual({ ok: true, label: "sec:1" });
+  });
 });
