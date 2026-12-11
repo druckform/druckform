@@ -46,9 +46,14 @@ yargs(hideBin(process.argv))
         .option("template", { alias: "t", type: "string" })
         .option("in", { type: "string", demandOption: true })
         .option("style", { type: "string" })
-        .option("json", { type: "boolean", default: false }),
+        .option("json", { type: "boolean", default: false })
+        .option("strict", {
+          type: "boolean",
+          default: false,
+          describe: "Fail on warnings too (default: only errors fail)",
+        }),
     async (argv) => {
-      await lintCommand(argv.template, argv.in, argv.style, argv.json);
+      await lintCommand(argv.template, argv.in, argv.style, argv.json, argv.strict);
     },
   )
   .command(

@@ -22,6 +22,45 @@ Children content — also Markdown.
 
 See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md` at the root of your ZIP bundle.
 
+## Multi-file documents
+
+A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:
+
+```markdown
+---
+title: Handbook
+---
+
+::include[01-intro.md]
+
+::include[chapters/body.md]{shift=1}
+```
+
+The same include can be written as an Obsidian embed, on a line of its own between blank lines:
+
+```markdown
+![[01-intro]]
+
+![](chapters/body.md)
+```
+
+`![[name]]` adds `.md` when the name has no extension. An embed is an include only when it is the only thing on its line.
+
+Rules:
+- Paths are relative to the file that contains the include, not to the root.
+- `shift=N` adds N to every heading level of the included file (clamped to 1..6) and stacks through nested includes. Only `#` headings shift; setext headings (underlined) cannot, and produce a warning.
+- Only the root file's frontmatter is used. Frontmatter in an included file is ignored, with a warning.
+- Including the same file twice works but produces a warning.
+- Include cycles and nesting deeper than 10 levels are errors, as is a missing file.
+- `include` is a reserved directive name; it cannot be a component name.
+- HTML comments (`<!-- ... -->`) are removed before rendering, in every file. They are kept inside fenced code, inline code and `:::raw` bodies.
+
+These stay plain text and are not includes: `![[name|alias]]`, `![[name#heading]]`, an embed sharing a line with other text, and an embed inside a fenced code block.
+
+Findings carry the file they came from, relative to the root file's directory, and print as `component file:line`, for example `document chapters/body.md:12`. In `--json` output the finding has a `file` field, and parse-time warnings appear in the render contract's `warnings` array.
+
+`druck lint` exits non-zero only for findings with severity `error`. Pass `--strict` to make warnings fail as well.
+
 ## Component syntax
 
 Container components are invoked with a `:::name{attrs}` opening fence, optional children, and a `:::` closing fence:
@@ -449,6 +488,6 @@ Run a lint pass to catch authoring errors before triggering the LaTeX pipeline:
 druck lint --template base --in document.md --style style.yaml --json
 ```
 
-A `findings` array with `severity: "error"` means the document will fail to render. Warnings are informational.
+A `findings` array with `severity: "error"` means the document will fail to render, and `druck lint` exits non-zero. Warnings are informational and do not change the exit code unless you pass `--strict`. In multi-file documents each finding carries a `file` (relative to the root document's directory) next to `line`.
 
 Via MCP: call `validate_document(job_id)` after uploading the bundle and before calling `finalize_job`.

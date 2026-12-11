@@ -1,13 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
+import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { validateFrontmatter } from "../parse/frontmatter.js";
 import { parseDocument } from "../parse/parser.js";
-import type { ASTNode, Finding, LintContract, ResolvedTemplate } from "../sdk/types.js";
+import type {
+  ASTNode,
+  Finding,
+  LintContract,
+  ParsedDocument,
+  ResolvedTemplate,
+} from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
 import { loadStyle } from "../style/validate.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
+import { formatFinding } from "./finding-format.js";
 
 // When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
 // When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
@@ -24,6 +32,11 @@ function lintNodes(nodes: ASTNode[], resolved: ResolvedTemplate, findings: Findi
     // registered component, so name/param validation must skip it (mirrors the
     // `block.name === "raw"` branch in latex/composer.ts).
     if (node.block.name === "raw") continue;
+    // `include` is the reserved transparent block holding an included file's nodes.
+    if (node.block.name === "include") {
+      lintNodes(node.block.children, resolved, findings);
+      continue;
+    }
     // Renderer-internal names cannot be invoked as a directive, even though they
     // ARE registered components — the composer throws on them, so lint must too.
     if (node.block.name === "document" || node.block.name.startsWith("block:")) {
@@ -70,8 +83,16 @@ export async function lintCommand(
   inFile: string,
   stylePath: string | undefined,
   json: boolean,
+  strict = false,
 ): Promise<void> {
-  const doc = parseDocument(inFile);
+  let doc: ParsedDocument;
+  try {
+    doc = parseDocument(inFile);
+  } catch (err) {
+    if (!(err instanceof DocumentError)) throw err;
+    emitLint({ schemaVersion: "1", ok: false, findings: [documentErrorToFinding(err)] }, json);
+    process.exit(1);
+  }
   const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
 
   // Template: explicit --template wins; otherwise the document's frontmatter.
@@ -85,13 +106,12 @@ export async function lintCommand(
       ok: false,
       findings: [{ severity: "error", component: "template", message }],
     };
-    if (json) process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
-    else console.error(`[error] template: ${message}`);
+    emitLint(contract, json);
     process.exit(1);
   }
 
   const resolved = await resolveTemplate(templateName, all);
-  const findings: Finding[] = [];
+  const findings: Finding[] = [...doc.findings];
 
   // Validate component names and required params recursively (handles nested blocks)
   lintNodes(doc.nodes, resolved, findings);
@@ -110,22 +130,22 @@ export async function lintCommand(
 
   const contract: LintContract = {
     schemaVersion: "1",
-    ok: findings.length === 0,
+    ok: !findings.some((f) => f.severity === "error") && !(strict && findings.length > 0),
     findings,
   };
 
+  emitLint(contract, json);
+  if (!contract.ok) process.exit(1);
+}
+
+function emitLint(contract: LintContract, json: boolean): void {
   if (json) {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
-  } else {
-    if (contract.ok) {
-      console.log("✓ No issues found.");
-    } else {
-      for (const f of findings) {
-        const loc = f.line ? `:${f.line}` : "";
-        console.error(`[${f.severity}] ${f.component}${loc}: ${f.message}`);
-      }
-    }
+    return;
   }
-
-  if (!contract.ok) process.exit(1);
+  if (contract.findings.length === 0) {
+    console.log("\u2713 No issues found.");
+    return;
+  }
+  for (const f of contract.findings) console.error(formatFinding(f));
 }
