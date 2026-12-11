@@ -121,4 +121,50 @@ describe("buildHeadingIndex", () => {
     expect(idx.resolve(undefined, "#a")).toEqual({ ok: true, label: "sec:1" });
     expect(idx.resolve(undefined, "detail")).toEqual({ ok: true, label: "sec:2" });
   });
+
+  it("does not register a duplicate explicit id, but still labels it", () => {
+    const n = text("## X {#k}\n\n## Y {#k}\n\n## Z", "/d/a.md");
+    const idx = buildHeadingIndex([n], ["/d/a.md"]);
+    expect(idx.labelsFor(n)).toEqual(["sec:1", "sec:2", "sec:3"]);
+    expect(idx.resolve("/d/a.md", "#k-1")).toEqual({ ok: false, reason: "unknown-anchor" });
+    expect(idx.resolve("/d/a.md", "#z")).toEqual({ ok: true, label: "sec:3" });
+  });
+
+  it("does not let a duplicate explicit id shadow a later explicit id", () => {
+    const n = text("## X {#k}\n\n## Y {#k}\n\n## Z {#k-1}", "/d/a.md");
+    const idx = buildHeadingIndex([n], ["/d/a.md"]);
+    expect(idx.resolve("/d/a.md", "#k-1")).toEqual({ ok: true, label: "sec:3" });
+  });
+
+  it("decodes percent-encoded targets and tolerates malformed escapes", () => {
+    const a = text("# Mengengerüst", "/d/index.md");
+    const b = text("# My Chapter", "/d/my chapter.md");
+    const idx = buildHeadingIndex(
+      [a, include([b])],
+      ["/d/index.md", "/d/my chapter.md"],
+      "/d/index.md",
+    );
+    expect(idx.resolve("/d/index.md", "#mengenger%C3%BCst")).toEqual({ ok: true, label: "sec:1" });
+    expect(idx.resolve("/d/index.md", "my%20chapter.md")).toEqual({ ok: true, label: "sec:2" });
+    expect(() => idx.resolve("/d/index.md", "#%E0%A4%A")).not.toThrow();
+    expect(idx.resolve("/d/index.md", "#%E0%A4%A")).toEqual({
+      ok: false,
+      reason: "unknown-anchor",
+    });
+  });
+
+  it("resolves relative paths from subfolders", () => {
+    const root = text("# Intro", "/d/index.md");
+    const b = text("# B", "/d/b.md");
+    const x = text("# X", "/d/sub/x.md");
+    const idx = buildHeadingIndex(
+      [root, include([b]), include([x])],
+      ["/d/index.md", "/d/b.md", "/d/sub/x.md"],
+      "/d/index.md",
+    );
+    expect(idx.resolve("/d/sub/x.md", "../index.md#intro")).toEqual({ ok: true, label: "sec:1" });
+    expect(idx.resolve("/d/sub/x.md", "./../b.md")).toEqual({ ok: true, label: "sec:2" });
+    expect(idx.resolve("/d/index.md", "./b.md")).toEqual({ ok: true, label: "sec:2" });
+    expect(idx.resolve("/d/index.md", "sub/x.md")).toEqual({ ok: true, label: "sec:3" });
+  });
 });

@@ -116,9 +116,10 @@ export function buildHeadingIndex(
         if (open?.type !== "heading_open" || inline?.type !== "inline") continue;
         const explicit = takeExplicitId(inline);
         const base = explicit ?? slugify(headingText(inline));
-        let id = base;
-        if (state.used.has(id)) {
+        let id: string | undefined = base;
+        if (state.used.has(base)) {
           if (explicit !== undefined) {
+            // A repeated explicit id is not a target; the heading still gets a label.
             findings.push({
               severity: "warning",
               component: "heading",
@@ -126,17 +127,19 @@ export function buildHeadingIndex(
               line: node.sourceLine + (inline.map?.[0] ?? 0),
               ...(node.sourceFile !== undefined && { file: node.sourceFile }),
             });
+            id = undefined;
+          } else {
+            let n = 1;
+            while (state.used.has(`${base}-${n}`)) n++;
+            id = `${base}-${n}`;
           }
-          let n = 1;
-          while (state.used.has(`${base}-${n}`)) n++;
-          id = `${base}-${n}`;
         }
-        state.used.add(id);
         const label = `sec:${++counter}`;
         nodeLabels.push(label);
+        if (id !== undefined) state.used.add(id);
         if (state.registers) {
           entry.first ??= label;
-          entry.ids.set(id, label);
+          if (id !== undefined) entry.ids.set(id, label);
         }
       }
     }
