@@ -21,6 +21,7 @@ describe("structured block components", () => {
       ctx,
       el({
         kind: "table",
+        attrs: { classes: [] },
         alignments: ["left", "center"],
         header: ["A", "B"],
         rows: [

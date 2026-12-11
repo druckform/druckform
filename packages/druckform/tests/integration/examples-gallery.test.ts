@@ -12,6 +12,7 @@ describe("examples gallery", () => {
       {
         element: {
           kind: "table",
+          attrs: { classes: [] },
           alignments: ["left", "right"],
           header: ["A", "B"],
           rows: [["1", "2"]],

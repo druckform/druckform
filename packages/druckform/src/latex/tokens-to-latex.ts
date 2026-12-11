@@ -9,8 +9,10 @@ import {
 } from "../parse/visibility.js";
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
-import type { BlockElement, RenderCtx, ResolvedTemplate } from "../sdk/types.js";
+import type { BlockElement, RenderCtx, ResolvedTemplate, TableAttrs } from "../sdk/types.js";
 import { type Resolution, takeExplicitId } from "./heading-index.js";
+import { markdown } from "./md-to-latex.js";
+import { attrLineContent, readTableAttrs } from "./table-attrs.js";
 
 type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
 
@@ -165,8 +167,14 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
       }
       case "table_open": {
         const close = matchClose(tokens, i);
-        out.push(renderTable(tokens, i, close, opts));
-        i = close + 1;
+        let end = close;
+        let raw: string | undefined;
+        if (tokens[close + 1]?.type === "paragraph_open") {
+          raw = attrLineContent(tokens[close + 2]?.content ?? "");
+          if (raw !== undefined) end = close + 3;
+        }
+        out.push(renderTable(tokens, i, close, opts, raw));
+        i = end + 1;
         break;
       }
       case "fence":
@@ -194,7 +202,13 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
   return out.join("\n\n");
 }
 
-function renderTable(tokens: Token[], open: number, close: number, opts: EmitOpts): string {
+function renderTable(
+  tokens: Token[],
+  open: number,
+  close: number,
+  opts: EmitOpts,
+  rawAttrs?: string,
+): string {
   const alignments: Array<"left" | "center" | "right" | null> = [];
   const header: string[] = [];
   const rows: string[][] = [];
@@ -223,7 +237,15 @@ function renderTable(tokens: Token[], open: number, close: number, opts: EmitOpt
       i += 1; // skip the inline token we just consumed
     }
   }
-  return block(opts, "block:table", "", { kind: "table", alignments, header, rows });
+  let attrs: TableAttrs = { classes: [] };
+  if (rawAttrs !== undefined) {
+    attrs = readTableAttrs(rawAttrs, alignments.length).attrs;
+    if (attrs.caption !== undefined) {
+      const inline = markdown.parseInline(attrs.caption, {})[0];
+      attrs.caption = renderInline(inline, opts);
+    }
+  }
+  return block(opts, "block:table", "", { kind: "table", alignments, header, rows, attrs });
 }
 
 function renderInline(token: Token | undefined, opts: EmitOpts): string {

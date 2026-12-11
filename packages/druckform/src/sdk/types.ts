@@ -156,12 +156,23 @@ export interface RenderCtx {
 
 // Typed payload for built-in block-level element components. Supplied by the
 // Markdown emitter; user components leave the 4th render arg undefined.
+export interface TableAttrs {
+  /** Pre-rendered inline LaTeX. */
+  caption?: string;
+  /** Raw id. */
+  id?: string;
+  /** Only present when valid. */
+  widths?: number[];
+  classes: string[];
+}
+
 export type BlockElement =
   | {
       kind: "table";
       alignments: Array<"left" | "center" | "right" | null>;
       header: string[]; // each cell is pre-rendered inline LaTeX
       rows: string[][]; // each cell is pre-rendered inline LaTeX
+      attrs: TableAttrs;
     }
   | { kind: "codeblock"; language: string | null; code: string }
   | {

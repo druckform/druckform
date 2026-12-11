@@ -113,3 +113,61 @@ describe("classifyLink", () => {
     expect(mdToLatex("[t](b.md)", opts)).not.toContain("\\href");
   });
 });
+
+describe("table attribute line", () => {
+  const withRecorder = (seen: unknown[]): EmitOpts => {
+    const orig = opts.template.components["block:table"];
+    if (!orig) throw new Error("no block:table");
+    return {
+      ...opts,
+      template: {
+        ...opts.template,
+        components: {
+          ...opts.template.components,
+          "block:table": {
+            ...orig,
+            def: {
+              ...orig.def,
+              render: (_p: unknown, _c: unknown, _x: unknown, el: unknown) => {
+                seen.push((el as { attrs: unknown }).attrs);
+                return "TABLE";
+              },
+            },
+          },
+        },
+      },
+    } as EmitOpts;
+  };
+  const T = "| a | b |\n|---|---|\n| 1 | 2 |";
+
+  it("consumes the attribute line and renders the caption as inline LaTeX", () => {
+    const seen: unknown[] = [];
+    const out = mdToLatex(`${T}\n\n{caption="*C*" #t}`, withRecorder(seen));
+    expect(seen).toEqual([{ caption: "\\textit{C}", id: "t", classes: [] }]);
+    expect(out).toBe("TABLE");
+  });
+  it("gives a plain table empty attrs", () => {
+    const seen: unknown[] = [];
+    mdToLatex(T, withRecorder(seen));
+    expect(seen).toEqual([{ classes: [] }]);
+  });
+  it("consumes only the first attribute paragraph", () => {
+    const seen: unknown[] = [];
+    const out = mdToLatex(`${T}\n\n{caption="A"}\n\n{x}`, withRecorder(seen));
+    expect(out).toBe("TABLE\n\n\\{x\\}");
+    expect(seen).toEqual([{ caption: "A", classes: [] }]);
+  });
+  it("leaves {x} not after a table as text", () => {
+    expect(mdToLatex("para\n\n{x}", opts)).toContain("\\{x\\}");
+  });
+  it("is consumed inside a container body", async () => {
+    const { parseMarkdownString } = await import("../../src/parse/parser.js");
+    const doc = parseMarkdownString(`:::callout\n${T}\n\n{caption="C"}\n:::\n`);
+    const body =
+      (doc.nodes[0] as { block: { children: Array<{ content: string }> } }).block.children[0]
+        ?.content ?? "";
+    const seen: unknown[] = [];
+    expect(mdToLatex(body, withRecorder(seen))).toBe("TABLE");
+    expect(seen).toEqual([{ caption: "C", classes: [] }]);
+  });
+});
