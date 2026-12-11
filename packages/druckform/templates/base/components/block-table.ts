@@ -68,7 +68,7 @@ export function render(
   const hasCaption = attrs.caption !== undefined;
   if (!compact && !hasCaption) return tabular;
   const lines: string[] = [];
-  if (hasCaption) lines.push("\\begin{minipage}{\\linewidth}");
+  if (hasCaption) lines.push("\\par\\medskip\\noindent", "\\begin{minipage}{\\linewidth}");
   if (compact) lines.push("{\\small\\renewcommand{\\arraystretch}{0.85}");
   if (hasCaption) {
     const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
@@ -76,6 +76,6 @@ export function render(
   }
   lines.push(tabular);
   if (compact) lines.push("}");
-  if (hasCaption) lines.push("\\end{minipage}");
+  if (hasCaption) lines.push("\\end{minipage}\\par\\medskip");
   return lines.join("\n");
 }

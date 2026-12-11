@@ -70,8 +70,8 @@ describe("block:table attributes", () => {
     const cap = `\\captionof{table}{C}\\label{tab:${sanitizeLabelId("a_b")}}`;
     expect(out).toContain(cap);
     expect(out.indexOf(cap)).toBeLessThan(out.indexOf("\\begin{tabularx}"));
-    expect(out.startsWith("\\begin{minipage}{\\linewidth}")).toBe(true);
-    expect(out.trimEnd().endsWith("\\end{minipage}")).toBe(true);
+    expect(out.startsWith("\\par\\medskip\\noindent\n\\begin{minipage}{\\linewidth}")).toBe(true);
+    expect(out.endsWith("\\end{minipage}\\par\\medskip")).toBe(true);
   });
 
   it("caption without id has no label", async () => {
