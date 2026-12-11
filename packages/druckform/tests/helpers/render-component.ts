@@ -7,6 +7,7 @@ export function testCtx(over: Partial<RenderCtx> = {}): RenderCtx {
   const templateDir = "/test/template";
   return {
     token: (n) => `\\druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
+    color: (n) => `druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
     style: { colors: {}, fonts: {}, spacing: {} },
     frontmatter: {},
     templateDir,

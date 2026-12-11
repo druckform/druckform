@@ -11,7 +11,7 @@ import type {
   SourceMap,
   StyleConfig,
 } from "../sdk/types.js";
-import { compileStyle, tokenMacro } from "../style/compiler.js";
+import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
 import { mdToLatex } from "./md-to-latex.js";
 
 interface ComposeResult {
@@ -58,6 +58,7 @@ export function composeDocument(
 
   const baseCtx = {
     token: (name: string) => tokenMacro(name),
+    color: (name: string) => colorName(name, styleConfig.tokens.colors ?? {}),
     style: {
       colors: styleConfig.tokens.colors ?? {},
       fonts: styleConfig.tokens.fonts ?? {},

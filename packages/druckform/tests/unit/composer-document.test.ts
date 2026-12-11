@@ -76,3 +76,12 @@ describe("composer: alias follows an overridden callout", () => {
     expect(tex).toContain("\\childCallout{warn}{T}");
   });
 });
+
+describe("composer: ctx.color", () => {
+  it("gives components the bare colour name of a style token", async () => {
+    const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+    const tpl = await resolveTemplate("colorref", loadAllTemplates(BUNDLED, FIXTURES));
+    const { tex } = composeDocument(parseMarkdownString("::swatch"), tpl, style, new Map(), "/a");
+    expect(tex).toContain("\\colorbox{druckAccent}{x}");
+  });
+});

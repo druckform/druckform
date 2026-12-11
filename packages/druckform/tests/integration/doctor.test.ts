@@ -79,6 +79,31 @@ describe("druck doctor", () => {
     restore();
   });
 
+  it("counts ctx.color as a declared token use", async () => {
+    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await doctorCommand("colorref", true);
+    const out = JSON.parse(writes.join(""));
+    expect(out.ok).toBe(true);
+    expect(out.findings).toEqual([]);
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    restore();
+  });
+
+  it("warns when ctx.color names a token the component does not declare", async () => {
+    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await expect(doctorCommand("colordrift", true)).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    expect(out.findings.some((f: { message: string }) => /token 'warning'/.test(f.message))).toBe(
+      true,
+    );
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    restore();
+  });
+
   it("errors when a document override omits the body marker", async () => {
     const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
     process.env.DRUCKFORM_TEMPLATES_DIR = USER;
