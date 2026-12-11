@@ -47,6 +47,15 @@ describe("tableFindings", () => {
     ]);
   });
 
+  it("reports inside a visible container with the real file line", async () => {
+    const found = await check({
+      "index.md": `# H\n\n:::callout\n${T}\n{widths="1,2,3"}\n:::\n`,
+    });
+    expect(short(found)).toEqual([
+      ["error", "table", "widths has 3 values but the table has 2 columns", "index.md", 8],
+    ]);
+  });
+
   it("warns for an id without caption and for unknown attributes", async () => {
     const found = await check({ "index.md": `# H\n\n${T}\n{#t}\n\n${T}\n{foo=1}\n` });
     expect(found.map((f) => [f.severity, f.line])).toEqual([
