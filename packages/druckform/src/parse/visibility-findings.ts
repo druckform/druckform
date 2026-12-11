@@ -3,7 +3,14 @@ import type Token from "markdown-it/lib/token.mjs";
 import { markdown } from "../latex/md-to-latex.js";
 import type { ASTNode, Finding, ParsedDocument, ProfileInfo } from "../sdk/types.js";
 import { DocumentError } from "./document-error.js";
-import { assertValidAudience, filterVisible, isHidden } from "./visibility.js";
+import {
+  type ComponentMap,
+  assertValidAudience,
+  filterVisible,
+  isHidden,
+  isTodoDirective,
+  visibilityParams,
+} from "./visibility.js";
 
 export interface VisibilityFindingOpts {
   /** Report open `todo` directives (client profile only). */
@@ -12,6 +19,11 @@ export interface VisibilityFindingOpts {
   severity: "error" | "warning";
   /** Also report invalid `audience` values on inline directives (lint only). */
   checkAudience?: boolean;
+  /**
+   * The resolved template's components: todo aliases count as todos, and engine
+   * attributes from a component's defaults count for drafts.
+   */
+  components?: ComponentMap;
 }
 
 type Location = { file?: string; line: number };
@@ -56,6 +68,21 @@ function walkInline(
   }
 }
 
+/** Plain text of a block's children (text nodes' markdown, nested blocks included). */
+function blockText(nodes: ASTNode[]): string {
+  const parts: string[] = [];
+  for (const node of nodes) {
+    if (node.type === "component") {
+      parts.push(blockText(node.block.children));
+      continue;
+    }
+    for (const t of markdown.parse(node.content, {})) {
+      if (t.type === "inline") parts.push(plainText(t.children));
+    }
+  }
+  return parts.filter((x) => x !== "").join(" ");
+}
+
 function blockLocation(
   block: { sourceFile?: string; sourceLine: number },
   rootDir: string | undefined,
@@ -78,11 +105,26 @@ export function visibilityFindings(
   const findings: Finding[] = [];
   const rootDir = doc.rootFile ? path.dirname(doc.rootFile) : undefined;
 
+  const { components } = opts;
+  const reportTodos = opts.checkTodos && p.name === "client";
+  const todoFinding = (text: string, who: string | undefined, loc: Location): Finding => ({
+    severity: opts.severity,
+    component: "todo",
+    message: `open todo: ${text}${who ? ` (${who})` : ""}`,
+    ...loc,
+  });
+
   // Unfiltered walk: todos and bad audiences count in hidden containers and includes too.
   const walkAll = (nodes: ASTNode[]): void => {
     for (const node of nodes) {
       if (node.type === "component") {
-        walkAll(node.block.children);
+        const { block } = node;
+        if (reportTodos && isTodoDirective(block.name, components)) {
+          findings.push(
+            todoFinding(blockText(block.children), block.params.who, blockLocation(block, rootDir)),
+          );
+        }
+        walkAll(block.children);
         continue;
       }
       walkInline(node, (token, at) => {
@@ -100,15 +142,8 @@ export function visibilityFindings(
             });
           }
         }
-        if (opts.checkTodos && p.name === "client" && meta.name === "todo") {
-          const text = plainText(token.children);
-          const who = meta.params.who;
-          findings.push({
-            severity: opts.severity,
-            component: "todo",
-            message: `open todo: ${text}${who ? ` (${who})` : ""}`,
-            ...at(rootDir),
-          });
+        if (reportTodos && isTodoDirective(meta.name, components)) {
+          findings.push(todoFinding(plainText(token.children), meta.params.who, at(rootDir)));
         }
         return true;
       });
@@ -127,9 +162,8 @@ export function visibilityFindings(
       for (const node of nodes) {
         if (node.type === "component") {
           const { block } = node;
-          const isDraft =
-            block.name === "draft" ||
-            (block.params.draft !== undefined && block.params.draft !== "false");
+          const draft = visibilityParams(block.name, block.params, components).draft;
+          const isDraft = block.name === "draft" || (draft !== undefined && draft !== "false");
           if (isDraft) {
             findings.push(draftFinding(blockLocation(block, rootDir)));
             continue;
@@ -138,10 +172,11 @@ export function visibilityFindings(
           continue;
         }
         walkInline(node, (token, at) => {
-          const meta = token.meta as { params: Record<string, string> };
+          const meta = token.meta as { name: string; params: Record<string, string> };
+          const params = visibilityParams(meta.name, meta.params, components);
           // Hidden inline content is not rendered, so it is not rendered draft content.
-          if (isHidden(meta.params, { profile: "client", includeDrafts: true })) return false;
-          const d = meta.params.draft;
+          if (isHidden(params, { profile: "client", includeDrafts: true })) return false;
+          const d = params.draft;
           if (d !== undefined && d !== "false") {
             findings.push(draftFinding(at(rootDir)));
             return false;
@@ -150,7 +185,7 @@ export function visibilityFindings(
         });
       }
     };
-    walkDrafts(filterVisible(doc.nodes, { profile: "client", includeDrafts: true }));
+    walkDrafts(filterVisible(doc.nodes, { profile: "client", includeDrafts: true }, components));
   }
   return findings;
 }

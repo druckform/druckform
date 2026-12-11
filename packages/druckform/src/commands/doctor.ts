@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
+import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
-import { ENGINE_ATTRS } from "../parse/visibility.js";
+import { ENGINE_ATTRS, assertValidAudience } from "../parse/visibility.js";
 import type {
   DocumentLayout,
   Finding,
@@ -217,15 +218,26 @@ function checkReservedNames(resolved: ResolvedTemplate, findings: Finding[]): vo
 function checkEngineAttrParams(resolved: ResolvedTemplate, findings: Finding[]): void {
   for (const [name, entry] of Object.entries(resolved.components)) {
     const props = entry.def.jsonSchema?.properties;
-    if (typeof props !== "object" || props === null) continue;
     for (const attr of ENGINE_ATTRS) {
-      if (attr in props) {
+      if (typeof props === "object" && props !== null && attr in props) {
         findings.push({
           severity: "error",
           component: name,
           message: `param '${attr}' is reserved for the engine's visibility attributes and cannot be declared by a component`,
         });
       }
+    }
+    // Registration defaults may set engine attributes (e.g. an alias that is always
+    // internal); an unknown audience there would silently show the content to all.
+    try {
+      assertValidAudience(entry.defaults);
+    } catch (err) {
+      if (!(err instanceof DocumentError)) throw err;
+      findings.push({
+        severity: "error",
+        component: name,
+        message: `defaults: ${err.message}`,
+      });
     }
   }
 }

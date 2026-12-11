@@ -2,7 +2,12 @@ import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
-import { stripEngineAttrs } from "../parse/visibility.js";
+import {
+  isHidden,
+  isTodoDirective,
+  stripEngineAttrs,
+  visibilityParams,
+} from "../parse/visibility.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type {
@@ -205,6 +210,26 @@ export function composeDocument(
         block.sourceLine,
       );
     }
+    // Defence in depth: the render path filters first, but a hidden block (by its
+    // own attributes or its component's defaults) never renders, filtered or not.
+    if (
+      isHidden(
+        visibilityParams(block.name, block.params, template.components),
+        visibility,
+        block.name,
+      )
+    ) {
+      return "";
+    }
+    // Todos are engine-managed working notes: never in a client render, in any
+    // form and under any alias; todo-summary is empty there too.
+    if (
+      visibility.profile === "client" &&
+      (isTodoDirective(block.name, template.components) ||
+        isTodoDirective(block.name, template.components, "todo-summary"))
+    ) {
+      return "";
+    }
     // An include is only a container for the included file's nodes.
     // `internal` and `draft` blocks are visibility markers: transparent once the
     // render path has filtered the tree (a hidden one never reaches here).
@@ -243,8 +268,8 @@ export function composeDocument(
     const childLatex = renderNodes(block.children);
     const childLineCount = lineCounter - preChildCounter;
 
-    // Merge defaults with explicit params; engine attributes never reach components.
-    const mergedParams = { ...entry.defaults, ...stripEngineAttrs(block.params) };
+    // Merge defaults with explicit params; engine attributes (from either) never reach components.
+    const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
 
     // Validate and render
     const latex = entry.def.render(mergedParams, childLatex, ctxFor(entry));

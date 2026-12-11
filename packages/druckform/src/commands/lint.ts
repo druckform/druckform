@@ -85,7 +85,7 @@ function lintNodes(
       const entry = resolved.components[node.block.name];
       if (entry) {
         try {
-          entry.def.schema.parse({ ...entry.defaults, ...stripEngineAttrs(node.block.params) });
+          entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...node.block.params }));
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           findings.push({
@@ -177,6 +177,7 @@ export async function lintCommand(
       checkTodos: !options.allowTodos,
       severity: "error",
       checkAudience: true,
+      components: resolved.components,
     }),
   );
 

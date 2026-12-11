@@ -336,6 +336,49 @@ describe("render integration", () => {
   });
 
   describe("visibility warnings", () => {
+    it("keeps every todo form, alias-defaulted audience and fenced ::: out of the client tex", async () => {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      let tex = "";
+      vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+        tex = fs.readFileSync(texPath, "utf8");
+        return { ok: true, log: "" };
+      });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      await renderCommand(
+        "aliasvis",
+        STYLES,
+        path.join(FIXTURES, "documents/todo-forms.md"),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-todo-forms.pdf"),
+        true,
+        { profile: "client" },
+      );
+      vi.restoreAllMocks();
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      const out = JSON.parse(writes.join(""));
+      expect(out.status).toBe("ok");
+      expect(tex).toContain("Public outro");
+      for (const secret of [
+        "LEAFSECRET",
+        "BLOCKSECRET",
+        "ALIASSECRET",
+        "DEFAULTSECRET",
+        "FENCESECRET",
+      ]) {
+        expect(tex).not.toContain(secret);
+      }
+      expect(
+        out.warnings
+          .filter((w: { component: string }) => w.component === "todo")
+          .map((w: { line: number }) => w.line),
+      ).toEqual([7, 9, 13]);
+    });
+
     it("renders a client document with an open todo and warns", async () => {
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
       const writes: string[] = [];

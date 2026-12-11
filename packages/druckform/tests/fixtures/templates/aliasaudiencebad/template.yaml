@@ -1,0 +1,7 @@
+name: aliasaudiencebad
+description: "Fixture: an alias whose defaults set an unknown audience value."
+extends: base
+components:
+  privatenote:
+    extends: base.callout
+    defaults: { variant: info, audience: staff }

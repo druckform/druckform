@@ -1,8 +1,56 @@
-import type { ASTNode, Visibility } from "../sdk/types.js";
+import type { ASTNode, ResolvedComponentEntry, Visibility } from "../sdk/types.js";
 import { DocumentError } from "./document-error.js";
 
 /** Attributes the engine interprets on any directive; never passed to components. */
 export const ENGINE_ATTRS = ["audience", "draft"] as const;
+
+/** Directive names the parser handles itself; never resolved as components. */
+export const RESERVED_DIRECTIVES = new Set(["raw", "include", "internal", "draft"]);
+
+/** Resolved components by name, as `ResolvedTemplate.components`. */
+export type ComponentMap = Record<string, ResolvedComponentEntry>;
+
+/** The engine attributes a registration's defaults set (e.g. an alias's `audience`). */
+export function engineAttrsFrom(
+  defaults: Record<string, string> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of ENGINE_ATTRS) {
+    const value = defaults?.[key];
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+/**
+ * The attributes visibility is decided on: engine attributes from the resolved
+ * component's defaults, overridden by the directive's own params. Reserved names
+ * and unknown components use the params only.
+ */
+export function visibilityParams(
+  name: string,
+  params: Record<string, string>,
+  components?: ComponentMap,
+): Record<string, string> {
+  if (!components || RESERVED_DIRECTIVES.has(name)) return params;
+  const entry = components[name];
+  if (!entry) return params;
+  return { ...engineAttrsFrom(entry.defaults), ...params };
+}
+
+/**
+ * Whether a directive is the engine-managed `todo` (or `todo-summary` with
+ * `which`), by name or by the resolved component's identity, so aliases count.
+ */
+export function isTodoDirective(
+  name: string,
+  components?: ComponentMap,
+  which: "todo" | "todo-summary" = "todo",
+): boolean {
+  if (name === which) return true;
+  if (!components || RESERVED_DIRECTIVES.has(name)) return false;
+  return components[name]?.def.meta.name === which;
+}
 
 /** Throws a DocumentError when `audience` is present with an unknown value. */
 export function assertValidAudience(
@@ -44,18 +92,28 @@ export function stripEngineAttrs(params: Record<string, string>): Record<string,
   return out;
 }
 
-/** New tree without the component blocks hidden under `v`; text nodes are kept. */
-export function filterVisible(nodes: ASTNode[], v: Visibility): ASTNode[] {
+/**
+ * New tree without the component blocks hidden under `v`; text nodes are kept.
+ * With `components`, engine attributes from a component's defaults count, and
+ * todo blocks (aliases included) are dropped in the client profile.
+ */
+export function filterVisible(
+  nodes: ASTNode[],
+  v: Visibility,
+  components?: ComponentMap,
+): ASTNode[] {
   const out: ASTNode[] = [];
   for (const node of nodes) {
     if (node.type === "text") {
       out.push(node);
       continue;
     }
-    if (isHidden(node.block.params, v, node.block.name)) continue;
+    const { name, params } = node.block;
+    if (isHidden(visibilityParams(name, params, components), v, name)) continue;
+    if (v.profile === "client" && isTodoDirective(name, components)) continue;
     out.push({
       type: "component",
-      block: { ...node.block, children: filterVisible(node.block.children, v) },
+      block: { ...node.block, children: filterVisible(node.block.children, v, components) },
     });
   }
   return out;

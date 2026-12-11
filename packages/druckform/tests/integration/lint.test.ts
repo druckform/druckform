@@ -321,6 +321,41 @@ describe("lint integration", () => {
       expect(out.ok).toBe(true);
     });
 
+    it("reports leaf, container and aliased todos in the client profile", async () => {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await lintCommand(
+        "aliasvis",
+        path.join(FIXTURES, "documents/todo-forms.md"),
+        undefined,
+        true,
+        false,
+        { profile: "client" },
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      const out = JSON.parse(writes.join(""));
+      expect(exits[0]).toBe(1);
+      expect(
+        out.findings
+          .filter((f: { component: string }) => f.component === "todo")
+          .map((f: { message: string; line: number }) => [f.line, f.message]),
+      ).toEqual([
+        [7, "open todo: LEAFSECRET (ana)"],
+        [9, "open todo: BLOCKSECRET (bo)"],
+        [13, "open todo: ALIASSECRET (cy)"],
+      ]);
+    });
+
     it("reports an invalid inline audience in any profile", async () => {
       const { out, exits } = await lintDoc("bad-audience-inline.md", { profile: "internal" });
       expect(exits[0]).toBe(1);

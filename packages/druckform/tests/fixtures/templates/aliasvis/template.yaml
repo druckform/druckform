@@ -1,0 +1,20 @@
+name: aliasvis
+description: "Fixture: an alias of todo, and aliases whose defaults set engine attributes."
+extends: profilectx
+components:
+  task:
+    extends: base.todo
+  tasklist:
+    extends: base.todo-summary
+  privatenote:
+    extends: base.callout
+    defaults: { variant: info, audience: internal }
+  wip:
+    extends: base.callout
+    defaults: { draft: "true" }
+  privatebadge:
+    extends: base.badge
+    defaults: { audience: internal }
+  spyall:
+    extends: profilectx.paramspy
+    defaults: { label: x, audience: all }

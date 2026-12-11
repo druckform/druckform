@@ -201,6 +201,35 @@ describe("druck doctor: reserved directive names", () => {
     ).toBe(true);
   });
 
+  it("flags an invalid audience in a component registration's defaults", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await expect(doctorCommand("aliasaudiencebad", true)).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    restore();
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    expect(
+      out.findings.some(
+        (f: { severity: string; component: string; message: string }) =>
+          f.severity === "error" &&
+          f.component === "privatenote" &&
+          /audience must be 'internal', 'client' or 'all' \(got 'staff'\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("accepts engine attributes in alias defaults", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await doctorCommand("aliasvis", true).catch(() => undefined);
+    const out = JSON.parse(writes.join(""));
+    restore();
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    expect(
+      out.findings.filter((f: { message: string }) => /audience|draft/.test(f.message)),
+    ).toEqual([]);
+  });
+
   it("flags a component declaring a param named after an engine attribute", async () => {
     process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();

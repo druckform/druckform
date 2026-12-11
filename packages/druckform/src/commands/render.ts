@@ -91,7 +91,10 @@ async function renderToFileInner(
   try {
     // Hidden content is dropped before diagram pre-rendering, so it never reaches LaTeX.
     const effective: Visibility = visibility ?? { profile: "client", includeDrafts: false };
-    const visibleDoc: ParsedDocument = { ...doc, nodes: filterVisible(doc.nodes, effective) };
+    const visibleDoc: ParsedDocument = {
+      ...doc,
+      nodes: filterVisible(doc.nodes, effective, resolved.components),
+    };
     const diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, diagramSkinBase);
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
@@ -230,7 +233,11 @@ export async function renderCommand(
     { profile: profile.name, includeDrafts: profile.includeDrafts },
   );
   // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
-  const gate = visibilityFindings(doc, profile, { checkTodos: true, severity: "warning" });
+  const gate = visibilityFindings(doc, profile, {
+    checkTodos: true,
+    severity: "warning",
+    components: resolved.components,
+  });
   const contract: RenderContract =
     gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
   emitResult({ ...contract, profile }, json);
