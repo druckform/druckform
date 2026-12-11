@@ -242,4 +242,29 @@ describe("lint integration", () => {
     expect(msgs.some((m: string) => /^internal:/.test(m))).toBe(false);
     expect(out.findings).toHaveLength(2);
   });
+
+  it("rejects an unknown audience value with file and line", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/bad-audience.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    vi.restoreAllMocks();
+    expect(exits[0]).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.findings[0]).toMatchObject({
+      message: "audience must be 'internal', 'client' or 'all' (got 'clent')",
+      file: "bad-audience.md",
+      line: 7,
+    });
+  });
 });

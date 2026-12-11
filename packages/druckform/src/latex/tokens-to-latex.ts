@@ -1,6 +1,6 @@
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
-import { isHidden, stripEngineAttrs } from "../parse/visibility.js";
+import { assertValidAudience, isHidden, stripEngineAttrs } from "../parse/visibility.js";
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { BlockElement, RenderCtx, ResolvedTemplate } from "../sdk/types.js";
@@ -201,6 +201,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
       case "directive_inline": {
         const name = (c.meta as { name?: string } | undefined)?.name ?? "";
         const params = (c.meta as { params?: Record<string, string> } | undefined)?.params ?? {};
+        assertValidAudience(params);
         // Hidden inline content never reaches LaTeX (headings, table cells included).
         if (
           isHidden(params, { profile: opts.ctx.profile, includeDrafts: opts.ctx.includeDrafts })

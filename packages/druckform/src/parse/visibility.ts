@@ -1,7 +1,23 @@
 import type { ASTNode, Visibility } from "../sdk/types.js";
+import { DocumentError } from "./document-error.js";
 
 /** Attributes the engine interprets on any directive; never passed to components. */
 export const ENGINE_ATTRS = ["audience", "draft"] as const;
+
+/** Throws a DocumentError when `audience` is present with an unknown value. */
+export function assertValidAudience(
+  params: Record<string, string>,
+  file?: string,
+  line?: number,
+): void {
+  const a = params.audience;
+  if (a === undefined || a === "internal" || a === "client" || a === "all") return;
+  throw new DocumentError(
+    `audience must be 'internal', 'client' or 'all' (got '${a}')`,
+    file,
+    line,
+  );
+}
 
 /**
  * Whether a directive is hidden under the given visibility. `reservedName` is the

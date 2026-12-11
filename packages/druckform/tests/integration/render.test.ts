@@ -242,5 +242,49 @@ describe("render integration", () => {
       expect(internal.calls).toBe(1);
       expect(internal.tex).toContain("fake-mermaid.pdf");
     });
+
+    async function renderDoc(file: string) {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents", file),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-bad-audience.pdf"),
+        true,
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("rejects an unknown audience value on a block with file and line", async () => {
+      const { out, exits } = await renderDoc("bad-audience.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.findings[0]).toMatchObject({
+        message: "audience must be 'internal', 'client' or 'all' (got 'clent')",
+        file: "bad-audience.md",
+        line: 7,
+      });
+    });
+
+    it("rejects an unknown audience value on an inline directive", async () => {
+      const { out, exits } = await renderDoc("bad-audience-inline.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.summary).toBe(
+        "audience must be 'internal', 'client' or 'all' (got 'clent')",
+      );
+    });
   });
 });

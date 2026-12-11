@@ -48,6 +48,7 @@ export const ENGINE_CORE = [
 // marker to derive the source-map offset, then substitutes the rendered body.
 const BODY_MARKER = "DRUCKFORM_BODY";
 
+/** The caller must pass a tree already filtered with `filterVisible`; internal/draft blocks render transparently. */
 export function composeDocument(
   doc: ParsedDocument,
   template: ResolvedTemplate,

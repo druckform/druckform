@@ -39,7 +39,6 @@ describe("isHidden", () => {
     expect(isHidden({}, client, "internal")).toBe(true);
     expect(isHidden({}, internal, "internal")).toBe(false);
     expect(isHidden({}, client, "draft")).toBe(true);
-    expect(isHidden({}, client, "draft")).toBe(true);
     expect(isHidden({}, internalDrafts, "draft")).toBe(false);
   });
 });

@@ -10,6 +10,7 @@ import {
   expandInclude,
   warnUnterminated,
 } from "./include.js";
+import { assertValidAudience } from "./visibility.js";
 
 /** Directive names the parser handles itself; never resolved as components. */
 export const RESERVED_DIRECTIVES = new Set(["raw", "include", "internal", "draft"]);
@@ -81,6 +82,9 @@ function parseLines(
   // Original 1-based source line of output line index `idx`.
   const srcLine = (idx: number) => lineMap[idx] ?? idx + 1;
   const sf = file ? { sourceFile: file } : {};
+  // File path relative to the root document, as findings report it.
+  const relFile = () =>
+    file && scope ? path.relative(scope.ctx.rootDir, file).split(path.sep).join("/") : undefined;
   const nodes: ASTNode[] = [];
   let i = startLine;
   let textBuf: string[] = [];
@@ -118,6 +122,7 @@ function parseLines(
       const name = containerOpen[1] ?? "";
       const params = parseDirectiveAttributes(containerOpen[2] ?? "");
       const sourceLine = srcLine(i);
+      assertValidAudience(params, relFile(), sourceLine);
       i++;
       if (name === "raw") {
         const rawLines: string[] = [];
@@ -171,6 +176,7 @@ function parseLines(
       const content = leaf[2];
       const params = parseDirectiveAttributes(leaf[3] ?? "");
       const sourceLine = srcLine(i);
+      assertValidAudience(params, relFile(), sourceLine);
       if (name === "raw") {
         nodes.push({
           type: "component",
