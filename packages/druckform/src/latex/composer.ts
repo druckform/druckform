@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
 import type {
@@ -184,10 +185,16 @@ export function composeDocument(
 
     // Component node
     const { block } = node;
+    const blockFile =
+      rootDir !== undefined && block.sourceFile !== undefined
+        ? path.relative(rootDir, block.sourceFile).split(path.sep).join("/")
+        : undefined;
     if (block.name === "document" || block.name.startsWith("block:")) {
-      throw new Error(
+      throw new DocumentError(
         `Component '${block.name}' is renderer-internal and cannot be used as a ::: block ` +
           `(line ${block.sourceLine})`,
+        blockFile,
+        block.sourceLine,
       );
     }
     // An include is only a container for the included file's nodes.
@@ -198,7 +205,11 @@ export function composeDocument(
 
     const entry = template.components[block.name];
     if (!entry) {
-      throw new Error(`Unknown component '${block.name}' at line ${block.sourceLine}`);
+      throw new DocumentError(
+        `Unknown component '${block.name}' at line ${block.sourceLine}`,
+        blockFile,
+        block.sourceLine,
+      );
     }
 
     // Render children first (children track their own lines)

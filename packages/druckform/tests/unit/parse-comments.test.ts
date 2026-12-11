@@ -3,25 +3,25 @@ import { stripHtmlComments } from "../../src/parse/comments.js";
 
 describe("stripHtmlComments", () => {
   it("removes an inline comment", () => {
-    expect(stripHtmlComments("a <!-- x --> b")).toEqual({ text: "a  b", lineMap: [1] });
+    expect(stripHtmlComments("a <!-- x --> b")).toMatchObject({ text: "a  b", lineMap: [1] });
   });
 
   it("blanks a whole-line comment, keeping the line count", () => {
-    expect(stripHtmlComments("p\n<!-- c -->\nq")).toEqual({
+    expect(stripHtmlComments("p\n<!-- c -->\nq")).toMatchObject({
       text: "p\n\nq",
       lineMap: [1, 2, 3],
     });
   });
 
   it("blanks a multi-line whole-line comment", () => {
-    expect(stripHtmlComments("p\n<!--\nmulti\n-->\nq")).toEqual({
+    expect(stripHtmlComments("p\n<!--\nmulti\n-->\nq")).toMatchObject({
       text: "p\n\n\n\nq",
       lineMap: [1, 2, 3, 4, 5],
     });
   });
 
   it("joins lines when a comment shares a line with text", () => {
-    expect(stripHtmlComments("foo <!--\nnote\n--> bar\nbaz")).toEqual({
+    expect(stripHtmlComments("foo <!--\nnote\n--> bar\nbaz")).toMatchObject({
       text: "foo  bar\nbaz",
       lineMap: [1, 4],
     });
@@ -43,6 +43,10 @@ describe("stripHtmlComments", () => {
   });
 
   it("leaves an unterminated comment as text", () => {
-    expect(stripHtmlComments("a <!-- b")).toEqual({ text: "a <!-- b", lineMap: [1] });
+    expect(stripHtmlComments("a <!-- b")).toMatchObject({
+      text: "a <!-- b",
+      lineMap: [1],
+      unterminated: [1],
+    });
   });
 });

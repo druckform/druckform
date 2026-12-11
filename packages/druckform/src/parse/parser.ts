@@ -1,10 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { ASTNode, ParsedDocument } from "../sdk/types.js";
+import type { ASTNode, Finding, ParsedDocument } from "../sdk/types.js";
 import { FENCE_OPEN_RE, closesFence, stripHtmlComments } from "./comments.js";
 import { parseDirectiveAttributes } from "./directive-attrs.js";
 import { extractFrontmatter } from "./frontmatter.js";
-import { type IncludeScope, createIncludeContext, expandInclude } from "./include.js";
+import {
+  type IncludeScope,
+  createIncludeContext,
+  expandInclude,
+  warnUnterminated,
+} from "./include.js";
 
 /** Directive names the parser handles itself; never resolved as components. */
 export const RESERVED_DIRECTIVES = new Set(["raw", "include"]);
@@ -33,7 +38,8 @@ function embedTarget(line: string): string | undefined {
 export function parseDocument(filePath: string): ParsedDocument {
   const rootFile = path.resolve(filePath);
   const ctx = createIncludeContext(rootFile);
-  const { text, lineMap } = stripHtmlComments(fs.readFileSync(rootFile, "utf8"));
+  const { text, lineMap, unterminated } = stripHtmlComments(fs.readFileSync(rootFile, "utf8"));
+  warnUnterminated(ctx, rootFile, unterminated);
   const lines = text.split("\n");
   const { frontmatter, bodyStart } = extractFrontmatter(lines);
   const [nodes] = parseLines(lines, bodyStart, lineMap, rootFile, { ctx, shift: 0 });
@@ -41,11 +47,17 @@ export function parseDocument(filePath: string): ParsedDocument {
 }
 
 export function parseMarkdownString(content: string): ParsedDocument {
-  const { text, lineMap } = stripHtmlComments(content);
+  const { text, lineMap, unterminated } = stripHtmlComments(content);
   const lines = text.split("\n");
   const { frontmatter, bodyStart } = extractFrontmatter(lines);
   const [nodes] = parseLines(lines, bodyStart, lineMap);
-  return { nodes, frontmatter, files: [], findings: [] };
+  const findings: Finding[] = unterminated.map((line) => ({
+    severity: "warning",
+    component: "document",
+    message: "unterminated HTML comment",
+    line,
+  }));
+  return { nodes, frontmatter, files: [], findings };
 }
 
 // Parses an included file's prepared lines (see include.ts).

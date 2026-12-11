@@ -18,6 +18,10 @@ findings now say which file they come from.
 - **`Finding` gains an optional `file`, and text output shows `file:line`.**
   Findings are formatted `component file:line: message` when `file` is set.
   Tools that parse the text output should read `--json` instead.
+- **A line consisting only of `![[Some note]]` or `![](x.md)` is now an
+  include.** It used to render as literal text or an image. A missing target
+  now fails the render ("include: ... not found"). Put other text on the same
+  line, or place the embed in a fenced block, to keep it literal.
 
 **New**
 
@@ -28,6 +32,7 @@ findings now say which file they come from.
 - Obsidian embeds `![[name]]` and `![](name.md)` on a line of their own act as
   includes. `![[name|alias]]`, `![[name#heading]]`, embeds sharing a line with
   other text and embeds inside fenced code stay plain text.
+- An unterminated `<!--` keeps its text and now produces a warning.
 - Parse-time warnings (ignored frontmatter in an included file, a file included
   twice, unshiftable setext headings) appear in `druck lint` findings and in a
   new `warnings` array of the render contract.

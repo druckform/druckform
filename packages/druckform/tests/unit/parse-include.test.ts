@@ -145,6 +145,8 @@ describe("::include", () => {
     expect(doc.findings).toHaveLength(1);
     expect(doc.findings[0]).toMatchObject({ severity: "warning", component: "include" });
     expect(doc.findings[0]?.message).toMatch(/01-intro\.md is included more than once/);
+    expect(doc.findings[0]?.message).toContain("first at twice.md:1");
+    expect(doc.findings[0]?.message).toContain("again at twice.md:3");
     expect(doc.files).toEqual([fx("twice.md"), fx("01-intro.md")]);
     const blocks = includes(doc.nodes);
     expect(blocks).toHaveLength(2);
@@ -215,5 +217,46 @@ describe("Obsidian embeds", () => {
     const doc = parseDocument(fx("obsidian-fenced.md"));
     expect(includes(doc.nodes)).toHaveLength(0);
     expect(allText(doc.nodes).join("\n")).toContain("![[01-intro]]");
+  });
+
+  describe("fence openers with a backtick in the info string", () => {
+    it("does not treat ```js``` as a fence: later comments are stripped", () => {
+      const doc = parseDocument(fx("inlinefence-comment.md"));
+      const text = allText(doc.nodes).join("\n");
+      expect(text).not.toContain("<!--");
+      expect(text).toContain("after");
+    });
+
+    it("does not treat ```js``` as a fence: later includes are expanded", () => {
+      const doc = parseDocument(fx("inlinefence-include.md"));
+      expect(includes(doc.nodes)).toHaveLength(1);
+    });
+  });
+
+  describe("unterminated comments", () => {
+    it("keeps the text and warns with file and line", () => {
+      const doc = parseDocument(fx("unterminated.md"));
+      expect(allText(doc.nodes).join("\n")).toContain("secret");
+      expect(doc.findings).toEqual([
+        expect.objectContaining({
+          severity: "warning",
+          component: "document",
+          message: "unterminated HTML comment",
+          file: "unterminated.md",
+          line: 3,
+        }),
+      ]);
+    });
+
+    it("warns for included files with their own file and line", () => {
+      const doc = parseDocument(fx("unterminated-include.md"));
+      expect(doc.findings).toEqual([
+        expect.objectContaining({
+          message: "unterminated HTML comment",
+          file: "sub/unterminated-child.md",
+          line: 3,
+        }),
+      ]);
+    });
   });
 });

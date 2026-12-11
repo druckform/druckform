@@ -3,7 +3,9 @@
 // output line (0-based index), the 1-based line it started on in the input, so
 // later stages can report true source lines.
 
-export const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/;
+// A backtick fence's info string cannot contain a backtick (CommonMark), so
+// "```js``` text" is inline code, not a fence opener.
+export const FENCE_OPEN_RE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 export const RAW_OPEN_RE = /^:::raw(?:\s|\{|$)/;
 const CONTAINER_CLOSE_RE = /^:::\s*$/;
 
@@ -38,7 +40,13 @@ function findCommentStart(seg: string, from: number): number {
   return -1;
 }
 
-export function stripHtmlComments(src: string): { text: string; lineMap: number[] } {
+export function stripHtmlComments(src: string): {
+  text: string;
+  lineMap: number[];
+  /** 1-based lines of `<!--` openers that never close (their text is kept). */
+  unterminated: number[];
+} {
+  const unterminated: number[] = [];
   const lines = src.split("\n");
   const out: string[] = [];
   const lineMap: number[] = [];
@@ -104,6 +112,7 @@ export function stripHtmlComments(src: string): { text: string; lineMap: number[
         }
         if (e < 0) {
           acc += seg.slice(s); // unterminated: leave as text
+          unterminated.push(last + 1);
           break;
         }
         seg = lines[endLine] ?? "";
@@ -123,5 +132,5 @@ export function stripHtmlComments(src: string): { text: string; lineMap: number[
     i = last + 1;
   }
 
-  return { text: out.join("\n"), lineMap };
+  return { text: out.join("\n"), lineMap, unterminated };
 }

@@ -8,6 +8,7 @@ import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { parseDocument } from "../parse/parser.js";
 import type {
+  Finding,
   ParsedDocument,
   RenderContract,
   ResolvedTemplate,
@@ -82,13 +83,17 @@ async function renderToFileInner(
       ));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const finding: Finding =
+        err instanceof DocumentError
+          ? documentErrorToFinding(err)
+          : { severity: "error", component: "document", message };
       return {
         schemaVersion: "1",
         status: "error",
         pdf: null,
         error: {
           summary: message,
-          findings: [{ severity: "error", component: "document", message }],
+          findings: [finding],
         },
       };
     }

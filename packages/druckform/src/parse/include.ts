@@ -18,6 +18,8 @@ export interface IncludeContext {
   stack: string[];
   /** Absolute, unique paths of all files read, in first-include order. */
   files: string[];
+  /** First include site (`file:line`, root-relative) of each included file. */
+  firstSite: Map<string, string>;
   findings: Finding[];
 }
 
@@ -37,8 +39,27 @@ export type ParseBody = (
   scope: IncludeScope,
 ) => ASTNode[];
 
+/** Records a warning for each unterminated `<!--` found while stripping `fileRel`. */
+export function warnUnterminated(ctx: IncludeContext, file: string, lines: number[]): void {
+  for (const line of lines) {
+    ctx.findings.push({
+      severity: "warning",
+      component: "document",
+      message: "unterminated HTML comment",
+      file: rel(ctx, file),
+      line,
+    });
+  }
+}
+
 export function createIncludeContext(rootFile: string): IncludeContext {
-  return { rootDir: path.dirname(rootFile), stack: [rootFile], files: [rootFile], findings: [] };
+  return {
+    rootDir: path.dirname(rootFile),
+    stack: [rootFile],
+    files: [rootFile],
+    firstSite: new Map(),
+    findings: [],
+  };
 }
 
 function rel(ctx: IncludeContext, file: string): string {
@@ -162,15 +183,17 @@ export function expandInclude(
     ctx.findings.push({
       severity: "warning",
       component: "include",
-      message: `${fileRel} is included more than once ${where}`,
+      message: `${fileRel} is included more than once (first at ${ctx.firstSite.get(file) ?? "?"}, again at ${fromRel}:${line})`,
       file: fromRel,
       line,
     });
   } else {
     ctx.files.push(file);
+    ctx.firstSite.set(file, `${fromRel}:${line}`);
   }
 
-  const { text, lineMap } = stripHtmlComments(fs.readFileSync(file, "utf8"));
+  const { text, lineMap, unterminated } = stripHtmlComments(fs.readFileSync(file, "utf8"));
+  warnUnterminated(ctx, file, unterminated);
   const lines = text.split("\n");
   const bodyStart = frontmatterEnd(lines);
   if (bodyStart > 0) {

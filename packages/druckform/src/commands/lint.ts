@@ -25,7 +25,20 @@ const BUNDLED_TEMPLATES = fs.existsSync(_t1)
   : path.resolve(new URL("../templates", import.meta.url).pathname);
 
 // Recursive AST walker for linting — visits all levels of nesting
-function lintNodes(nodes: ASTNode[], resolved: ResolvedTemplate, findings: Finding[]): void {
+function lintNodes(
+  nodes: ASTNode[],
+  resolved: ResolvedTemplate,
+  findings: Finding[],
+  rootDir?: string,
+): void {
+  // Finding location: file relative to the root document (when known) + line in that file.
+  const at = (block: { sourceFile?: string; sourceLine: number }) => ({
+    ...(rootDir !== undefined &&
+      block.sourceFile !== undefined && {
+        file: path.relative(rootDir, block.sourceFile).split(path.sep).join("/"),
+      }),
+    line: block.sourceLine,
+  });
   for (const node of nodes) {
     if (node.type !== "component") continue;
     // `raw` is a reserved directive the composer handles itself; it is never a
@@ -34,7 +47,7 @@ function lintNodes(nodes: ASTNode[], resolved: ResolvedTemplate, findings: Findi
     if (node.block.name === "raw") continue;
     // `include` is the reserved transparent block holding an included file's nodes.
     if (node.block.name === "include") {
-      lintNodes(node.block.children, resolved, findings);
+      lintNodes(node.block.children, resolved, findings, rootDir);
       continue;
     }
     // Renderer-internal names cannot be invoked as a directive, even though they
@@ -44,7 +57,7 @@ function lintNodes(nodes: ASTNode[], resolved: ResolvedTemplate, findings: Findi
         severity: "error",
         component: node.block.name,
         message: `Component '${node.block.name}' is renderer-internal and cannot be used as a directive`,
-        line: node.block.sourceLine,
+        ...at(node.block),
       });
       continue;
     }
@@ -54,7 +67,7 @@ function lintNodes(nodes: ASTNode[], resolved: ResolvedTemplate, findings: Findi
         severity: "error",
         component: node.block.name,
         message: `Unknown component '${node.block.name}'`,
-        line: node.block.sourceLine,
+        ...at(node.block),
       });
     } else {
       // Validate required params
@@ -68,13 +81,13 @@ function lintNodes(nodes: ASTNode[], resolved: ResolvedTemplate, findings: Findi
             severity: "error",
             component: node.block.name,
             message: msg,
-            line: node.block.sourceLine,
+            ...at(node.block),
           });
         }
       }
     }
     // Recurse into children
-    lintNodes(node.block.children, resolved, findings);
+    lintNodes(node.block.children, resolved, findings, rootDir);
   }
 }
 
@@ -114,7 +127,7 @@ export async function lintCommand(
   const findings: Finding[] = [...doc.findings];
 
   // Validate component names and required params recursively (handles nested blocks)
-  lintNodes(doc.nodes, resolved, findings);
+  lintNodes(doc.nodes, resolved, findings, doc.rootFile ? path.dirname(doc.rootFile) : undefined);
 
   // Validate frontmatter against the template's declared schema
   if (resolved.frontmatter) {

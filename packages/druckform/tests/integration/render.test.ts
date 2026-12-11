@@ -130,6 +130,18 @@ describe("render integration", () => {
       expect(typeof out.error.findings[0].line).toBe("number");
     });
 
+    it("reports a component error in an included file with that file and line", async () => {
+      const { out, threw } = await run("badcomp.md");
+      expect(threw).toBe(true);
+      expect(out.status).toBe("error");
+      expect(out.error.findings[0]).toMatchObject({
+        severity: "error",
+        file: "sub/b.md",
+        line: 3,
+      });
+      expect(out.error.findings[0].message).toContain("Unknown component 'nosuch'");
+    });
+
     it("surfaces parse-time warnings in the ok contract", async () => {
       const { out } = await run("index.md");
       expect(out.status).toBe("ok");

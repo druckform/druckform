@@ -156,4 +156,27 @@ describe("lint integration", () => {
       );
     });
   });
+
+  it("reports component errors in an included file with that file and line", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/multi/badcomp.md"), undefined, true),
+    ).rejects.toThrow("exit");
+
+    const out = JSON.parse(writes.join(""));
+    expect(out.findings[0]).toMatchObject({
+      component: "nosuch",
+      file: "sub/b.md",
+      line: 3,
+    });
+    vi.restoreAllMocks();
+  });
 });
