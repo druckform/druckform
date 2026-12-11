@@ -12,8 +12,7 @@ import {
 } from "./include.js";
 import { assertValidAudience } from "./visibility.js";
 
-/** Directive names the parser handles itself; never resolved as components. */
-export const RESERVED_DIRECTIVES = new Set(["raw", "include", "internal", "draft"]);
+export { RESERVED_DIRECTIVES } from "./visibility.js";
 
 // Container: three colons, tight name, optional {attrs}. Closed by a `:::` line.
 const CONTAINER_OPEN_RE = /^:::([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$/;
@@ -89,7 +88,7 @@ function parseLines(
   let i = startLine;
   let textBuf: string[] = [];
   let textStartLine = srcLine(i);
-  // Open fenced-code run, tracked only so `::include` inside code stays text.
+  // Open fenced-code run: directive syntax inside fenced code stays literal text.
   let fence: string | null = null;
 
   const flushText = () => {
@@ -113,8 +112,10 @@ function parseLines(
     } else if (closesFence(line, fence)) {
       fence = null;
     }
-    const containerOpen = CONTAINER_OPEN_RE.exec(line);
-    const isClose = CONTAINER_CLOSE_RE.test(line) && !containerOpen;
+    // Inside fenced code no line opens or closes a container or is a leaf directive,
+    // so a `:::` in a code sample can neither end a hidden block nor start one.
+    const containerOpen = inFence ? null : CONTAINER_OPEN_RE.exec(line);
+    const isClose = !inFence && !containerOpen && CONTAINER_CLOSE_RE.test(line);
 
     if (isClose) {
       flushText();
@@ -160,7 +161,7 @@ function parseLines(
       continue;
     }
 
-    let leaf = LEAF_RE.exec(line);
+    let leaf = inFence ? null : LEAF_RE.exec(line);
     if (!leaf && !inFence && fence === null) {
       // A lone embed line between blank lines (or container edges) is an include.
       const target = embedTarget(line);
@@ -174,7 +175,7 @@ function parseLines(
         leaf = ["", "include", target, undefined] as unknown as RegExpExecArray;
       }
     }
-    if (leaf && !(inFence && leaf[1] === "include")) {
+    if (leaf) {
       flushText();
       const name = leaf[1] ?? "";
       const content = leaf[2];
