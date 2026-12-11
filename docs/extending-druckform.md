@@ -1223,7 +1223,7 @@ GFM block-level Markdown is rendered by built-in components in the **`base`** te
 |-----------|---------|------------------|
 | `block:heading` | `#`…`######` → `\section`…`\subparagraph` | none |
 | `block:list` | bullet / ordered / **task** lists | `amssymb` |
-| `block:table` | GFM tables w/ alignment → `tabularx` + `booktabs` | `tabularx`, `booktabs`, `array` |
+| `block:table` | GFM tables w/ alignment, caption, widths, `.compact`/`.numeric` → `tabularx` + `booktabs` | `tabularx`, `booktabs`, `array`, `capt-of` |
 | `block:blockquote` | `>` → `quote` | none |
 | `block:codeblock` | fenced code → `lstlisting` | `listings` |
 | `block:image` | `![alt](src)` → `\includegraphics` | `adjustbox` |
@@ -1243,7 +1243,11 @@ Block components receive the 4th `render` arg, a typed `BlockElement`:
 ```ts
 type BlockElement =
   | { kind: "table"; alignments: Array<"left"|"center"|"right"|null>;
-      header: string[]; rows: string[][] }          // cells = pre-rendered inline LaTeX
+      header: string[]; rows: string[][];           // cells = pre-rendered inline LaTeX
+      attrs: { caption?: string;                    // pre-rendered inline LaTeX
+               id?: string;                         // raw; label as tab:<sanitizeLabelId(id)>
+               widths?: number[];                   // only when valid
+               classes: string[] } }                // always present
   | { kind: "codeblock"; language: string | null; code: string }
   | { kind: "list"; ordered: boolean; start: number | null;
       items: Array<{ content: string; task: "checked" | "unchecked" | null }> }
@@ -1252,6 +1256,8 @@ type BlockElement =
   | { kind: "image"; src: string; alt: string; title: string | null }  // src already resolved
   | { kind: "hr" };
 ```
+
+The table `attrs` come from the attribute line after the table (`{caption="..." #id widths="1,3" .compact}`, see `docs/authoring.md`). An override that ignores `attrs` simply renders no caption. Frontmatter `lang` (babel, one of `en de fr es it nl`) is emitted by the composer for every template; a template that loads babel or polyglossia itself conflicts with it. `figure-numbering: section` emits `\counterwithin{figure}{section}` and `\counterwithin{table}{section}` after the engine core.
 
 Pattern for a block override: guard on `kind`, fall back gracefully:
 

@@ -77,6 +77,13 @@ That's the whole loop — `render` writes the PDF directly to `--out`; there is 
 - `:ref[target]{kind=section}` prints the section number, `show=title` the title; target is `id`, `file.md#id` or `file.md`.
 - Unresolved links and references render as plain text and warn (`unknown anchor`, `link to file not included`, `link target ... is hidden in profile`, ...); `druck lint --strict` fails on them.
 
+## Tables, language and numbering
+
+- Table attribute line: a paragraph with only `{ ... }` right after a table (blank line between) sets `caption="..."`, `#id`, `widths="1,3,1"` (relative column weights), `.compact` and `.numeric` (right-align numeric columns). The line prints nothing. Reference a captioned table with `:ref[id]{kind=tab}`.
+- Frontmatter `lang: de` (also `en`, `fr`, `es`, `it`, `nl`) sets LaTeX's generated labels via babel; `figure-numbering: section` numbers figures and tables per section ("2.1"); `table-numeric-align: "true"` right-aligns numeric columns in every table.
+- `::list-of-figures` and `::list-of-tables` insert the lists (captioned items only).
+- Lint errors: unknown `lang`, bad `figure-numbering`, `widths` count mismatch or non-positive; warnings: `#id` without caption, unknown table key, unresolved `kind=tab` reference. Details in `docs/authoring.md`.
+
 ## Visibility profiles
 
 Documents render in the `client` profile by default: `:::internal`, `audience=internal` content, `:todo[...]{who=...}` and drafts (`:::draft{note="..."}`, the `draft` attribute) are removed. `--profile internal` (or frontmatter `profile: internal`) shows internal content and todos; `--include-drafts` (or frontmatter `drafts: "true"`) shows drafts. Frontmatter `watermark: "DRAFT"` stamps internal renders. `druck lint` in the client profile fails on open todos (`--allow-todos` skips this), so use `profile: internal` while writing and `druck lint --profile client` before delivery. Render and lint print `Profile: <name> (<source>) · drafts: ...` on stderr; check it to confirm which version you produced. Full syntax is in `docs/authoring.md`.

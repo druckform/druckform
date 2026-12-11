@@ -177,6 +177,8 @@ return raw(`\\includegraphics[height=8mm]{${ctx.asset("logo.svg")}}`);
 
 Only populated for:
 - **`block:*` components** — receives a typed `BlockElement` (`kind: "heading" | "table" | "list" | "codeblock" | "blockquote" | "image" | "hr"`).
+  - **Table element:** besides `alignments`, `header` and `rows`, it carries `attrs: { caption?: string; id?: string; widths?: number[]; classes: string[] }`, always present. `caption` is pre-rendered inline LaTeX, `id` is raw (label it `tab:` + `sanitizeLabelId(id)`), `widths` is present only when valid, `classes` keeps every class. An override that ignores `attrs` renders no caption.
+  - Frontmatter `lang:` is applied by the engine (babel in the composer), so a template that loads babel/polyglossia itself conflicts with it; `figure-numbering: section` adds `\counterwithin` after the engine core.
 - **`document` shell** — receives `DocumentLayout` (`kind: "document"`, `documentclass`, `stylePreamble`, `componentPreamble`, `frontmatter`). The body marker is **not** a payload field — a TS shell emits the literal string `DRUCKFORM_BODY`; a declarative (YAML) shell writes `{{body}}` in its `emits:`.
 
 **RenderCtx fields:** `ctx.token(name)` returns the LaTeX macro (e.g. `\druckAccent`); `ctx.style` exposes raw token values as `{ colors: Record<string,string>, fonts: { main?, mono? }, spacing: Record<string,string> }` — use it when you need a raw value (e.g. `ctx.style.fonts.main`), as opposed to `ctx.token(name)` which returns the macro.

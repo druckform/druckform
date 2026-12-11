@@ -323,7 +323,19 @@ Inline cross-reference to a `figure` id.
 See :ref[arch] for the layout.
 ```
 
-The bracketed content is the target id (`\ref{fig:arch}`). `kind=section` references a heading instead; see [Heading ids, links and section references](#heading-ids-links-and-section-references).
+The bracketed content is the target id (`\ref{fig:arch}`). `kind=tab` refers to a captioned table (`:ref[shortlist]{kind=tab}`, see [Tables](#tables)). `kind=section` references a heading instead; see [Heading ids, links and section references](#heading-ids-links-and-section-references).
+
+### `list-of-figures` / `list-of-tables`
+
+Insert a list of figures or a list of tables (every figure or table that has a caption, in document order). Leaf form, no params.
+
+```markdown
+::list-of-figures
+
+::list-of-tables
+```
+
+Place them after the title block or the table of contents. The headings are in the document language (see [Document language](#document-language-and-numbering)).
 
 ### `pagebreak`
 
@@ -476,6 +488,47 @@ Switches subsequent headings to lettered appendix sections (`\appendix`). Leaf f
 ```
 
 `\appendix` on its own emits no visible mark on the page, so `druck preview-component` cannot render it standalone (the same known limitation applies to `pagebreak`); it renders fine as part of a real document.
+
+## Tables
+
+A GFM table becomes a captioned, numbered, referenceable table when it is followed by an attribute line: a paragraph (blank line after the table) that consists only of one `{ ... }` block.
+
+```markdown
+| Rank | Product | Score |
+|---|---|---|
+| 1 | Alpha | 82.0 % |
+| 2 | Beta | 74.5 % |
+
+{caption="Shortlist after recalculation" #shortlist widths="1,5,2" .compact .numeric}
+```
+
+| Key | Effect |
+|-----|--------|
+| `caption="..."` | Caption above the table (numbered "Table N"). Inline Markdown and LaTeX special characters work; braces inside the quotes are fine. |
+| `#id` | Label for `:ref[id]{kind=tab}`. Needs a caption to have a number; without one lint warns. |
+| `widths="1,5,2"` | Relative column weights, one positive number per column. The second column above is five times as wide as the first. |
+| `.compact` | Smaller font and tighter rows for this table. |
+| `.numeric` | Right-aligns columns whose body cells are all numbers (`82,0 %`, `1.234`, `-5`, `268 T€`) and whose Markdown alignment is unset. An explicit `:---:`/`---:` always wins. |
+
+Only the first such paragraph after a table is consumed, and it prints nothing. A `{ ... }` paragraph anywhere else is ordinary text. Reference the table with `:ref[shortlist]{kind=tab}`. A table without attributes renders as before.
+
+`druck lint` and render warn about: `widths` with the wrong number of values or non-positive numbers (errors), an `#id` without a caption, unknown keys, and `:ref{kind=tab}` to an id that is not a table.
+
+Frontmatter `table-numeric-align: "true"` applies `.numeric` to every table in the document.
+
+## Document language and numbering
+
+Frontmatter `lang` sets the language of LaTeX's generated labels ("Table"/"Tabelle", "Contents"/"Inhaltsverzeichnis", hyphenation) through babel. Supported: `en`, `de`, `fr`, `es`, `it`, `nl`. Without `lang` the document stays as it was (English labels). An unknown value is an error. A template that loads babel or polyglossia itself conflicts with `lang`; use one or the other.
+
+Frontmatter `figure-numbering: section` numbers figures and tables per level-1 section ("Figure 2.1", "Table 1.3"; "A.1" inside an `::appendix`). The default `global` numbers them 1, 2, 3 through the whole document. Any other value is an error.
+
+```yaml
+---
+title: Report
+lang: de
+figure-numbering: section
+---
+```
 
 ## Cover page, title block and TOC
 

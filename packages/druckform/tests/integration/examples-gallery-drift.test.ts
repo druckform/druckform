@@ -18,6 +18,8 @@ const HEADINGS: Record<string, string> = {
   callout: "## callout (and its aliases `note` / `tip` / `warning` / `danger` / `infobox`)",
   figure: "## figure",
   ref: "## ref",
+  "list-of-figures": "## list-of-figures",
+  "list-of-tables": "## list-of-tables",
   pagebreak: "## pagebreak",
   pullquote: "## pullquote",
   deflist: "## deflist",
