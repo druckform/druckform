@@ -1,0 +1,6 @@
+name: reserveddraft
+description: "Fixture: a component named after a reserved directive."
+extends: base
+components:
+  draft:
+    source: components/draft.component.yaml

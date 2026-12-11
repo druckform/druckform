@@ -1,6 +1,8 @@
 name: profilectx
-description: "Fixture: component reads ctx.profile and ctx.includeDrafts."
+description: "Fixture: components read ctx.profile, ctx.includeDrafts and their params."
 extends: base
 components:
   probe:
     source: components/probe.ts
+  paramspy:
+    source: components/paramspy.ts

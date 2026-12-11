@@ -12,7 +12,7 @@ import {
 } from "./include.js";
 
 /** Directive names the parser handles itself; never resolved as components. */
-export const RESERVED_DIRECTIVES = new Set(["raw", "include"]);
+export const RESERVED_DIRECTIVES = new Set(["raw", "include", "internal", "draft"]);
 
 // Container: three colons, tight name, optional {attrs}. Closed by a `:::` line.
 const CONTAINER_OPEN_RE = /^:::([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$/;

@@ -3,6 +3,7 @@ import path from "node:path";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { validateFrontmatter } from "../parse/frontmatter.js";
 import { parseDocument } from "../parse/parser.js";
+import { stripEngineAttrs } from "../parse/visibility.js";
 import type {
   ASTNode,
   Finding,
@@ -53,7 +54,9 @@ function lintNodes(
     // `block.name === "raw"` branch in latex/composer.ts).
     if (node.block.name === "raw") continue;
     // `include` is the reserved transparent block holding an included file's nodes.
-    if (node.block.name === "include") {
+    // `internal` and `draft` are transparent too; lint checks hidden content as well.
+    const { name } = node.block;
+    if (name === "include" || name === "internal" || name === "draft") {
       lintNodes(node.block.children, resolved, findings, rootDir);
       continue;
     }
@@ -81,7 +84,7 @@ function lintNodes(
       const entry = resolved.components[node.block.name];
       if (entry) {
         try {
-          entry.def.schema.parse({ ...entry.defaults, ...node.block.params });
+          entry.def.schema.parse({ ...entry.defaults, ...stripEngineAttrs(node.block.params) });
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           findings.push({

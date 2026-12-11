@@ -219,4 +219,27 @@ describe("lint integration", () => {
     });
     vi.restoreAllMocks();
   });
+
+  it("lints hidden content too, treating internal blocks and engine attrs as valid", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/hidden-lint.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    vi.restoreAllMocks();
+    const msgs = out.findings.map(
+      (f: { component: string; message: string }) => `${f.component}: ${f.message}`,
+    );
+    expect(msgs.some((m: string) => /^nosuchcomp: Unknown component/.test(m))).toBe(true);
+    expect(msgs.some((m: string) => /^callout:/.test(m))).toBe(true);
+    expect(msgs.some((m: string) => /^internal:/.test(m))).toBe(false);
+    expect(out.findings).toHaveLength(2);
+  });
 });

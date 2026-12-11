@@ -6,7 +6,13 @@ vi.mock("../../src/latex/tectonic.js", () => ({
   runTectonic: vi.fn().mockReturnValue({ ok: true, log: "" }),
 }));
 
+vi.mock("../../src/diagram/mermaid.js", () => ({
+  renderMermaid: vi.fn().mockReturnValue("/tmp/fake-mermaid.pdf"),
+}));
+
+import fs from "node:fs";
 import { renderCommand } from "../../src/commands/render.js";
+import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { runTectonic } from "../../src/latex/tectonic.js";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
@@ -203,6 +209,38 @@ describe("render integration", () => {
         "Profile: client (default) · drafts: included (--include-drafts)",
       );
       vi.restoreAllMocks();
+    });
+
+    it("never pre-renders a diagram inside hidden content", async () => {
+      async function renderAs(profile: string): Promise<{ calls: number; tex: string }> {
+        vi.mocked(renderMermaid).mockReset();
+        vi.mocked(renderMermaid).mockReturnValue("/tmp/fake-mermaid.pdf");
+        let tex = "";
+        vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+          tex = fs.readFileSync(texPath, "utf8");
+          return { ok: true, log: "" };
+        });
+        vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+        await renderCommand(
+          "base",
+          STYLES,
+          path.join(FIXTURES, "documents/hidden-diagram.md"),
+          FIXTURES,
+          path.join(import.meta.dirname, "../../dist/test-hidden.pdf"),
+          true,
+          { profile },
+        );
+        const calls = vi.mocked(renderMermaid).mock.calls.length;
+        vi.restoreAllMocks();
+        return { calls, tex };
+      }
+      const client = await renderAs("client");
+      expect(client.calls).toBe(0);
+      expect(client.tex).toContain("Visible");
+      expect(client.tex).not.toContain("\\includegraphics[width=\\linewidth");
+      const internal = await renderAs("internal");
+      expect(internal.calls).toBe(1);
+      expect(internal.tex).toContain("fake-mermaid.pdf");
     });
   });
 });

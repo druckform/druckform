@@ -7,6 +7,7 @@ import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { parseDocument } from "../parse/parser.js";
+import { filterVisible } from "../parse/visibility.js";
 import type {
   Finding,
   ParsedDocument,
@@ -87,18 +88,21 @@ async function renderToFileInner(
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-"));
   try {
-    const diagramMap = await prerenderDiagrams(doc, styleConfig, workDir, diagramSkinBase);
+    // Hidden content is dropped before diagram pre-rendering, so it never reaches LaTeX.
+    const effective: Visibility = visibility ?? { profile: "client", includeDrafts: false };
+    const visibleDoc: ParsedDocument = { ...doc, nodes: filterVisible(doc.nodes, effective) };
+    const diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, diagramSkinBase);
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
     try {
       ({ tex, sourceMap } = composeDocument(
-        doc,
+        visibleDoc,
         resolved,
         styleConfig,
         diagramMap,
         assetsDir,
         workDir,
-        visibility,
+        effective,
       ));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

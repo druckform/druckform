@@ -185,4 +185,34 @@ describe("druck doctor: reserved directive names", () => {
       ),
     ).toBe(true);
   });
+
+  it("flags a component named after the reserved directive 'draft'", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await expect(doctorCommand("reserveddraft", true)).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    restore();
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    expect(
+      out.findings.some(
+        (f: { severity: string; message: string }) =>
+          f.severity === "error" && /'draft' is a reserved directive name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a component declaring a param named after an engine attribute", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await expect(doctorCommand("audiencedrift", true)).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    restore();
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    expect(
+      out.findings.some(
+        (f: { severity: string; component: string; message: string }) =>
+          f.severity === "error" && f.component === "tagged" && /param 'audience'/.test(f.message),
+      ),
+    ).toBe(true);
+  });
 });

@@ -1,5 +1,6 @@
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
+import { isHidden, stripEngineAttrs } from "../parse/visibility.js";
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { BlockElement, RenderCtx, ResolvedTemplate } from "../sdk/types.js";
@@ -200,6 +201,12 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
       case "directive_inline": {
         const name = (c.meta as { name?: string } | undefined)?.name ?? "";
         const params = (c.meta as { params?: Record<string, string> } | undefined)?.params ?? {};
+        // Hidden inline content never reaches LaTeX (headings, table cells included).
+        if (
+          isHidden(params, { profile: opts.ctx.profile, includeDrafts: opts.ctx.includeDrafts })
+        ) {
+          break;
+        }
         if (name === "raw") {
           out +=
             params.format === "latex" ? ((c.meta as { rawContent?: string }).rawContent ?? "") : "";
@@ -215,7 +222,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         // Merge registration defaults before explicit params, mirroring
         // composer.ts's block-level render path — an inline alias (e.g. of
         // badge/footnote/ref) must honour its own defaults too.
-        const mergedParams = { ...entry.defaults, ...params };
+        const mergedParams = { ...entry.defaults, ...stripEngineAttrs(params) };
         out += entry.def.render(mergedParams, inner, opts.ctx);
         break;
       }

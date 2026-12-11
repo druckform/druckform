@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import { stripEngineAttrs } from "../parse/visibility.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
 import type {
   ASTNode,
@@ -203,7 +204,11 @@ export function composeDocument(
       );
     }
     // An include is only a container for the included file's nodes.
-    if (block.name === "include") return renderNodes(block.children);
+    // `internal` and `draft` blocks are visibility markers: transparent once the
+    // render path has filtered the tree (a hidden one never reaches here).
+    if (block.name === "include" || block.name === "internal" || block.name === "draft") {
+      return renderNodes(block.children);
+    }
     if (block.name === "raw") {
       return block.params.format === "latex" ? (block.rawBody ?? "") : "";
     }
@@ -222,8 +227,8 @@ export function composeDocument(
     const childLatex = renderNodes(block.children);
     const childLineCount = lineCounter - preChildCounter;
 
-    // Merge defaults with explicit params
-    const mergedParams = { ...entry.defaults, ...block.params };
+    // Merge defaults with explicit params; engine attributes never reach components.
+    const mergedParams = { ...entry.defaults, ...stripEngineAttrs(block.params) };
 
     // Validate and render
     const latex = entry.def.render(mergedParams, childLatex, ctxFor(entry));
