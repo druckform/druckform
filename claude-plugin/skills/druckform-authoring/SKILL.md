@@ -117,8 +117,15 @@ Never put a `params.*` string into LaTeX without `escapeTeX` or `Tex` (without `
 color **named** `druckAccent` (bare name, no backslash — use in color-key args like
 `colframe=druckAccent`, `\rowcolor{druckAccent}`, `druckAccent!30`) and a switch
 **macro** `\druckAccent` (use in running text). `ctx.token("accent")` returns the
-**macro** — splicing it into a `colframe=`/`\rowcolor{}` argument breaks; those need
-the bare name (`druck<Name>`, capitalize-first) instead.
+**macro** — splicing it into a `colframe=`/`\rowcolor{}` argument breaks. For those use
+`ctx.color("accent")` → `druckAccent` (throws on an unknown colour; `doctor` counts it as
+a token use). Don't hand-build `druck<Name>`.
+
+```ts
+export const schema = z.object({ title: z.string(), bg: tokenRef("calloutBg") });
+Tex`\begin{tcolorbox}[colback=${raw(ctx.color(params.bg))}, colframe=${raw(ctx.color("accent"))}]`
+```
+Declarative: `bg: { type: color, default: calloutBg }` → `{{bg}}` emits `druckCalloutBg`.
 
 ### TS execution & module resolution
 
@@ -148,9 +155,9 @@ example: |
   :::
 ```
 
-Interpolation: `string` params → `escapeTeX`-escaped; `token` params → `ctx.token(...)` macro (raw); `{{children}}` → pre-rendered child LaTeX (raw).
+Interpolation: `string` params → `escapeTeX`-escaped; `token` params → `ctx.token(...)` macro (raw); `color` params → `ctx.color(...)` bare colour name (raw); `{{children}}` → pre-rendered child LaTeX (raw).
 
-**Param `type` values:** only `string` and `token`. There is no `number`, `boolean`, or `enum`, use a TS component when you need enums, computed values, or logic.
+**Param `type` values:** only `string`, `token` and `color`. There is no `number`, `boolean`, or `enum`, use a TS component when you need enums, computed values, or logic.
 
 ## Template-Bundled Assets (`ctx.asset`, `ctx.templateDir`)
 
@@ -224,6 +231,7 @@ User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold
 |---|---|
 | New component | `source: components/banner.ts` |
 | Change only defaults | `extends: base.infobox` + `defaults: { accent: warning }` |
+| Override a component that has aliases | override only the target (`callout`); `note`/`tip`/`warning`/`danger`/`infobox` follow it, no re-declaring |
 | Remove inherited component | `infobox: null` (tombstone; forbidden for `block:*`) |
 | Override block renderer | `"block:table": { source: components/block-table.ts }` |
 
