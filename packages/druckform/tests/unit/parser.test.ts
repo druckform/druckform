@@ -1,5 +1,7 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseMarkdownString } from "../../src/parse/parser.js";
+import { DocumentError, documentErrorToFinding } from "../../src/parse/document-error.js";
+import { parseDocument, parseMarkdownString } from "../../src/parse/parser.js";
 
 describe("parseMarkdownString", () => {
   it("parses plain text as a single text node", () => {
@@ -78,5 +80,39 @@ describe("parseMarkdownString HTML comments", () => {
     expect(texts[0]?.type === "text" && texts[0].content).toBe("foo  bar\nbaz");
     const comp = doc.nodes.find((n) => n.type === "component");
     expect(comp?.type === "component" && comp.block.sourceLine).toBe(5);
+  });
+});
+
+describe("file-aware parsing", () => {
+  const fixture = path.resolve(__dirname, "../fixtures/documents/valid.md");
+
+  it("parseDocument records rootFile, files and sourceFile on nodes", () => {
+    const doc = parseDocument(fixture);
+    expect(doc.rootFile).toBe(fixture);
+    expect(path.isAbsolute(doc.rootFile as string)).toBe(true);
+    expect(doc.files).toEqual([fixture]);
+    expect(doc.findings).toEqual([]);
+    expect(doc.nodes.length).toBeGreaterThan(0);
+    for (const n of doc.nodes) {
+      const f = n.type === "text" ? n.sourceFile : n.block.sourceFile;
+      expect(f).toBe(fixture);
+    }
+  });
+
+  it("parseMarkdownString has no files or findings", () => {
+    const doc = parseMarkdownString("x");
+    expect(doc.files).toEqual([]);
+    expect(doc.findings).toEqual([]);
+  });
+
+  it("DocumentError converts to a finding", () => {
+    const e = new DocumentError("boom", "a.md", 3);
+    expect(documentErrorToFinding(e)).toEqual({
+      severity: "error",
+      component: "document",
+      message: "boom",
+      file: "a.md",
+      line: 3,
+    });
   });
 });
