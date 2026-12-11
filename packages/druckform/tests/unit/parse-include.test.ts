@@ -131,7 +131,9 @@ describe("::include", () => {
   }
 
   it("fails when includes nest deeper than 10", () => {
-    expect(() => parseDocument(chain(12))).toThrow(/include depth exceeds 10/);
+    expect(() => parseDocument(chain(12))).toThrow(
+      /include depth exceeds 10 \(d0\.md → d1\.md → .* → d11\.md\)/,
+    );
   });
 
   it("allows includes nested 10 deep", () => {

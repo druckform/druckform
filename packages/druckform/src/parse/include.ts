@@ -151,11 +151,8 @@ export function expandInclude(
   }
   // The stack holds the root plus every open include; one more must stay ≤ max.
   if (ctx.stack.length > MAX_INCLUDE_DEPTH) {
-    throw new DocumentError(
-      `include depth exceeds ${MAX_INCLUDE_DEPTH} at ${fileRel} ${where}`,
-      fromRel,
-      line,
-    );
+    const chain = [...ctx.stack, file].map((f) => rel(ctx, f)).join(" → ");
+    throw new DocumentError(`include depth exceeds ${MAX_INCLUDE_DEPTH} (${chain})`, fromRel, line);
   }
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
     throw new DocumentError(`include: ${fileRel} not found ${where}`, fromRel, line);
