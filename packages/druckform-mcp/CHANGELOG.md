@@ -1,5 +1,16 @@
 # @druckform/mcp
 
+## 4.0.0
+
+### Patch Changes
+
+- Updated dependencies [5896f4f]
+- Updated dependencies [e8e07c7]
+- Updated dependencies [13cc990]
+- Updated dependencies [b57e89b]
+- Updated dependencies [08bf20b]
+  - @druckform/core@0.5.0
+
 ## 3.0.0
 
 ### Patch Changes
