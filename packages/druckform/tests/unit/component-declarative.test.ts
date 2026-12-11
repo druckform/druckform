@@ -19,6 +19,8 @@ const ctx: RenderCtx = {
   color: (name) => colorName(name, { accent: "#000000", calloutBg: "#EEEEEE" }),
   style: { colors: {}, fonts: {}, spacing: {} },
   frontmatter: {},
+  profile: "client",
+  includeDrafts: false,
   templateDir: "/test/template",
   asset: (ref) => path.resolve("/test/template", ref),
 };

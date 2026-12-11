@@ -51,9 +51,21 @@ yargs(hideBin(process.argv))
           type: "boolean",
           default: false,
           describe: "Fail on warnings too (default: only errors fail)",
+        })
+        .option("profile", {
+          type: "string",
+          choices: ["client", "internal"],
+          describe: "Visibility profile (default: frontmatter 'profile', else client)",
+        })
+        .option("include-drafts", {
+          type: "boolean",
+          describe: "Include draft content (default: frontmatter 'drafts', else off)",
         }),
     async (argv) => {
-      await lintCommand(argv.template, argv.in, argv.style, argv.json, argv.strict);
+      await lintCommand(argv.template, argv.in, argv.style, argv.json, argv.strict, {
+        ...(argv.profile !== undefined && { profile: argv.profile }),
+        ...(argv.includeDrafts !== undefined && { includeDrafts: argv.includeDrafts }),
+      });
     },
   )
   .command(
@@ -77,14 +89,26 @@ yargs(hideBin(process.argv))
         .option("in", { type: "string", demandOption: true })
         .option("assets", { type: "string", default: "." })
         .option("out", { type: "string", demandOption: true })
-        .option("json", { type: "boolean", default: false }),
+        .option("json", { type: "boolean", default: false })
+        .option("profile", {
+          type: "string",
+          choices: ["client", "internal"],
+          describe: "Visibility profile (default: frontmatter 'profile', else client)",
+        })
+        .option("include-drafts", {
+          type: "boolean",
+          describe: "Include draft content (default: frontmatter 'drafts', else off)",
+        }),
     async (argv) => {
       await runWithEngine({
         engineFlag: argv.engine,
         rawArgs: hideBin(process.argv),
         paths: { in: argv.in, out: argv.out, assets: argv.assets, style: argv.style },
         local: () =>
-          renderCommand(argv.template, argv.style, argv.in, argv.assets, argv.out, argv.json),
+          renderCommand(argv.template, argv.style, argv.in, argv.assets, argv.out, argv.json, {
+            ...(argv.profile !== undefined && { profile: argv.profile }),
+            ...(argv.includeDrafts !== undefined && { includeDrafts: argv.includeDrafts }),
+          }),
       });
     },
   )

@@ -21,6 +21,9 @@ frontmatter:
   date:     { type: string, required: false }
   cover:    { type: string, required: false, default: "false" }
   toc:      { type: string, required: false, default: "false" }
+  profile:   { type: string, required: false }
+  drafts:    { type: string, required: false }
+  watermark: { type: string, required: false }
 components:
   document:
     source: components/document.ts

@@ -88,7 +88,7 @@ describe("render integration", () => {
   describe("multi-file documents", () => {
     const MULTI = path.join(FIXTURES, "documents/multi");
 
-    async function run(file: string) {
+    async function run(file: string, options?: { profile?: string; includeDrafts?: boolean }) {
       // vi.restoreAllMocks() in earlier tests resets the module mock's return value
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
       const writes: string[] = [];
@@ -110,6 +110,7 @@ describe("render integration", () => {
           MULTI,
           path.join(import.meta.dirname, "../../dist/test-multi.pdf"),
           true,
+          options,
         );
       } catch {
         threw = true;
@@ -154,6 +155,54 @@ describe("render integration", () => {
           }),
         ]),
       );
+    });
+
+    it("carries the resolved profile in the contract", async () => {
+      const { out } = await run("index.md");
+      expect(out.profile).toEqual({
+        name: "client",
+        source: "default",
+        includeDrafts: false,
+        draftsSource: "default",
+      });
+    });
+
+    it("carries the profile on a parse error, resolved from the root frontmatter", async () => {
+      const { out } = await run("missing-internal.md");
+      expect(out.status).toBe("error");
+      expect(out.profile).toMatchObject({ name: "internal", source: "frontmatter" });
+    });
+
+    it("lets the profile option beat frontmatter", async () => {
+      const { out } = await run("missing-internal.md", { profile: "client" });
+      expect(out.profile).toMatchObject({ name: "client", source: "flag" });
+    });
+
+    it("reports a bad frontmatter profile as a frontmatter error", async () => {
+      const { out, exits } = await run("bad-profile.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.findings[0]).toMatchObject({ component: "frontmatter" });
+      expect(out.error.summary).toMatch(/profile must be 'client' or 'internal' \(got 'public'\)/);
+    });
+
+    it("prints the profile line first in text mode", async () => {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      await renderCommand(
+        "base",
+        STYLES,
+        path.join(MULTI, "index.md"),
+        MULTI,
+        path.join(import.meta.dirname, "../../dist/test-multi.pdf"),
+        false,
+        { includeDrafts: true },
+      );
+      expect(err.mock.calls[0]?.[0]).toBe(
+        "Profile: client (default) · drafts: included (--include-drafts)",
+      );
+      vi.restoreAllMocks();
     });
   });
 });

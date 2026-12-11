@@ -12,6 +12,7 @@ import type {
   ResolvedTemplate,
   SourceMap,
   StyleConfig,
+  Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
 import { mdToLatex } from "./md-to-latex.js";
@@ -53,6 +54,7 @@ export function composeDocument(
   diagramMap: Map<string, { pdfPath: string; maxHeight?: string }>, // fence text → rendered pdf + optional per-diagram height
   assetsRoot: string,
   workDir: string = os.tmpdir(),
+  visibility: Visibility = { profile: "client", includeDrafts: false },
 ): ComposeResult {
   const sourceMap: SourceMap = new Map();
   // Directory images and errors are reported relative to; unknown for string input.
@@ -70,6 +72,8 @@ export function composeDocument(
       page: styleConfig.tokens.page ?? {},
     },
     frontmatter,
+    profile: visibility.profile,
+    includeDrafts: visibility.includeDrafts,
   };
 
   // Converted-SVG memo cache, shared across every component in this render.

@@ -155,6 +155,46 @@ describe("lint integration", () => {
         /\[warning\] include index\.md:\d+: frontmatter of 02-body\.md ignored/,
       );
     });
+
+    it("carries the resolved profile in the contract", async () => {
+      const { out } = await run("index.md");
+      expect(out.profile).toEqual({
+        name: "client",
+        source: "default",
+        includeDrafts: false,
+        draftsSource: "default",
+      });
+    });
+
+    it("carries the profile on a parse error, resolved from the root frontmatter", async () => {
+      const { out } = await run("missing-internal.md");
+      expect(out.ok).toBe(false);
+      expect(out.profile).toMatchObject({ name: "internal", source: "frontmatter" });
+    });
+
+    it("reports a bad frontmatter profile as a frontmatter error", async () => {
+      const { out, exits } = await run("bad-profile.md");
+      expect(exits[0]).toBe(1);
+      expect(out.findings[0]).toMatchObject({ component: "frontmatter" });
+      expect(out.findings[0].message).toMatch(/got 'public'/);
+    });
+
+    it("prints the profile line first in text mode", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(process, "exit").mockImplementation(() => {
+        throw new Error("exit");
+      });
+      try {
+        await lintCommand("base", path.join(MULTI, "index.md"), undefined, false, false, {
+          profile: "internal",
+        });
+      } catch {
+        // process.exit mocked
+      }
+      expect(err.mock.calls[0]?.[0]).toBe("Profile: internal (--profile) · drafts: hidden");
+      vi.restoreAllMocks();
+    });
   });
 
   it("reports component errors in an included file with that file and line", async () => {

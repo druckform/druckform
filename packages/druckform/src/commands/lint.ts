@@ -8,6 +8,7 @@ import type {
   Finding,
   LintContract,
   ParsedDocument,
+  ProfileInfo,
   ResolvedTemplate,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
@@ -16,6 +17,12 @@ import { loadStyle } from "../style/validate.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
 import { formatFinding } from "./finding-format.js";
+import {
+  formatProfileLine,
+  readRootFrontmatter,
+  resolveProfile,
+  tryResolveProfile,
+} from "./profile.js";
 
 // When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
 // When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
@@ -97,13 +104,44 @@ export async function lintCommand(
   stylePath: string | undefined,
   json: boolean,
   strict = false,
+  // `allowTodos` is accepted for the CLI surface now; the todo gate lands with the todo checks.
+  options: { profile?: string; includeDrafts?: boolean; allowTodos?: boolean } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
     doc = parseDocument(inFile);
   } catch (err) {
     if (!(err instanceof DocumentError)) throw err;
-    emitLint({ schemaVersion: "1", ok: false, findings: [documentErrorToFinding(err)] }, json);
+    // The root file's frontmatter still decides the profile, so the contract reports it.
+    const profile = tryResolveProfile(options, readRootFrontmatter(inFile));
+    emitLint(
+      {
+        schemaVersion: "1",
+        ok: false,
+        findings: [documentErrorToFinding(err)],
+        ...(profile && { profile }),
+      },
+      json,
+    );
+    process.exit(1);
+  }
+
+  let profile: ProfileInfo;
+  try {
+    profile = resolveProfile(options, doc.frontmatter);
+  } catch (err) {
+    if (!(err instanceof DocumentError)) throw err;
+    emitLint(
+      {
+        schemaVersion: "1",
+        ok: false,
+        findings: [
+          ...doc.findings,
+          { severity: "error", component: "frontmatter", message: err.message },
+        ],
+      },
+      json,
+    );
     process.exit(1);
   }
   const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
@@ -118,6 +156,7 @@ export async function lintCommand(
       schemaVersion: "1",
       ok: false,
       findings: [{ severity: "error", component: "template", message }],
+      profile,
     };
     emitLint(contract, json);
     process.exit(1);
@@ -145,6 +184,7 @@ export async function lintCommand(
     schemaVersion: "1",
     ok: !findings.some((f) => f.severity === "error") && !(strict && findings.length > 0),
     findings,
+    profile,
   };
 
   emitLint(contract, json);
@@ -156,6 +196,7 @@ function emitLint(contract: LintContract, json: boolean): void {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
     return;
   }
+  if (contract.profile) console.error(formatProfileLine(contract.profile));
   if (contract.findings.length === 0) {
     console.log("\u2713 No issues found.");
     return;

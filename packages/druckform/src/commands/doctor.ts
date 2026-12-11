@@ -131,6 +131,8 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     color: (n) => colorName(n, resolved.style?.tokens.colors ?? {}),
     style: { colors: {}, fonts: {}, spacing: {}, page: {} },
     frontmatter: {},
+    profile: "client",
+    includeDrafts: false,
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
   };

@@ -1,0 +1,6 @@
+name: profilectx
+description: "Fixture: component reads ctx.profile and ctx.includeDrafts."
+extends: base
+components:
+  probe:
+    source: components/probe.ts

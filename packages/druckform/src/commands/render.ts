@@ -10,9 +10,11 @@ import { parseDocument } from "../parse/parser.js";
 import type {
   Finding,
   ParsedDocument,
+  ProfileInfo,
   RenderContract,
   ResolvedTemplate,
   StyleConfig,
+  Visibility,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
@@ -20,6 +22,12 @@ import { loadStyle } from "../style/validate.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
 import { formatFinding } from "./finding-format.js";
+import {
+  formatProfileLine,
+  readRootFrontmatter,
+  resolveProfile,
+  tryResolveProfile,
+} from "./profile.js";
 
 // When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
 // When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
@@ -40,9 +48,18 @@ export async function renderToFile(
   assetsDir: string,
   outPdf: string,
   diagramSkinBase: string,
+  visibility?: Visibility,
 ): Promise<RenderContract> {
   return withWarnings(
-    await renderToFileInner(doc, resolved, styleConfig, assetsDir, outPdf, diagramSkinBase),
+    await renderToFileInner(
+      doc,
+      resolved,
+      styleConfig,
+      assetsDir,
+      outPdf,
+      diagramSkinBase,
+      visibility,
+    ),
     doc,
   );
 }
@@ -54,6 +71,7 @@ async function renderToFileInner(
   assetsDir: string,
   outPdf: string,
   diagramSkinBase: string,
+  visibility?: Visibility,
 ): Promise<RenderContract> {
   // Required-token check before invoking LaTeX
   const required = extractRequiredTokens(resolved);
@@ -80,6 +98,7 @@ async function renderToFileInner(
         diagramMap,
         assetsDir,
         workDir,
+        visibility,
       ));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -126,12 +145,15 @@ export async function renderCommand(
   assetsDir: string,
   outPdf: string,
   json: boolean,
+  options: { profile?: string; includeDrafts?: boolean } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
     doc = parseDocument(inFile);
   } catch (err) {
     if (!(err instanceof DocumentError)) throw err;
+    // The root file's frontmatter still decides the profile, so the contract reports it.
+    const profile = tryResolveProfile(options, readRootFrontmatter(inFile));
     const finding = documentErrorToFinding(err);
     emitResult(
       {
@@ -139,11 +161,36 @@ export async function renderCommand(
         status: "error",
         pdf: null,
         error: { summary: err.message, findings: [finding] },
+        ...(profile && { profile }),
       },
       json,
     );
     process.exit(1);
   }
+
+  let profile: ProfileInfo;
+  try {
+    profile = resolveProfile(options, doc.frontmatter);
+  } catch (err) {
+    if (!(err instanceof DocumentError)) throw err;
+    emitResult(
+      withWarnings(
+        {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: {
+            summary: err.message,
+            findings: [{ severity: "error", component: "frontmatter", message: err.message }],
+          },
+        },
+        doc,
+      ),
+      json,
+    );
+    process.exit(1);
+  }
+
   const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
 
   // Template: explicit --template wins; otherwise the document's frontmatter.
@@ -153,11 +200,12 @@ export async function renderCommand(
       "No template specified — pass --template or set 'template' in the document frontmatter.",
       json,
       doc,
+      profile,
     );
     process.exit(1);
   }
   if (!all.has(templateName)) {
-    emitError(`Template not found: '${templateName}'`, json, doc);
+    emitError(`Template not found: '${templateName}'`, json, doc, profile);
     process.exit(1);
   }
 
@@ -174,12 +222,18 @@ export async function renderCommand(
     assetsDir,
     outPdf,
     diagramSkinBase,
+    { profile: profile.name, includeDrafts: profile.includeDrafts },
   );
-  emitResult(contract, json);
+  emitResult({ ...contract, profile }, json);
   if (contract.status === "error") process.exit(1);
 }
 
-function emitError(message: string, json: boolean, doc: ParsedDocument): void {
+function emitError(
+  message: string,
+  json: boolean,
+  doc: ParsedDocument,
+  profile: ProfileInfo,
+): void {
   emitResult(
     withWarnings(
       {
@@ -190,6 +244,7 @@ function emitError(message: string, json: boolean, doc: ParsedDocument): void {
           summary: message,
           findings: [{ severity: "error", component: "template", message }],
         },
+        profile,
       },
       doc,
     ),
@@ -202,6 +257,7 @@ function emitResult(contract: RenderContract, json: boolean): void {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
     return;
   }
+  if (contract.profile) console.error(formatProfileLine(contract.profile));
   if (contract.status === "ok") {
     console.log(`\u2713 PDF written to ${contract.pdf}`);
   } else {

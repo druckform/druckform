@@ -42,10 +42,30 @@ export interface ComponentsContract {
   }>;
 }
 
+/** Visibility profile: which audience a render is for. */
+export type Profile = "client" | "internal";
+
+/** What the engine needs to decide whether a piece of content is shown. */
+export interface Visibility {
+  profile: Profile;
+  includeDrafts: boolean;
+}
+
+export type SettingSource = "flag" | "frontmatter" | "default";
+
+/** The resolved profile and where each setting came from (reported in contracts). */
+export interface ProfileInfo {
+  name: Profile;
+  source: SettingSource;
+  includeDrafts: boolean;
+  draftsSource: SettingSource;
+}
+
 export interface LintContract {
   schemaVersion: "1";
   ok: boolean;
   findings: Finding[];
+  profile?: ProfileInfo;
 }
 
 export interface RenderContract {
@@ -54,6 +74,7 @@ export interface RenderContract {
   pdf: string | null;
   error?: { summary: string; findings: Finding[] };
   warnings?: Finding[];
+  profile?: ProfileInfo;
 }
 
 // ── Style ───────────────────────────────────────────────────────────────────
@@ -110,6 +131,10 @@ export interface RenderCtx {
   style: StyleTokens;
   /** Document frontmatter values (with template-schema defaults applied), e.g. title/author. */
   frontmatter: Record<string, string>;
+  /** The visibility profile this render targets. */
+  profile: Profile;
+  /** Whether draft content is included in this render. */
+  includeDrafts: boolean;
   /** Absolute root dir of the template that defines the calling component. */
   templateDir: string;
   /**

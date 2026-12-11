@@ -10,6 +10,8 @@ export function testCtx(over: Partial<RenderCtx> = {}): RenderCtx {
     color: (n) => `druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
     style: { colors: {}, fonts: {}, spacing: {} },
     frontmatter: {},
+    profile: "client",
+    includeDrafts: false,
     templateDir,
     asset: (ref) => path.resolve(templateDir, ref),
     ...over,
