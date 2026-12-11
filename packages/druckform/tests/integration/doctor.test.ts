@@ -142,3 +142,22 @@ describe("druck doctor: geometry option clash", () => {
     expect(out.findings.some((f: { message: string }) => /geometry/.test(f.message))).toBe(false);
   });
 });
+
+describe("druck doctor: reserved directive names", () => {
+  const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
+
+  it("flags a component named after a reserved directive", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
+    const { writes, restore } = capture();
+    await expect(doctorCommand("reservedinclude", true)).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    restore();
+    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    expect(
+      out.findings.some(
+        (f: { severity: string; message: string }) =>
+          f.severity === "error" && /'include' is a reserved directive name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+});

@@ -1,10 +1,11 @@
+import path from "node:path";
 import type { Finding, SourceMap } from "../sdk/types.js";
 
 // Tectonic log line patterns for errors
 const ERROR_LINE_RE = /^(?:error|!).*?(?:line|l\.)\s*(\d+)/im;
 const UNDEFINED_RE = /undefined control sequence.*?\\(\w+)/i;
 
-export function mapErrors(log: string, sourceMap: SourceMap): Finding[] {
+export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): Finding[] {
   const findings: Finding[] = [];
   const lines = log.split("\n");
 
@@ -23,13 +24,18 @@ export function mapErrors(log: string, sourceMap: SourceMap): Finding[] {
       component: entry?.componentName ?? "unknown",
       message,
       ...(entry !== undefined ? { line: entry.sourceLine } : {}),
+      ...(entry?.sourceFile && rootDir
+        ? { file: path.relative(rootDir, entry.sourceFile).split(path.sep).join("/") }
+        : {}),
     });
   }
 
-  // Deduplicate by message + component
+  // Deduplicate by message + component + file
   return findings.filter(
     (f, i, arr) =>
-      arr.findIndex((g) => g.message === f.message && g.component === f.component) === i,
+      arr.findIndex(
+        (g) => g.message === f.message && g.component === f.component && g.file === f.file,
+      ) === i,
   );
 }
 

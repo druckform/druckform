@@ -1,3 +1,4 @@
+import path from "node:path";
 import type MarkdownIt from "markdown-it";
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
@@ -9,6 +10,10 @@ export interface EmitOpts {
   template: ResolvedTemplate;
   ctx: RenderCtx;
   assetsRoot: string;
+  /** Absolute path of the file the text came from, when it is not the root. */
+  sourceFile?: string;
+  /** Directory of the root document; relative refs in other files rebase onto it. */
+  rootDir?: string;
 }
 
 const ALIGN: Record<string, "left" | "center" | "right"> = {
@@ -20,6 +25,15 @@ const ALIGN: Record<string, "left" | "center" | "right"> = {
 // Escape characters that break hyperref's \href first argument.
 function escapeUrl(url: string): string {
   return url.replace(/[\\{}%#&]/g, (c) => `\\${c}`);
+}
+
+// A relative image ref in an included file is relative to that file; the asset
+// root is the root document's directory, so shift the ref by the difference.
+function rebaseRef(ref: string, opts: EmitOpts): string {
+  if (!opts.sourceFile || !opts.rootDir) return ref;
+  if (ref === "" || path.isAbsolute(ref) || /^[a-z][a-z0-9+.-]*:/i.test(ref)) return ref;
+  const rel = path.relative(opts.rootDir, path.dirname(opts.sourceFile));
+  return rel === "" ? ref : path.join(rel, ref);
 }
 
 export function tokensToLatex(tokens: Token[], opts: EmitOpts): string {
@@ -242,7 +256,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         out += "}";
         break;
       case "image": {
-        const ref = c.attrGet?.("src") ?? "";
+        const ref = rebaseRef(c.attrGet?.("src") ?? "", opts);
         let src = ref;
         try {
           src = resolveAssetPath(opts.assetsRoot, ref);

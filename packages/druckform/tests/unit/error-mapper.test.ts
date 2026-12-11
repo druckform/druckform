@@ -12,6 +12,15 @@ describe("mapErrors", () => {
     expect(findings[0]?.line).toBe(12);
   });
 
+  it("fills file relative to rootDir from the source map entry", () => {
+    const log = "! Undefined control sequence at line 7\n";
+    const sourceMap: SourceMap = new Map([
+      [7, { componentName: "text", sourceLine: 3, sourceFile: "/r/chapters/b.md" }],
+    ]);
+    const findings = mapErrors(log, sourceMap, "/r");
+    expect(findings[0]).toMatchObject({ file: "chapters/b.md", line: 3 });
+  });
+
   it("falls back to unknown component when not in source map", () => {
     const log = "error: undefined reference at l. 99";
     const findings = mapErrors(log, new Map());

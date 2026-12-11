@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`composer with includes > leaves single-file output unchanged 1`] = `
+"\\begin{document}
+\\section{Example Report}
+
+Introduction paragraph with \\textbf{bold} and \\textit{italic} text.
+\\begin{callout}{\\druckAccent}{Key Finding}
+This is the body of the info box.
+\\end{callout}
+\\begin{callout}{\\druckAccent}{Nested Example}
+Outer content.
+\\begin{callout}{\\druckAccent}{Inner box}
+Inner content.
+\\end{callout}
+\\end{callout}
+\\end{document}"
+`;
