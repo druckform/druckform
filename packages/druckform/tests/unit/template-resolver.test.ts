@@ -181,6 +181,13 @@ describe("aliases follow the effective parent", () => {
     expect(resolved.components.tip?.defaults.variant).toBe("tip");
   });
 
+  it("does not carry an old alias's defaults or description to a new target", async () => {
+    const resolved = await resolveTemplate("aliasretarget", loadAllTemplates(BUNDLED, FIXTURES));
+    expect(resolved.components.note?.sourcePath).toBe(resolved.components.figure?.sourcePath);
+    expect(resolved.components.note?.defaults).toEqual(resolved.components.figure?.defaults);
+    expect(resolved.components.note?.description).toBe(resolved.components.figure?.description);
+  });
+
   it("errors when an alias's target was removed later in the chain", async () => {
     await expect(
       resolveTemplate("aliasorphan", loadAllTemplates(BUNDLED, FIXTURES)),

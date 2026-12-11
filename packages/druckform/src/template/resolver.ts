@@ -146,7 +146,12 @@ export async function resolveTemplate(
           throw new Error(`Component '${compName}' extends unknown parent '${override.extends}'`);
         }
         const current = parentName === compName ? existing : mergedComponents.get(compName);
-        const carried = current?.kind === "alias" ? current : undefined;
+        // Carry an inherited alias's defaults/metadata forward only when it is being
+        // refined in place (same target); re-pointing it at another component starts fresh.
+        const carried =
+          current?.kind === "alias" && (parentName === compName || current.aliasOf === parentName)
+            ? current
+            : undefined;
         const description =
           override.description ??
           (parentName === compName ? existing.description : carried?.description);

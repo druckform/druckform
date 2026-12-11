@@ -641,10 +641,14 @@ Splicing `ctx.token("accent")` (→ `\druckAccent`) into a `colframe=`/`\rowcolo
 argument breaks; those need the bare **name**, so use `ctx.color`:
 
 ```ts
-export const schema = z.object({ title: z.string(), bg: tokenRef("calloutBg") });
+export const meta = { /* … */ requiredTokens: ["calloutBg", "accent"] };
 // …
-Tex`\begin{tcolorbox}[colback=${raw(ctx.color(params.bg))}, colframe=${raw(ctx.color("accent"))}]`
+Tex`\begin{tcolorbox}[colback=${raw(ctx.color("calloutBg"))}, colframe=${raw(ctx.color("accent"))}]`
 ```
+
+(A `tokenRef("x")` param is a *required* string, and adding `.default()` hides the
+token from the loader. For a colour the author may override per use, prefer the
+declarative `color` param below.)
 
 In a declarative component, type the param `color`:
 

@@ -16,7 +16,9 @@ for bare colour names.
   render with a child template's `callout` once the child overrides it. Before,
   they kept rendering with `base`'s callout. A template that overrode `callout`
   and relied on the aliases staying on the old implementation must now give
-  those aliases their own `source:`.
+  those aliases their own `source:`. The same applies to a child that only
+  refines `callout`'s defaults (`callout: { extends: base.callout, defaults: … }`):
+  those defaults now reach the aliases too, under each alias's own defaults.
 - **Removing an alias's target is an error.** A template that tombstones
   `callout: null` while aliases still point at it now fails at load time
   (`Component 'note' extends 'callout', which is not defined in template '…'`).
@@ -25,7 +27,9 @@ for bare colour names.
 - **Re-declaring an alias merges its defaults over the inherited alias's.**
   A child entry `note: { extends: base.callout, defaults: { accent: warning } }`
   now yields `{ variant: info, accent: warning }`; before, the inherited
-  `variant: info` was dropped.
+  `variant: info` was dropped. A re-declared alias without its own
+  `description`/`example` keeps the inherited alias's, not the target's.
+  (Pointing an alias at a *different* target still starts fresh, as before.)
 
 **New**
 

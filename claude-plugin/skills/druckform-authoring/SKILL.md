@@ -122,8 +122,8 @@ color **named** `druckAccent` (bare name, no backslash — use in color-key args
 a token use). Don't hand-build `druck<Name>`.
 
 ```ts
-export const schema = z.object({ title: z.string(), bg: tokenRef("calloutBg") });
-Tex`\begin{tcolorbox}[colback=${raw(ctx.color(params.bg))}, colframe=${raw(ctx.color("accent"))}]`
+// meta.requiredTokens: ["calloutBg", "accent"]  (a tokenRef param would be required; .default() drops its marker)
+Tex`\begin{tcolorbox}[colback=${raw(ctx.color("calloutBg"))}, colframe=${raw(ctx.color("accent"))}]`
 ```
 Declarative: `bg: { type: color, default: calloutBg }` → `{{bg}}` emits `druckCalloutBg`.
 
