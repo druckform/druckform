@@ -143,6 +143,13 @@ export interface RenderCtx {
    * tectonic's temp workdir without copying.
    */
   asset(ref: string): string;
+  /**
+   * Resolve a heading target (`id`, `#id`, `file.md`, `file.md#id`) to its LaTeX
+   * label, relative to the file being rendered. Returns undefined when it does not resolve.
+   */
+  resolveSection(target: string): string | undefined;
+  /** For an inline directive: its raw, unrendered `[content]` (`""` when absent). */
+  directiveContent?: string;
 }
 
 // ── Components ──────────────────────────────────────────────────────────────

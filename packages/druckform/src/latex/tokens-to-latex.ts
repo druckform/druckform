@@ -272,7 +272,8 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         // composer.ts's block-level render path — an inline alias (e.g. of
         // badge/footnote/ref) must honour its own defaults too.
         const mergedParams = stripEngineAttrs({ ...entry.defaults, ...params });
-        out += entry.def.render(mergedParams, inner, opts.ctx);
+        const content = (c.meta as { content?: string } | undefined)?.content ?? "";
+        out += entry.def.render(mergedParams, inner, { ...opts.ctx, directiveContent: content });
         break;
       }
       case "text":

@@ -89,9 +89,18 @@ export function composeDocument(
 
   // Converted-SVG memo cache, shared across every component in this render.
   const svgCache = new Map<string, string>();
-  function ctxFor(entry: ResolvedComponentEntry): RenderCtx {
+  const headings = buildHeadingIndex(doc.nodes, doc.files ?? [], doc.rootFile);
+  /** A `resolveSection` for targets written in `file` (the root file when undefined). */
+  function sectionResolver(file: string | undefined): (target: string) => string | undefined {
+    return (target) => {
+      const r = headings.resolve(file ?? doc.rootFile, target);
+      return r.ok ? r.label : undefined;
+    };
+  }
+  function ctxFor(entry: ResolvedComponentEntry, file?: string): RenderCtx {
     return {
       ...baseCtx,
+      resolveSection: sectionResolver(file),
       templateDir: entry.templateDir,
       asset: createAssetResolver({ templateDir: entry.templateDir, workDir, cache: svgCache }),
     };
@@ -138,8 +147,6 @@ export function composeDocument(
   }
   // Number of complete lines preceding the body line, used to align the source map.
   const PREAMBLE_LINES = full.slice(0, markerIdx).split("\n").length - 1;
-
-  const headings = buildHeadingIndex(doc.nodes, doc.files ?? [], doc.rootFile);
 
   let lineCounter = 0;
 
@@ -188,7 +195,7 @@ export function composeDocument(
       // passes through escapeTeX unaltered and the replaceAll below matches.
       let latex = mdToLatex(text, {
         template,
-        ctx: shellCtx,
+        ctx: { ...shellCtx, resolveSection: sectionResolver(node.sourceFile) },
         assetsRoot,
         headingLabels: headings.labelsFor(node),
         resolve: (t: string) => headings.resolve(node.sourceFile ?? doc.rootFile, t),
@@ -252,7 +259,7 @@ export function composeDocument(
         const marker = todo.def.render(
           { ...todo.defaults, who: "draft" },
           escapeTeX(note),
-          ctxFor(todo),
+          ctxFor(todo, block.sourceFile),
         );
         return `${marker}\n\n${children}`;
       }
@@ -280,7 +287,7 @@ export function composeDocument(
     const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
 
     // Validate and render
-    const latex = entry.def.render(mergedParams, childLatex, ctxFor(entry));
+    const latex = entry.def.render(mergedParams, childLatex, ctxFor(entry, block.sourceFile));
 
     // Track only the lines added by this component's own template wrapper
     // (total lines minus the embedded child lines to avoid double-counting)

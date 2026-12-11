@@ -4,7 +4,12 @@ import { composeDocument } from "../../src/latex/composer.js";
 import { parseDocument, parseMarkdownString } from "../../src/parse/parser.js";
 import { filterVisible } from "../../src/parse/visibility.js";
 import type { ParsedDocument } from "../../src/sdk/types.js";
-import type { ResolvedTemplate, StyleConfig, Visibility } from "../../src/sdk/types.js";
+import type {
+  ResolvedComponentEntry,
+  ResolvedTemplate,
+  StyleConfig,
+  Visibility,
+} from "../../src/sdk/types.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -16,6 +21,16 @@ let template: ResolvedTemplate;
 
 beforeAll(async () => {
   template = await resolveTemplate("base", loadAllTemplates(BUNDLED));
+  const refEntry = template.components.ref as ResolvedComponentEntry;
+  template.components.x = {
+    ...refEntry,
+    defaults: {},
+    def: {
+      ...refEntry.def,
+      meta: { ...refEntry.def.meta, name: "x" },
+      render: (_p, _c, ctx) => `X<${ctx.directiveContent}>`,
+    },
+  };
 });
 
 function composeDoc(doc: ParsedDocument): string {
@@ -87,5 +102,30 @@ describe("composer links", () => {
   it("resolves an anchor in string input", () => {
     const t = composeDoc(parseMarkdownString("# Some heading\n\n[x](#some-heading)"));
     expect(t).toContain("\\hyperref[sec:1]{x}");
+  });
+});
+
+describe("section references", () => {
+  it("references a heading by number or title", () => {
+    const vol = labelOf(tex, "Volumes");
+    expect(tex).toContain(`\\ref{${vol}} and \\nameref{${vol}} and`);
+  });
+
+  it("resolves file and file#id targets", () => {
+    expect(tex).toContain(
+      `\\ref{${labelOf(tex, "Detail")}} and \\ref{${labelOf(tex, "Beta")}} and`,
+    );
+  });
+
+  it("falls back to escaped text when unresolved", () => {
+    expect(tex).toContain("and nowhere and a\\_b and");
+  });
+
+  it("keeps the default fig kind unchanged", () => {
+    expect(tex).toContain("\\ref{fig:arch}");
+  });
+
+  it("exposes the raw directive content to components", () => {
+    expect(tex).toContain("X<b.md#detail>");
   });
 });

@@ -44,12 +44,17 @@ export function inlineDirectivePlugin(md: MarkdownIt): void {
 
     const token = state.push("directive_inline", "", 0);
     if (name === "raw") {
-      token.meta = { name, params: parseDirectiveAttributes(attrStr), rawContent: content ?? "" };
+      token.meta = {
+        name,
+        params: parseDirectiveAttributes(attrStr),
+        rawContent: content ?? "",
+        content: content ?? "",
+      };
       token.children = [];
       state.pos = cur;
       return true;
     }
-    token.meta = { name, params: parseDirectiveAttributes(attrStr) };
+    token.meta = { name, params: parseDirectiveAttributes(attrStr), content: content ?? "" };
     token.children = content ? (md.parseInline(content, state.env)[0]?.children ?? []) : [];
     state.pos = cur;
     return true;

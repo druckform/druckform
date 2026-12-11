@@ -17,3 +17,7 @@
 :::callout{title="Note"}
 See [x](b.md) here.
 :::
+
+## Volumes {#volumes}
+
+Refs: :ref[volumes]{kind=section} and :ref[volumes]{kind=section show=title} and :ref[b.md#detail]{kind=section} and :ref[b.md]{kind=section} and :ref[nowhere]{kind=section} and :ref[a_b]{kind=section} and :ref[arch] and :x[b.md#detail].

@@ -150,6 +150,7 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     includeDrafts: false,
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
+    resolveSection: () => undefined,
   };
   const layout: DocumentLayout = {
     kind: "document",
