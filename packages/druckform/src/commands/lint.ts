@@ -3,6 +3,7 @@ import path from "node:path";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { validateFrontmatter } from "../parse/frontmatter.js";
 import { parseDocument } from "../parse/parser.js";
+import { visibilityFindings } from "../parse/visibility-findings.js";
 import { stripEngineAttrs } from "../parse/visibility.js";
 import type {
   ASTNode,
@@ -107,7 +108,6 @@ export async function lintCommand(
   stylePath: string | undefined,
   json: boolean,
   strict = false,
-  // `allowTodos` is accepted for the CLI surface now; the todo gate lands with the todo checks.
   options: { profile?: string; includeDrafts?: boolean; allowTodos?: boolean } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
@@ -170,6 +170,15 @@ export async function lintCommand(
 
   // Validate component names and required params recursively (handles nested blocks)
   lintNodes(doc.nodes, resolved, findings, doc.rootFile ? path.dirname(doc.rootFile) : undefined);
+
+  // Open todos and client drafts gate lint; inline audience values are always validated.
+  findings.push(
+    ...visibilityFindings(doc, profile, {
+      checkTodos: !options.allowTodos,
+      severity: "error",
+      checkAudience: true,
+    }),
+  );
 
   // Validate frontmatter against the template's declared schema
   if (resolved.frontmatter) {

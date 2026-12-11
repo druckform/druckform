@@ -60,11 +60,17 @@ yargs(hideBin(process.argv))
         .option("include-drafts", {
           type: "boolean",
           describe: "Include draft content (default: frontmatter 'drafts', else off)",
+        })
+        .option("allow-todos", {
+          type: "boolean",
+          default: false,
+          describe: "Do not fail the client profile on open todos",
         }),
     async (argv) => {
       await lintCommand(argv.template, argv.in, argv.style, argv.json, argv.strict, {
         ...(argv.profile !== undefined && { profile: argv.profile }),
         ...(argv.includeDrafts !== undefined && { includeDrafts: argv.includeDrafts }),
+        allowTodos: argv.allowTodos,
       });
     },
   )

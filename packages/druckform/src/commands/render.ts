@@ -7,6 +7,7 @@ import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { parseDocument } from "../parse/parser.js";
+import { visibilityFindings } from "../parse/visibility-findings.js";
 import { filterVisible } from "../parse/visibility.js";
 import type {
   Finding,
@@ -219,7 +220,7 @@ export async function renderCommand(
   const styleConfig = mergeStyle(resolved.style, externalStyle);
 
   const diagramSkinBase = stylePath ? path.dirname(stylePath) : assetsDir;
-  const contract = await renderToFile(
+  const rendered = await renderToFile(
     doc,
     resolved,
     styleConfig,
@@ -228,6 +229,10 @@ export async function renderCommand(
     diagramSkinBase,
     { profile: profile.name, includeDrafts: profile.includeDrafts },
   );
+  // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
+  const gate = visibilityFindings(doc, profile, { checkTodos: true, severity: "warning" });
+  const contract: RenderContract =
+    gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
   emitResult({ ...contract, profile }, json);
   if (contract.status === "error") process.exit(1);
 }

@@ -93,9 +93,13 @@ function parseLines(
   let fence: string | null = null;
 
   const flushText = () => {
-    const content = textBuf.join("\n").trim();
+    const raw = textBuf.join("\n");
+    const content = raw.trim();
     if (content) {
-      nodes.push({ type: "text", content, sourceLine: textStartLine, ...sf });
+      // Leading blank lines are trimmed, so the node starts at its first non-blank line.
+      const leadingBlank = raw.length - raw.trimStart().length;
+      const skipped = raw.slice(0, leadingBlank).split("\n").length - 1;
+      nodes.push({ type: "text", content, sourceLine: textStartLine + skipped, ...sf });
     }
     textBuf = [];
     textStartLine = srcLine(i);

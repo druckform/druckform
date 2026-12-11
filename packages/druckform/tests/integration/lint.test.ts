@@ -267,4 +267,70 @@ describe("lint integration", () => {
       line: 7,
     });
   });
+
+  describe("open todos and inline audience", () => {
+    async function lintDoc(file: string, options: { profile?: string; allowTodos?: boolean } = {}) {
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await lintCommand(
+        "base",
+        path.join(FIXTURES, "documents", file),
+        undefined,
+        true,
+        false,
+        options,
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("fails the client profile on an open todo with file and line", async () => {
+      const { out, exits } = await lintDoc("multi/todo-open.md", { profile: "client" });
+      expect(exits[0]).toBe(1);
+      expect(out.findings).toEqual([
+        expect.objectContaining({
+          severity: "error",
+          component: "todo",
+          file: "todo-open.md",
+          line: 5,
+          message: "open todo: confirm the figure (ana)",
+        }),
+      ]);
+    });
+
+    it("passes with --allow-todos", async () => {
+      const { out, exits } = await lintDoc("multi/todo-open.md", {
+        profile: "client",
+        allowTodos: true,
+      });
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+    });
+
+    it("passes the internal profile", async () => {
+      const { out, exits } = await lintDoc("multi/todo-open.md", { profile: "internal" });
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+    });
+
+    it("reports an invalid inline audience in any profile", async () => {
+      const { out, exits } = await lintDoc("bad-audience-inline.md", { profile: "internal" });
+      expect(exits[0]).toBe(1);
+      expect(out.findings[0]).toMatchObject({
+        severity: "error",
+        component: "badge",
+        file: "bad-audience-inline.md",
+        line: 5,
+        message: "audience must be 'internal', 'client' or 'all' (got 'clent')",
+      });
+    });
+  });
 });

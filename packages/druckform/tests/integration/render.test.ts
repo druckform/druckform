@@ -287,4 +287,35 @@ describe("render integration", () => {
       );
     });
   });
+
+  describe("visibility warnings", () => {
+    it("renders a client document with an open todo and warns", async () => {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      await renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents/multi/todo-open.md"),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-todo.pdf"),
+        true,
+        { profile: "client" },
+      );
+      vi.restoreAllMocks();
+      const out = JSON.parse(writes.join(""));
+      expect(out.status).toBe("ok");
+      expect(out.warnings).toEqual([
+        expect.objectContaining({
+          severity: "warning",
+          component: "todo",
+          file: "todo-open.md",
+          line: 5,
+        }),
+      ]);
+    });
+  });
 });
