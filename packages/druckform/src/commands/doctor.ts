@@ -125,6 +125,19 @@ function checkTsSource(resolved: ResolvedTemplate, findings: Finding[]): void {
   }
 }
 
+function checkHeadingOverride(resolved: ResolvedTemplate, findings: Finding[]): void {
+  const entry = resolved.components["block:heading"];
+  if (!entry || !/\.(ts|js|mjs)$/i.test(entry.sourcePath)) return;
+  const src = blankComments(fs.readFileSync(entry.sourcePath, "utf8"));
+  if (/\belement\??\.id\b/.test(src) || /\{[^}]*\bid\b[^}]*\}\s*=\s*element\b/.test(src)) return;
+  findings.push({
+    severity: "warning",
+    component: "block:heading",
+    message:
+      "overrides block:heading but never reads element.id — emit \\label{element.id} so links to headings land",
+  });
+}
+
 function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): void {
   const entry = resolved.components.document;
   if (!entry) return;
@@ -295,6 +308,7 @@ export async function doctorCommand(template: string, json: boolean): Promise<vo
     checkTsSource(resolved, findings);
     checkDocumentShell(resolved, findings);
     checkGeometryClash(resolved, findings);
+    checkHeadingOverride(resolved, findings);
   }
 
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };

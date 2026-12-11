@@ -163,7 +163,7 @@ export type BlockElement =
       start: number | null;
       items: Array<{ content: string; task: "checked" | "unchecked" | null }>;
     }
-  | { kind: "heading"; level: number } // content via `children`
+  | { kind: "heading"; level: number; id?: string } // content via `children`
   | { kind: "blockquote" } // content via `children`
   | { kind: "image"; src: string; alt: string; title: string | null } // src = resolved path
   | { kind: "hr" };

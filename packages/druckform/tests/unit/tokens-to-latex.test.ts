@@ -83,3 +83,17 @@ describe("mdToLatex (GFM)", () => {
     );
   });
 });
+
+describe("mdToLatex heading ids", () => {
+  it("strips an explicit id and adds no label without headingLabels", () => {
+    const out = mdToLatex("## Use `x` {#use}", opts);
+    expect(out).toContain("\\subsection{Use \\texttt{x}}");
+    expect(out).not.toContain("\\label");
+  });
+
+  it("consumes headingLabels in order", () => {
+    const out = mdToLatex("# A\n\n# B", { ...opts, headingLabels: ["sec:7", "sec:8"] });
+    expect(out).toContain("\\section{A}\\label{sec:7}");
+    expect(out).toContain("\\section{B}\\label{sec:8}");
+  });
+});

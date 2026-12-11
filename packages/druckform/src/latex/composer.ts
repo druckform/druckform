@@ -22,6 +22,7 @@ import type {
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
+import { buildHeadingIndex } from "./heading-index.js";
 import { mdToLatex } from "./md-to-latex.js";
 
 interface ComposeResult {
@@ -136,6 +137,8 @@ export function composeDocument(
   // Number of complete lines preceding the body line, used to align the source map.
   const PREAMBLE_LINES = full.slice(0, markerIdx).split("\n").length - 1;
 
+  const headings = buildHeadingIndex(doc.nodes, doc.files ?? [], doc.rootFile);
+
   let lineCounter = 0;
 
   function trackLines(
@@ -185,6 +188,7 @@ export function composeDocument(
         template,
         ctx: shellCtx,
         assetsRoot,
+        headingLabels: headings.labelsFor(node),
         ...(node.sourceFile ? { sourceFile: node.sourceFile } : {}),
         ...(rootDir ? { rootDir } : {}),
       });

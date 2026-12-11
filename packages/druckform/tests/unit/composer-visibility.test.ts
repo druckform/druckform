@@ -93,3 +93,19 @@ describe("composer visibility", () => {
     expect(compose(md, report)).not.toContain("secret");
   });
 });
+
+describe("composer heading labels", () => {
+  it("labels headings in order and strips explicit ids", () => {
+    const tex = compose("# Intro\n\n## Mengengerüst\n\n## Volumes {#volumes}", report);
+    expect(tex).toContain("\\section{Intro}\\label{sec:1}");
+    expect(tex).toContain("\\subsection{Mengengerüst}\\label{sec:2}");
+    expect(tex).toContain("\\subsection{Volumes}\\label{sec:3}");
+    expect(tex).not.toContain("{\\#volumes}");
+  });
+
+  it("does not spend a label on a hidden heading", () => {
+    const tex = compose("# A\n\n:::internal\n# Hidden\n:::\n\n# B", report);
+    expect(tex).not.toContain("Hidden");
+    expect(tex).toContain("\\section{B}\\label{sec:2}");
+  });
+});

@@ -10,6 +10,7 @@ import {
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { BlockElement, RenderCtx, ResolvedTemplate } from "../sdk/types.js";
+import { takeExplicitId } from "./heading-index.js";
 
 type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
 
@@ -21,6 +22,10 @@ export interface EmitOpts {
   sourceFile?: string;
   /** Directory of the root document; relative refs in other files rebase onto it. */
   rootDir?: string;
+  /** Labels for this text's headings, consumed in order; absent or exhausted means no label. */
+  headingLabels?: string[];
+  /** @internal per-call cursor into headingLabels */
+  _headingCursor?: { next: number };
 }
 
 const ALIGN: Record<string, "left" | "center" | "right"> = {
@@ -44,7 +49,7 @@ function rebaseRef(ref: string, opts: EmitOpts): string {
 }
 
 export function tokensToLatex(tokens: Token[], opts: EmitOpts): string {
-  return renderBlocks(tokens, 0, tokens.length, opts).trim();
+  return renderBlocks(tokens, 0, tokens.length, { ...opts, _headingCursor: { next: 0 } }).trim();
 }
 
 function block(opts: EmitOpts, name: string, children: string, element: BlockElement): string {
@@ -81,8 +86,20 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
       }
       case "heading_open": {
         const level = Number(t.tag.slice(1));
-        const children = renderInline(tokens[i + 1], opts);
-        out.push(block(opts, "block:heading", children, { kind: "heading", level }));
+        const inline = tokens[i + 1];
+        if (inline) takeExplicitId(inline);
+        const children = renderInline(inline, opts);
+        const cursor = opts._headingCursor ?? { next: 0 };
+        opts._headingCursor = cursor;
+        const id = opts.headingLabels?.[cursor.next];
+        cursor.next++;
+        out.push(
+          block(opts, "block:heading", children, {
+            kind: "heading",
+            level,
+            ...(id !== undefined && { id }),
+          }),
+        );
         i += 3;
         break;
       }

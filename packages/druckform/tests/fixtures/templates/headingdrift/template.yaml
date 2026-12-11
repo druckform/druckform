@@ -1,0 +1,5 @@
+name: headingdrift
+extends: base
+components:
+  "block:heading":
+    source: components/heading.ts
