@@ -1,7 +1,7 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { mdToLatex } from "../../src/latex/md-to-latex.js";
-import type { EmitOpts } from "../../src/latex/tokens-to-latex.js";
+import { type EmitOpts, classifyLink } from "../../src/latex/tokens-to-latex.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -95,5 +95,21 @@ describe("mdToLatex heading ids", () => {
     const out = mdToLatex("# A\n\n# B", { ...opts, headingLabels: ["sec:7", "sec:8"] });
     expect(out).toContain("\\section{A}\\label{sec:7}");
     expect(out).toContain("\\section{B}\\label{sec:8}");
+  });
+});
+
+describe("classifyLink", () => {
+  it("separates internal Markdown/anchor links from external ones", () => {
+    expect(classifyLink("#a")).toBe("internal");
+    expect(classifyLink("b.md")).toBe("internal");
+    expect(classifyLink("../B.MD#x")).toBe("internal");
+    expect(classifyLink("https://x.y/a.md")).toBe("external");
+    expect(classifyLink("mailto:a@b.c")).toBe("external");
+    expect(classifyLink("file.pdf")).toBe("external");
+  });
+
+  it("emits plain text for an internal link without a resolver", () => {
+    expect(mdToLatex("[t](b.md)", opts)).toContain("t");
+    expect(mdToLatex("[t](b.md)", opts)).not.toContain("\\href");
   });
 });

@@ -26,6 +26,7 @@ frontmatter:
   profile:   { type: string, required: false }
   drafts:    { type: string, required: false }
   watermark: { type: string, required: false }
+  xref-page: { type: string, required: false }
 components:
   document:
     source: components/document.ts

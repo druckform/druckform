@@ -1,0 +1,3 @@
+# Beta
+
+## Detail {#detail}
