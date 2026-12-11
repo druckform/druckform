@@ -175,3 +175,45 @@ describe("::include", () => {
     );
   });
 });
+
+describe("Obsidian embeds", () => {
+  const strip = (nodes: ASTNode[]): unknown =>
+    JSON.parse(
+      JSON.stringify(nodes, (k, v) => (k === "sourceLine" || k === "sourceFile" ? undefined : v)),
+    );
+
+  function reference(): unknown {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "druck-embed-"));
+    try {
+      fs.copyFileSync(fx("01-intro.md"), path.join(dir, "01-intro.md"));
+      const ref = path.join(dir, "ref.md");
+      fs.writeFileSync(ref, "Before.\n\n::include[01-intro.md]\n\nAfter.\n");
+      return strip(parseDocument(ref).nodes);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it.each(["obsidian-wiki.md", "obsidian-md.md", "obsidian-img.md"])(
+    "%s behaves like ::include",
+    (name) => {
+      const nodes = parseDocument(fx(name)).nodes;
+      expect(includes(nodes)).toHaveLength(1);
+      expect(strip(nodes)).toEqual(reference());
+    },
+  );
+
+  it("leaves inline and non-Markdown embeds as text", () => {
+    const doc = parseDocument(fx("obsidian-inline.md"));
+    expect(includes(doc.nodes)).toHaveLength(0);
+    const text = allText(doc.nodes).join("\n");
+    expect(text).toContain("See ![[01-intro]] here.");
+    expect(text).toContain("![](pic.png)");
+  });
+
+  it("leaves embeds inside fenced code as text", () => {
+    const doc = parseDocument(fx("obsidian-fenced.md"));
+    expect(includes(doc.nodes)).toHaveLength(0);
+    expect(allText(doc.nodes).join("\n")).toContain("![[01-intro]]");
+  });
+});

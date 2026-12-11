@@ -15,6 +15,21 @@ const CONTAINER_CLOSE_RE = /^:::\s*$/;
 // Leaf: two colons, tight name, optional [content], optional {attrs}, own line.
 const LEAF_RE = /^::([A-Za-z][\w-]*)(?:\[([^\]]*)\])?\s*(?:\{([^}]*)\})?\s*$/;
 
+// Obsidian-style embeds of Markdown files, treated as `::include[<target>]`.
+const WIKI_EMBED_RE = /^!\[\[([^\]|#]+)\]\]\s*$/;
+const IMAGE_EMBED_RE = /^!\[[^\]]*\]\(([^)\s]+\.md)\)\s*$/;
+
+// Include target of an embed line, or undefined when the line is not one.
+function embedTarget(line: string): string | undefined {
+  const wiki = WIKI_EMBED_RE.exec(line)?.[1]?.trim();
+  if (wiki) {
+    const ext = path.extname(wiki);
+    if (ext === "") return `${wiki}.md`;
+    return ext === ".md" ? wiki : undefined;
+  }
+  return IMAGE_EMBED_RE.exec(line)?.[1];
+}
+
 export function parseDocument(filePath: string): ParsedDocument {
   const rootFile = path.resolve(filePath);
   const ctx = createIncludeContext(rootFile);
@@ -124,7 +139,20 @@ function parseLines(
       continue;
     }
 
-    const leaf = LEAF_RE.exec(line);
+    let leaf = LEAF_RE.exec(line);
+    if (!leaf && !inFence && fence === null) {
+      // A lone embed line between blank lines (or container edges) is an include.
+      const target = embedTarget(line);
+      const prev = i > startLine ? (lines[i - 1] ?? "") : "";
+      const next = i + 1 < lines.length ? (lines[i + 1] ?? "") : "";
+      if (
+        target !== undefined &&
+        (prev.trim() === "" || CONTAINER_OPEN_RE.test(prev)) &&
+        (next.trim() === "" || CONTAINER_CLOSE_RE.test(next))
+      ) {
+        leaf = ["", "include", target, undefined] as unknown as RegExpExecArray;
+      }
+    }
     if (leaf && !(inFence && leaf[1] === "include")) {
       flushText();
       const name = leaf[1] ?? "";
