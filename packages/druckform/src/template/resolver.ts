@@ -10,6 +10,74 @@ import { mergeStyle } from "../style/merge.js";
 import { discoverComponents } from "./discover.js";
 import type { TemplateEntry } from "./loader.js";
 
+interface ConcreteEntry {
+  kind: "concrete";
+  sourcePath: string;
+  templateDir: string;
+  defaults: Record<string, string>;
+  description?: string;
+  example?: string;
+}
+
+interface AliasEntry {
+  kind: "alias";
+  aliasOf: string;
+  defaults: Record<string, string>;
+  description?: string;
+  example?: string;
+}
+
+type MergedEntry = ConcreteEntry | AliasEntry;
+
+/**
+ * Resolve alias references against the fully merged chain. Defaults merge
+ * target → … → alias (outermost last); description/example come from the
+ * nearest hop that defines them.
+ */
+function resolveAliases(
+  merged: Map<string, MergedEntry>,
+  leafName: string,
+): Map<string, ConcreteEntry> {
+  const out = new Map<string, ConcreteEntry>();
+  for (const [compName, start] of merged) {
+    if (start.kind === "concrete") {
+      out.set(compName, start);
+      continue;
+    }
+    const hops: AliasEntry[] = [];
+    const seen = [compName];
+    let cur: MergedEntry = start;
+    while (cur.kind === "alias") {
+      hops.push(cur);
+      const target = merged.get(cur.aliasOf);
+      if (!target) {
+        throw new Error(
+          `Component '${seen[seen.length - 1]}' extends '${cur.aliasOf}', which is not defined in template '${leafName}'`,
+        );
+      }
+      if (seen.includes(cur.aliasOf)) {
+        throw new Error(`Alias cycle: ${[...seen, cur.aliasOf].join(" → ")}`);
+      }
+      seen.push(cur.aliasOf);
+      cur = target;
+    }
+    let defaults = { ...cur.defaults };
+    for (const hop of [...hops].reverse()) defaults = { ...defaults, ...hop.defaults };
+    const description =
+      hops.find((h) => h.description !== undefined)?.description ?? cur.description;
+    const example = hops.find((h) => h.example !== undefined)?.example ?? cur.example;
+    out.set(compName, {
+      kind: "concrete",
+      sourcePath: cur.sourcePath,
+      templateDir: cur.templateDir,
+      defaults,
+      ...(description !== undefined ? { description } : {}),
+      ...(example !== undefined ? { example } : {}),
+    });
+  }
+  return out;
+}
+
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
@@ -21,17 +89,10 @@ export async function resolveTemplate(
   const rootEntry = allTemplates.get(rootName);
   if (!rootEntry) throw new Error(`Template not found: ${rootName}`);
 
-  // 2. Walk chain from root to leaf, merging components
-  const mergedComponents = new Map<
-    string,
-    {
-      sourcePath: string;
-      templateDir: string;
-      defaults: Record<string, string>;
-      description?: string;
-      example?: string;
-    }
-  >();
+  // 2. Walk chain from root to leaf, merging components. Cross-name `extends`
+  // entries are recorded as alias references and resolved only after the whole
+  // chain is merged, so an alias follows a later override of its target.
+  const mergedComponents = new Map<string, MergedEntry>();
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -48,7 +109,12 @@ export async function resolveTemplate(
     // Auto-discover components from the components/ directory before processing explicit entries,
     // so explicit entries override auto-discovered ones.
     for (const [name, sourcePath] of discoverComponents(entry)) {
-      mergedComponents.set(name, { sourcePath, templateDir: entry.dir, defaults: {} });
+      mergedComponents.set(name, {
+        kind: "concrete",
+        sourcePath,
+        templateDir: entry.dir,
+        defaults: {},
+      });
     }
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
@@ -61,6 +127,7 @@ export async function resolveTemplate(
         // Total override or new component — replaces parent entirely
         const sourcePath = path.resolve(entry.dir, override.source);
         mergedComponents.set(compName, {
+          kind: "concrete",
           sourcePath,
           templateDir: entry.dir,
           defaults: override.defaults ?? {},
@@ -71,33 +138,54 @@ export async function resolveTemplate(
         // `extends: <template>.<component>` names the parent being extended. The
         // component after the dot MAY differ from this entry's key — that is how a
         // friendly alias is declared (`note: { extends: base.callout }`). A value
-        // with no dot is read as a bare component name. Previously the value was
-        // never parsed and the key was used instead, so aliasing was impossible and
-        // a typo'd target silently resolved to the same-named component.
+        // with no dot is read as a bare component name.
         const dot = override.extends.lastIndexOf(".");
         const parentName = dot >= 0 ? override.extends.slice(dot + 1) : override.extends;
         const existing = mergedComponents.get(parentName);
         if (!existing) {
           throw new Error(`Component '${compName}' extends unknown parent '${override.extends}'`);
         }
-        const description = override.description ?? existing.description;
-        const example = override.example ?? existing.example;
-        mergedComponents.set(compName, {
-          sourcePath: existing.sourcePath,
-          templateDir: existing.templateDir,
-          defaults: { ...existing.defaults, ...(override.defaults ?? {}) },
+        const current = parentName === compName ? existing : mergedComponents.get(compName);
+        const carried = current?.kind === "alias" ? current : undefined;
+        const description =
+          override.description ??
+          (parentName === compName ? existing.description : carried?.description);
+        const example =
+          override.example ?? (parentName === compName ? existing.example : carried?.example);
+        const meta = {
           ...(description !== undefined ? { description } : {}),
           ...(example !== undefined ? { example } : {}),
-        });
+        };
+        if (parentName === compName && existing.kind === "concrete") {
+          // Same-name refinement of a concrete component: snapshot it with merged defaults.
+          mergedComponents.set(compName, {
+            ...existing,
+            defaults: { ...existing.defaults, ...(override.defaults ?? {}) },
+            ...meta,
+          });
+        } else {
+          // An alias reference. Same-name refinement of an alias keeps its target;
+          // re-declaring an alias carries its inherited defaults forward.
+          const aliasOf =
+            parentName === compName && existing.kind === "alias" ? existing.aliasOf : parentName;
+          mergedComponents.set(compName, {
+            kind: "alias",
+            aliasOf,
+            defaults: { ...(carried?.defaults ?? {}), ...(override.defaults ?? {}) },
+            ...meta,
+          });
+        }
       }
       // else: component not mentioned = inherited as-is
     }
   }
 
+  const resolvedComponents = resolveAliases(mergedComponents, name);
+
   // 3. Load all component defs
   const components: Record<string, ResolvedComponentEntry> = {};
   await Promise.all(
-    [...mergedComponents.entries()].map(
+    [...resolvedComponents.entries()].map(
       async ([compName, { sourcePath, templateDir, defaults, description, example }]) => {
         const def = await loadComponent(sourcePath, "");
         components[compName] = {

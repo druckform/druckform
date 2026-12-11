@@ -128,13 +128,13 @@ describe("cross-name component extends", () => {
     const all = loadAllTemplates(BUNDLED, FIXTURES);
     const resolved = await resolveTemplate("aliasing", all);
 
-    // Registered under the new key...
+    // Registered under the new key, backed by callout (infobox is itself an alias).
     expect(resolved.components.restated).toBeDefined();
-    // ...but backed by base's infobox implementation.
-    expect(resolved.components.restated?.sourcePath).toBe(resolved.components.infobox?.sourcePath);
-    // toMatchObject, not toEqual: once Task 7 registers infobox as an alias of
-    // callout, the inherited defaults also carry `variant`.
-    expect(resolved.components.restated?.defaults).toMatchObject({ accent: "accent" });
+    expect(resolved.components.restated?.sourcePath).toBe(resolved.components.callout?.sourcePath);
+    expect(resolved.components.restated?.defaults).toMatchObject({
+      variant: "info",
+      accent: "accent",
+    });
   });
 
   it("still supports same-name extends (report's infobox override)", async () => {
@@ -149,6 +149,43 @@ describe("cross-name component extends", () => {
     // to the same-named component instead of failing.
     await expect(resolveTemplate("aliasbad", all)).rejects.toThrow(
       /extends unknown parent 'base\.doesNotExist'/,
+    );
+  });
+});
+
+describe("aliases follow the effective parent", () => {
+  const BUNDLED = path.resolve(import.meta.dirname, "../../templates");
+  const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+
+  it("points every base alias at a child's auto-discovered callout override", async () => {
+    const resolved = await resolveTemplate("aliasfollow", loadAllTemplates(BUNDLED, FIXTURES));
+    const calloutPath = resolved.components.callout?.sourcePath;
+    expect(calloutPath).toMatch(/aliasfollow[\\/]components[\\/]callout\.ts$/);
+    for (const alias of ["note", "tip", "warning", "danger", "infobox"]) {
+      expect(resolved.components[alias]?.sourcePath, alias).toBe(calloutPath);
+    }
+    expect(resolved.components.warning?.defaults.variant).toBe("warn");
+    // report's same-name refinement of infobox survives the override.
+    expect(resolved.components.infobox?.defaults).toMatchObject({
+      variant: "info",
+      accent: "warning",
+    });
+  });
+
+  it("merges a re-declared alias's defaults over the inherited alias", async () => {
+    const resolved = await resolveTemplate("aliasredeclare", loadAllTemplates(BUNDLED, FIXTURES));
+    const calloutPath = resolved.components.callout?.sourcePath;
+    expect(calloutPath).toMatch(/aliasredeclare/);
+    expect(resolved.components.note?.sourcePath).toBe(calloutPath);
+    expect(resolved.components.note?.defaults).toEqual({ variant: "info", accent: "warning" });
+    expect(resolved.components.tip?.defaults.variant).toBe("tip");
+  });
+
+  it("errors when an alias's target was removed later in the chain", async () => {
+    await expect(
+      resolveTemplate("aliasorphan", loadAllTemplates(BUNDLED, FIXTURES)),
+    ).rejects.toThrow(
+      /Component '(note|tip|warning|danger|infobox)' extends 'callout', which is not defined in template 'aliasorphan'/,
     );
   });
 });

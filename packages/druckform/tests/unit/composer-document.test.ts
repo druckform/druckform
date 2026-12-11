@@ -61,3 +61,18 @@ describe("composer document shell", () => {
     expect(sourceMap.get(headingTexLine)?.sourceLine).toBe(1);
   });
 });
+
+describe("composer: alias follows an overridden callout", () => {
+  it("renders :::warning with the child's callout and the warn variant", async () => {
+    const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+    const tpl = await resolveTemplate("aliasfollow", loadAllTemplates(BUNDLED, FIXTURES));
+    const { tex } = composeDocument(
+      parseMarkdownString(':::warning{title="T"}\nBody\n:::'),
+      tpl,
+      style,
+      new Map(),
+      "/a",
+    );
+    expect(tex).toContain("\\childCallout{warn}{T}");
+  });
+});

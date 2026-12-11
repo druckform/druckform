@@ -1,0 +1,10 @@
+name: aliasredeclare
+description: "Fixture: overrides callout and re-declares the note alias with extra defaults."
+extends: base
+components:
+  callout:
+    source: components/callout.ts
+  note:
+    extends: base.callout
+    defaults:
+      accent: warning
