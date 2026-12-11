@@ -8,6 +8,7 @@ import type {
   RenderCtx,
   ResolvedTemplate,
 } from "../sdk/types.js";
+import { colorName } from "../style/compiler.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
 
@@ -98,7 +99,7 @@ function checkTsSource(resolved: ResolvedTemplate, findings: Finding[]): void {
     if (!/\.(ts|js|mjs)$/i.test(entry.sourcePath)) continue;
     const src = blankComments(fs.readFileSync(entry.sourcePath, "utf8"));
     const used = new Set<string>();
-    for (const m of src.matchAll(/(?:ctx\.token|tokenRef)\(\s*["']([^"']+)["']\s*\)/g)) {
+    for (const m of src.matchAll(/(?:ctx\.(?:token|color)|tokenRef)\(\s*["']([^"']+)["']\s*\)/g)) {
       if (m[1]) used.add(m[1]);
     }
     for (const token of used) {
@@ -126,6 +127,7 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
   if (!entry) return;
   const ctx: RenderCtx = {
     token: (n) => `\\druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
+    color: (n) => colorName(n, resolved.style?.tokens.colors ?? {}),
     style: { colors: {}, fonts: {}, spacing: {}, page: {} },
     frontmatter: {},
     templateDir: entry.templateDir,

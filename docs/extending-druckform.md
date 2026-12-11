@@ -610,8 +610,10 @@ needs the raw value rather than a LaTeX macro, e.g. `ctx.style.fonts.main` to re
 the configured main font name/options directly, as distinct from `ctx.token(name)`,
 which always returns the `\druck<Name>` macro string.
 
-- TS component: `ctx.token("accent")` → the string `\druckAccent` to splice into LaTeX.
-- Declarative component: a `token`-typed param's `{{slot}}` is replaced by `ctx.token(...)`.
+- TS component: `ctx.token("accent")` → the string `\druckAccent` to splice into LaTeX;
+  `ctx.color("accent")` → the bare colour name `druckAccent`.
+- Declarative component: a `token`-typed param's `{{slot}}` is replaced by `ctx.token(...)`,
+  a `color`-typed param's by `ctx.color(...)`.
 
 #### Tokens: color name vs. switch macro
 
@@ -619,8 +621,8 @@ A style color token `accent` compiles to **both**:
 - a color **named** `druckAccent` (use in color-key arguments, no backslash), and
 - a switch **macro** `\druckAccent` (use in running text to switch color).
 
-`ctx.token("accent")` returns the **macro** form (`\druckAccent`). Use the **name**
-(`druckAccent`) in color arguments:
+`ctx.token("accent")` returns the **macro** form (`\druckAccent`). `ctx.color("accent")`
+returns the **name** (`druckAccent`). Use the name in color arguments:
 
 ```latex
 % tcolorbox
@@ -636,7 +638,31 @@ A style color token `accent` compiles to **both**:
 ```
 
 Splicing `ctx.token("accent")` (→ `\druckAccent`) into a `colframe=`/`\rowcolor{}`
-argument breaks; those need the bare **name**.
+argument breaks; those need the bare **name**, so use `ctx.color`:
+
+```ts
+export const meta = { /* … */ requiredTokens: ["calloutBg", "accent"] };
+// …
+Tex`\begin{tcolorbox}[colback=${raw(ctx.color("calloutBg"))}, colframe=${raw(ctx.color("accent"))}]`
+```
+
+(A `tokenRef("x")` param is a *required* string, and adding `.default()` hides the
+token from the loader. For a colour the author may override per use, prefer the
+declarative `color` param below.)
+
+In a declarative component, type the param `color`:
+
+```yaml
+params:
+  bg: { type: color, required: false, default: calloutBg }
+emits: |
+  \begin{tcolorbox}[colback={{bg}}]…\end{tcolorbox}
+```
+
+`ctx.color` throws when the name is not a colour token of the resolved style
+(`Unknown colour token 'x'; defined colours: …`), so a typo fails at render time with
+a clear message instead of as a LaTeX "undefined color" error. `druck doctor` counts
+`ctx.color("x")` as a use of token `x`, like `ctx.token`.
 
 ### 4.4 Token coverage (the one gotcha)
 
@@ -777,6 +803,7 @@ Interpolation rules for `emits`:
 |------|-----------|---------------|
 | `{{name}}` | `string` | the value, **escaped** via `escapeTeX` |
 | `{{name}}` | `token` | `ctx.token(resolvedTokenName)` → a macro like `\druckAccent` (raw) |
+| `{{name}}` | `color` | `ctx.color(resolvedTokenName)` → a bare colour name like `druckAccent` (raw) |
 | `{{children}}` | (slots.children) | the pre-rendered child LaTeX (raw) |
 
 Notes:
@@ -1060,6 +1087,8 @@ components:
 
 The target must be declared **earlier in the same file** (or inherited from a parent template) — `callout` above `warning`, not below it. A target that resolves to nothing (a typo, or a component removed with `<name>: null`) is a load-time error, not a silent no-op.
 
+**An alias follows its target to the end of the chain.** Aliases are resolved after every template in the chain is merged, so a child template that overrides `callout` (with `source:` or a file in its `components/` directory) gets its own callout behind `note`, `tip`, `warning`, `danger` and `infobox` too, with each alias's `variant` default kept. There is no need to re-declare the aliases. Defaults merge target → alias; re-declaring an alias in a child merges its new defaults over the inherited alias's. A child that gives an alias its own `source:` replaces it outright. Removing the target (`callout: null`) removes only the name `callout`: aliases that point at it keep the implementation they resolved to at that point, so `note`, `warning` and the others keep working. A same-name entry (`infobox: extends base.infobox`) refines whatever `infobox` currently is, so `report`'s `infobox` keeps following `callout` as well.
+
 ### 6.4 Two ways to override
 
 | Goal | Mechanism | Example |
@@ -1262,13 +1291,13 @@ name: banner
 description: "Full-width title banner."
 params:
   title: { type: string, required: true }
-  bg:    { type: token,  required: false, default: accent }
+  bg:    { type: color,  required: false, default: accent }
 slots:
   children: false
 preamble: |
   \usepackage{tcolorbox}
 emits: |
-  \begin{tcolorbox}[colback=,colframe=,title={{title}}]\end{tcolorbox}
+  \begin{tcolorbox}[colback={{bg}},colframe={{bg}},title={{title}}]\end{tcolorbox}
 ```
 
 Lint and render: no `--style` needed (the template carries its own; pass `--style` only to override):
@@ -1279,7 +1308,7 @@ druck render -t acme --in doc.md --out acme.pdf
 druck render -t acme --in doc.md --style client-brand.yaml --out acme.pdf   # optional override
 ```
 
-(Remember: a `token`-typed param like `bg: accent` makes `accent` a *required* token; the effective style must define `colors.accent`.)
+(Remember: a `token`- or `color`-typed param like `bg: accent` makes `accent` a *required* token; the effective style must define `colors.accent`.)
 
 ---
 

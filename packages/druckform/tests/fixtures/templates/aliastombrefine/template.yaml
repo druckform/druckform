@@ -1,0 +1,7 @@
+name: aliastombrefine
+description: "Fixture: refines infobox and adds an alias of it, then removes callout."
+extends: report
+components:
+  restated:
+    extends: base.infobox
+  callout: null

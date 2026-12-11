@@ -6,7 +6,8 @@ import { escapeTeX } from "../sdk/tex.js";
 import type { ComponentDef, RenderCtx } from "../sdk/types.js";
 
 interface ParamSpec {
-  type: "string" | "token";
+  /** `token` → switch macro (`\\druckAccent`); `color` → bare colour name (`druckAccent`). */
+  type: "string" | "token" | "color";
   required?: boolean;
   default?: string;
 }
@@ -32,8 +33,8 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
   const requiredTokens = new Set<string>();
 
   for (const [name, param] of Object.entries(spec.params)) {
-    if (param.type === "token") {
-      // Token params: default is the token name
+    if (param.type === "token" || param.type === "color") {
+      // Token/colour params: default is the token name
       const defaultToken = param.default ?? name;
       requiredTokens.add(defaultToken);
       const field = z.string().default(defaultToken);
@@ -73,9 +74,10 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
 
     // Replace token slots with resolved macros
     for (const [name, param] of Object.entries(spec.params)) {
-      if (param.type === "token") {
+      if (param.type === "token" || param.type === "color") {
         const tokenName = (validated as Record<string, string>)[name] ?? param.default ?? name;
-        output = output.replaceAll(`{{${name}}}`, ctx.token(tokenName));
+        const value = param.type === "color" ? ctx.color(tokenName) : ctx.token(tokenName);
+        output = output.replaceAll(`{{${name}}}`, value);
       } else {
         const value = (validated as Record<string, string | undefined>)[name];
         if (value !== undefined) {

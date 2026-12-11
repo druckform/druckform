@@ -97,6 +97,13 @@ export interface StyleConfig {
 export interface RenderCtx {
   /** Returns the LaTeX macro name for a style token, e.g. \accentcolor */
   token(name: string): string;
+  /**
+   * Returns the bare xcolor name of a colour token, e.g. "accent" → "druckAccent"
+   * (no backslash). Use it where a colour *name* is needed: tcolorbox keys
+   * (`colback=`), `\\rowcolor{}`, `\\arrayrulecolor{}`, mixes like `druckAccent!20`.
+   * Throws when `name` is not a colour token of the resolved style.
+   */
+  color(name: string): string;
   style: StyleTokens;
   /** Document frontmatter values (with template-schema defaults applied), e.g. title/author. */
   frontmatter: Record<string, string>;

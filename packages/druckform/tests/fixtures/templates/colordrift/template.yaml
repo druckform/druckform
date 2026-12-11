@@ -1,0 +1,6 @@
+name: colordrift
+description: "Fixture: component uses ctx.color on an undeclared token."
+extends: base
+components:
+  swatch:
+    source: components/swatch.ts

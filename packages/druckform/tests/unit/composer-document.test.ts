@@ -61,3 +61,27 @@ describe("composer document shell", () => {
     expect(sourceMap.get(headingTexLine)?.sourceLine).toBe(1);
   });
 });
+
+describe("composer: alias follows an overridden callout", () => {
+  it("renders :::warning with the child's callout and the warn variant", async () => {
+    const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+    const tpl = await resolveTemplate("aliasfollow", loadAllTemplates(BUNDLED, FIXTURES));
+    const { tex } = composeDocument(
+      parseMarkdownString(':::warning{title="T"}\nBody\n:::'),
+      tpl,
+      style,
+      new Map(),
+      "/a",
+    );
+    expect(tex).toContain("\\childCallout{warn}{T}");
+  });
+});
+
+describe("composer: ctx.color", () => {
+  it("gives components the bare colour name of a style token", async () => {
+    const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+    const tpl = await resolveTemplate("colorref", loadAllTemplates(BUNDLED, FIXTURES));
+    const { tex } = composeDocument(parseMarkdownString("::swatch"), tpl, style, new Map(), "/a");
+    expect(tex).toContain("\\colorbox{druckAccent}{x}");
+  });
+});

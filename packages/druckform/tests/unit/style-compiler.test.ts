@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StyleConfig } from "../../src/sdk/types.js";
-import { compileStyle, tokenMacro } from "../../src/style/compiler.js";
+import { colorName, compileStyle, tokenMacro } from "../../src/style/compiler.js";
 
 const minimalConfig: StyleConfig = {
   $schema: "style-v1",
@@ -104,5 +104,21 @@ describe("page geometry", () => {
   it("never emits \\usepackage[...]{geometry} — the core loads it bare", () => {
     const out = compileStyle({ $schema: "style-v1", tokens: { page: { size: "a4" } } });
     expect(out).not.toMatch(/usepackage\[[^\]]*\]\{geometry\}/);
+  });
+});
+
+describe("colorName", () => {
+  it("returns the bare xcolor name of a colour token", () => {
+    expect(colorName("calloutBg", { calloutBg: "#fff" })).toBe("druckCalloutBg");
+  });
+
+  it("throws for a name that is not a colour token", () => {
+    expect(() => colorName("nope", { accent: "#000" })).toThrow(
+      /Unknown colour token 'nope'; defined colours: accent/,
+    );
+  });
+
+  it("throws for a non-colour token such as a spacing name", () => {
+    expect(() => colorName("blockgap", {})).toThrow(/Unknown colour token 'blockgap'/);
   });
 });

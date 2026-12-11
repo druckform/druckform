@@ -1,0 +1,6 @@
+name: aliasretarget
+description: "Fixture: re-points an inherited alias (note) at a different component."
+extends: base
+components:
+  note:
+    extends: base.figure

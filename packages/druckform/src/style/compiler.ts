@@ -70,6 +70,22 @@ export function compileStyle(config: StyleConfig): string {
   return lines.join("\n");
 }
 
+/**
+ * Bare xcolor name of a colour token, e.g. "accent" → "druckAccent", for
+ * tcolorbox keys (`colback=`), `\\rowcolor{}` and mixes (`druckAccent!20`).
+ * Throws when `name` is not a colour token, so a typo fails here instead of
+ * as an opaque LaTeX "undefined color" error.
+ */
+export function colorName(name: string, colors: Record<string, string>): string {
+  if (!Object.hasOwn(colors, name)) {
+    const defined = Object.keys(colors);
+    throw new Error(
+      `Unknown colour token '${name}'; defined colours: ${defined.length ? defined.join(", ") : "(none)"}`,
+    );
+  }
+  return `druck${capitalize(name)}`;
+}
+
 /** Returns the LaTeX macro name for a token, e.g. "accent" → "\\druckAccent" */
 export function tokenMacro(name: string): string {
   return `\\druck${capitalize(name)}`;

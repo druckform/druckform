@@ -1,0 +1,6 @@
+name: colorref
+description: "Fixture: component reads a bare colour name via ctx.color."
+extends: base
+components:
+  swatch:
+    source: components/swatch.ts

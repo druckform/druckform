@@ -2,6 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadDeclarativeComponent } from "../../src/component/declarative.js";
 import type { RenderCtx } from "../../src/sdk/types.js";
+import { colorName } from "../../src/style/compiler.js";
 
 // We test against a fixture YAML — create it inline using a temp approach
 import fs from "node:fs";
@@ -15,6 +16,7 @@ function makeTempYaml(content: string): string {
 
 const ctx: RenderCtx = {
   token: (name) => `\\druck${name.charAt(0).toUpperCase() + name.slice(1)}`,
+  color: (name) => colorName(name, { accent: "#000000", calloutBg: "#EEEEEE" }),
   style: { colors: {}, fonts: {}, spacing: {} },
   frontmatter: {},
   templateDir: "/test/template",
@@ -86,5 +88,32 @@ slots:
     const def = loadDeclarativeComponent(p);
     expect(def.requiredTokens.has("warning")).toBe(true);
     expect(def.meta.requiredTokens).toContain("warning");
+  });
+});
+
+describe("declarative type: color params", () => {
+  const yamlSrc = `
+name: cbox
+description: A colour box
+params:
+  bg: { type: color, required: false, default: calloutBg }
+emits: |
+  \\begin{tcolorbox}[colback={{bg}}]x\\end{tcolorbox}
+`;
+
+  it("emits the bare colour name of the default token and declares it", () => {
+    const def = loadDeclarativeComponent(makeTempYaml(yamlSrc));
+    expect(def.render({}, "", ctx)).toContain("colback=druckCalloutBg");
+    expect(def.requiredTokens.has("calloutBg")).toBe(true);
+  });
+
+  it("honours a per-use override", () => {
+    const def = loadDeclarativeComponent(makeTempYaml(yamlSrc));
+    expect(def.render({ bg: "accent" }, "", ctx)).toContain("colback=druckAccent");
+  });
+
+  it("throws on an unknown colour name instead of emitting broken LaTeX", () => {
+    const def = loadDeclarativeComponent(makeTempYaml(yamlSrc));
+    expect(() => def.render({ bg: "nope" }, "", ctx)).toThrow(/Unknown colour token 'nope'/);
   });
 });
