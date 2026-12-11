@@ -1,6 +1,6 @@
 {
   "name": "@druckform/mcp",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "MCP adapter for druckform — HTTP upload/download + job lifecycle",
   "license": "MIT",
   "repository": {

@@ -1,5 +1,208 @@
 # @druckform/core
 
+## 0.5.0
+
+### Minor Changes
+
+- 5896f4f: Component aliases follow an overridden parent, and components get `ctx.color()`
+  for bare colour names.
+
+  **Breaking changes**
+
+  - **`RenderCtx` has a new required member `color(name)`.** Code that builds its
+    own `RenderCtx` object (custom harnesses, test helpers calling `def.render`
+    directly) must add it, e.g. `color: (n) => "druck" + n[0].toUpperCase() + n.slice(1)`.
+    Components themselves need no change.
+  - **Aliases now resolve against the final component in the template chain.**
+    `note`, `tip`, `warning`, `danger` and `infobox` (all `extends: base.callout`)
+    render with a child template's `callout` once the child overrides it. Before,
+    they kept rendering with `base`'s callout. A template that overrode `callout`
+    and relied on the aliases staying on the old implementation must now give
+    those aliases their own `source:`. The same applies to a child that only
+    refines `callout`'s defaults (`callout: { extends: base.callout, defaults: … }`):
+    those defaults now reach the aliases too, under each alias's own defaults.
+  - **Re-declaring an alias merges its defaults over the inherited alias's.**
+    A child entry `note: { extends: base.callout, defaults: { accent: warning } }`
+    now yields `{ variant: info, accent: warning }`; before, the inherited
+    `variant: info` was dropped. A re-declared alias without its own
+    `description`/`example` keeps the inherited alias's, not the target's.
+    (Pointing an alias at a _different_ target still starts fresh, as before.)
+
+  **New**
+
+  - Child templates that override a component no longer need to re-declare its
+    aliases. Removing a component (`callout: null`) removes only its name: aliases
+    that point at it keep the implementation they resolved to at that point. Same-name refinements (`infobox: extends base.infobox`) keep
+    following the overridden target too.
+  - `ctx.color("accent")` returns the bare xcolor name `druckAccent` for
+    tcolorbox keys, `\rowcolor`, `\arrayrulecolor` and mixes like `druckAccent!20`.
+    It throws on a name that is not a colour token of the style, so a typo fails
+    with a clear message instead of a LaTeX "undefined color" error.
+    `druck doctor` counts `ctx.color("x")` as a use of token `x`.
+  - Declarative components accept `type: color` params, which substitute
+    `ctx.color(...)` the way `type: token` params substitute `ctx.token(...)`.
+
+- e8e07c7: Headings get ids, Markdown links between included files become internal links,
+  and `:ref{kind=section}` refers to a section by number or title.
+
+  **Breaking changes**
+
+  - **`.md` links to included files become internal links.** Links that resolve
+    to an included file or heading are now cross-references; internal links that
+    cannot be resolved render as plain text with a warning instead of a dead
+    `\href`. Same-file `[t](#anchor)` links (previously `\href{\#anchor}`) now
+    become internal links or plain text. URLs with a scheme and other relative
+    links are unchanged.
+  - **A trailing `{#id}` on a heading is consumed as its id.** It is removed from
+    the heading text.
+  - **`RenderCtx` gains a required `resolveSection`.** Code that builds its own
+    `RenderCtx` must add it.
+  - **Templates overriding `block:heading` must emit `\label{element.id}`.**
+    `druck doctor` warns when a TS/JS override never reads `element.id`.
+
+  **New**
+
+  - Heading ids: explicit `{#id}` or a GitHub-style slug, unique per file, with a
+    LaTeX label on every heading. Headings hidden by the profile are not targets.
+  - Links `[t](file.md)`, `[t](file.md#id)` and `[t](#id)`; the anchor may be the
+    heading text (Obsidian style).
+  - Frontmatter `xref-page: "true"` adds ` (p. N)` after internal links; the
+    prefix is the `\druckPageRefText` macro (default `p.`), which templates can
+    `\renewcommand`.
+  - `:ref[target]{kind=section}` prints the section number, `show=title` the
+    title.
+  - Link warnings in `druck lint` and render: file not included, unknown anchor,
+    target hidden in profile, no heading to link to, unresolved section
+    reference, duplicate heading id.
+  - `RenderCtx.directiveContent` exposes the raw `[content]` of the inline
+    directive being rendered.
+
+- 13cc990: Documents can be split across several Markdown files with `::include`, and
+  findings now say which file they come from.
+
+  **Breaking changes**
+
+  - **HTML comments are removed instead of rendered.** `<!-- ... -->` in a
+    document no longer reaches the output. Comments inside fenced code, inline
+    code and `:::raw` bodies are kept.
+  - **`include` is a reserved directive name**, like `raw`. A template component
+    named `include` can no longer be invoked from a document.
+  - **`druck lint` no longer fails on warnings alone.** It exits non-zero only
+    for findings with severity `error`. Use the new `--strict` flag to keep the
+    old behaviour.
+  - **`Finding` gains an optional `file`, and text output shows `file:line`.**
+    Findings are formatted `component file:line: message` when `file` is set.
+    Tools that parse the text output should read `--json` instead.
+  - **A line consisting only of `![[Some note]]` or `![](x.md)` is now an
+    include.** It used to render as literal text or an image. A missing target
+    now fails the render ("include: ... not found"). Put other text on the same
+    line, or place the embed in a fenced block, to keep it literal.
+
+  **New**
+
+  - `::include[path]{shift=N}` pulls another Markdown file into the document.
+    Paths are relative to the including file, `shift` raises heading levels,
+    includes nest, and cycles, missing files and excessive depth are reported as
+    errors with file and line. Only the root file's frontmatter is used.
+  - Obsidian embeds `![[name]]` and `![](name.md)` on a line of their own act as
+    includes. `![[name|alias]]`, `![[name#heading]]`, embeds sharing a line with
+    other text and embeds inside fenced code stay plain text.
+  - An unterminated `<!--` keeps its text and now produces a warning.
+  - Parse-time warnings (ignored frontmatter in an included file, a file included
+    twice, unshiftable setext headings) appear in `druck lint` findings and in a
+    new `warnings` array of the render contract.
+  - LaTeX errors map back to the right file and line in included files.
+
+- b57e89b: Tables get captions, ids, column widths and styles; documents get a language
+  and per-section numbering for figures and tables.
+
+  **Breaking changes**
+
+  - **A `{...}` paragraph directly after a table is now table attributes.** It is
+    consumed (parsed as `caption`, `#id`, `widths`, classes) and no longer
+    printed. Only the first such paragraph is consumed; a `{...}` paragraph
+    anywhere else stays ordinary text.
+  - **The `block:table` element payload gains a required `attrs`**
+    (`{ caption?, id?, widths?, classes }`). Overrides that ignore it keep
+    working and render no caption. Code that builds its own table `BlockElement`
+    must add it.
+
+  **New**
+
+  - Table attribute line `{caption="..." #id widths="1,3" .compact .numeric}`
+    after a table (blank line between). Base renders the caption above the table
+    (`\captionof{table}`, kept together with the table), labels it `tab:<id>`,
+    turns `widths` into relative column widths, and supports `.compact` and
+    `.numeric` (right-aligns numeric columns). Adds the `capt-of` package to
+    `block:table`.
+  - `:ref[id]{kind=tab}` refers to a captioned table by number.
+  - `::list-of-figures` and `::list-of-tables` leaf components.
+  - Frontmatter `lang` (`en`, `de`, `fr`, `es`, `it`, `nl`) switches LaTeX's
+    generated labels and hyphenation through babel (shorthands off, so quote
+    characters print as typed). Unknown values are an error.
+    A template that loads babel or polyglossia itself conflicts with it.
+  - Frontmatter `figure-numbering: section` numbers figures and tables per
+    level-1 section (`2.1`, `A.1` in an appendix); default `global` is unchanged.
+  - Frontmatter `table-numeric-align: "true"` applies `.numeric` to every table.
+  - `druck lint` and render report: `widths` count mismatch or non-positive
+    values, a table `#id` without caption, unknown table attributes, unresolved
+    `kind=tab` references, unknown `lang`, invalid `figure-numbering`.
+
+- 08bf20b: Documents can be rendered as a client or an internal version from one source,
+  with todos, draft content and a draft watermark.
+
+  **Breaking changes**
+
+  - **The default profile is `client`.** `:todo`, `:::internal`, `audience=internal`
+    content and drafts are hidden unless requested, and `druck lint` fails on open
+    todos by default. Use `--profile internal` (or frontmatter `profile: internal`)
+    while writing, or `--allow-todos` to turn the todo check off.
+  - **`internal` and `draft` are reserved directive names**, like `raw` and
+    `include`. Templates cannot define components with those names.
+  - **`audience` and `draft` are engine attributes on every directive.** A component
+    param with either name no longer reaches the component; `druck doctor` reports
+    an error.
+  - **An invalid `audience` value is an error** in `render` and `lint`. Only
+    `internal`, `client` and `all` are accepted.
+  - **An invalid `audience` in a template's component defaults is an error** in
+    `render` and `lint` (it used to be reported only by `druck doctor`).
+  - **An unclosed code fence is a lint error and a render warning.** It keeps every
+    directive after it literal, including `:::internal` blocks.
+  - **`RenderCtx` gains required `profile` and `includeDrafts`.** Code that builds
+    its own `RenderCtx` must add them.
+  - **`composeDocument` takes an optional trailing `visibility` argument** (default
+    `client`, drafts hidden). Callers must pre-filter the tree with `filterVisible`.
+  - **`todo` and `todo-summary` are engine-managed.** A template's own `todo`
+    component, or an alias of it, is dropped in client renders in every form
+    (inline, leaf, container), and its uses are lint errors in the client profile.
+  - **Directive lines inside fenced code blocks are no longer parsed as
+    directives.** A `:::` or `::name` line in a backtick or tilde fence stays literal
+    text.
+
+  **New**
+
+  - `--profile client|internal` and `--include-drafts` on `render` and `lint`, with
+    frontmatter `profile` and `drafts` as fallbacks. Render and lint print the
+    effective profile and its source on stderr, and the JSON contracts carry
+    `profile: { name, source, includeDrafts, draftsSource }`.
+  - Marking content: `:::internal`, `:::draft{note="..."}`, and the attributes
+    `audience=internal|client|all` and `draft` on any directive, including includes
+    (which hide the whole file). Hidden content is removed before diagrams and
+    LaTeX, so it leaves no text and no table-of-contents entry.
+  - Alias `defaults` may set `audience` and `draft` (an always-internal alias such
+    as `private: { extends: base.callout, defaults: { audience: internal } }`); the
+    directive's own attributes win, and `druck doctor` reports an invalid
+    `audience` in defaults.
+  - `:todo[text]{who=name}` and `::todo-summary` (internal profile only), the
+    `todo` colour token, the `\druckTodoBox{who}{text}` hook and
+    `\druckTodoSummaryTitle` (default "Open items").
+  - In the client profile, `druck lint` reports open todos and drafts as errors
+    (`--allow-todos` turns the todo check off) and `druck render` reports them as
+    warnings.
+  - Frontmatter `watermark: "DRAFT"` stamps every page of an internal render. It
+    uses the `watermark` colour token and the `\druckWatermarkMark{text}` hook.
+    Templates with their own `document` shell must add it themselves.
+
 ## 0.4.0
 
 ### Minor Changes
