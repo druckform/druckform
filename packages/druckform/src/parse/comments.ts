@@ -3,11 +3,11 @@
 // output line (0-based index), the 1-based line it started on in the input, so
 // later stages can report true source lines.
 
-const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/;
-const RAW_OPEN_RE = /^:::raw(?:\s|\{|$)/;
+export const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/;
+export const RAW_OPEN_RE = /^:::raw(?:\s|\{|$)/;
 const CONTAINER_CLOSE_RE = /^:::\s*$/;
 
-function closesFence(line: string, fence: string): boolean {
+export function closesFence(line: string, fence: string): boolean {
   const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
   const run = m?.[1];
   return run !== undefined && run[0] === fence[0] && run.length >= fence.length;

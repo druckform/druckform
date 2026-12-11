@@ -1,9 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
 import type { ASTNode, ParsedDocument } from "../sdk/types.js";
-import { stripHtmlComments } from "./comments.js";
+import { FENCE_OPEN_RE, closesFence, stripHtmlComments } from "./comments.js";
 import { parseDirectiveAttributes } from "./directive-attrs.js";
+import { extractFrontmatter } from "./frontmatter.js";
+import { type IncludeScope, createIncludeContext, expandInclude } from "./include.js";
+
+/** Directive names the parser handles itself; never resolved as components. */
+export const RESERVED_DIRECTIVES = new Set(["raw", "include"]);
 
 // Container: three colons, tight name, optional {attrs}. Closed by a `:::` line.
 const CONTAINER_OPEN_RE = /^:::([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$/;
@@ -11,47 +15,33 @@ const CONTAINER_CLOSE_RE = /^:::\s*$/;
 // Leaf: two colons, tight name, optional [content], optional {attrs}, own line.
 const LEAF_RE = /^::([A-Za-z][\w-]*)(?:\[([^\]]*)\])?\s*(?:\{([^}]*)\})?\s*$/;
 
-// Detects a leading `---` … `---` YAML frontmatter block. Only a `---` on the
-// very first line with a later closing `---` counts; otherwise the leading `---`
-// is ordinary content (e.g. a GFM horizontal rule). Body source-line numbers are
-// preserved because the body is parsed from `bodyStart` against the same array.
-function extractFrontmatter(lines: string[]): {
-  frontmatter: Record<string, string>;
-  bodyStart: number;
-} {
-  if (lines[0]?.trim() !== "---") return { frontmatter: {}, bodyStart: 0 };
-  let close = -1;
-  for (let i = 1; i < lines.length; i++) {
-    if (lines[i]?.trim() === "---") {
-      close = i;
-      break;
-    }
-  }
-  if (close < 0) return { frontmatter: {}, bodyStart: 0 };
-  const parsed = (yaml.load(lines.slice(1, close).join("\n")) ?? {}) as Record<string, unknown>;
-  const frontmatter: Record<string, string> = {};
-  for (const [k, v] of Object.entries(parsed)) {
-    if (v !== null && typeof v !== "object") frontmatter[k] = String(v);
-  }
-  return { frontmatter, bodyStart: close + 1 };
-}
-
 export function parseDocument(filePath: string): ParsedDocument {
   const rootFile = path.resolve(filePath);
-  const doc = parseContent(fs.readFileSync(rootFile, "utf8"), rootFile);
-  return { ...doc, rootFile, files: [rootFile] };
+  const ctx = createIncludeContext(rootFile);
+  const { text, lineMap } = stripHtmlComments(fs.readFileSync(rootFile, "utf8"));
+  const lines = text.split("\n");
+  const { frontmatter, bodyStart } = extractFrontmatter(lines);
+  const [nodes] = parseLines(lines, bodyStart, lineMap, rootFile, { ctx, shift: 0 });
+  return { nodes, frontmatter, rootFile, files: ctx.files, findings: ctx.findings };
 }
 
 export function parseMarkdownString(content: string): ParsedDocument {
-  return parseContent(content);
-}
-
-function parseContent(content: string, file?: string): ParsedDocument {
   const { text, lineMap } = stripHtmlComments(content);
   const lines = text.split("\n");
   const { frontmatter, bodyStart } = extractFrontmatter(lines);
-  const [nodes] = parseLines(lines, bodyStart, lineMap, file);
+  const [nodes] = parseLines(lines, bodyStart, lineMap);
   return { nodes, frontmatter, files: [], findings: [] };
+}
+
+// Parses an included file's prepared lines (see include.ts).
+function parseIncludedBody(
+  lines: string[],
+  bodyStart: number,
+  lineMap: number[],
+  file: string,
+  scope: IncludeScope,
+): ASTNode[] {
+  return parseLines(lines, bodyStart, lineMap, file, scope)[0];
 }
 
 function parseLines(
@@ -59,6 +49,7 @@ function parseLines(
   startLine: number,
   lineMap: number[],
   file?: string,
+  scope?: IncludeScope,
 ): [ASTNode[], number] {
   // Original 1-based source line of output line index `idx`.
   const srcLine = (idx: number) => lineMap[idx] ?? idx + 1;
@@ -67,6 +58,8 @@ function parseLines(
   let i = startLine;
   let textBuf: string[] = [];
   let textStartLine = srcLine(i);
+  // Open fenced-code run, tracked only so `::include` inside code stays text.
+  let fence: string | null = null;
 
   const flushText = () => {
     const content = textBuf.join("\n").trim();
@@ -79,6 +72,12 @@ function parseLines(
 
   while (i < lines.length) {
     const line = lines[i] ?? "";
+    const inFence = fence !== null;
+    if (fence === null) {
+      fence = FENCE_OPEN_RE.exec(line)?.[1] ?? null;
+    } else if (closesFence(line, fence)) {
+      fence = null;
+    }
     const containerOpen = CONTAINER_OPEN_RE.exec(line);
     const isClose = CONTAINER_CLOSE_RE.test(line) && !containerOpen;
 
@@ -115,7 +114,7 @@ function parseLines(
         textStartLine = srcLine(i);
         continue;
       }
-      const [children, closedAt] = parseLines(lines, i, lineMap, file);
+      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope);
       i = closedAt + 1; // skip the closing :::
       nodes.push({
         type: "component",
@@ -126,7 +125,7 @@ function parseLines(
     }
 
     const leaf = LEAF_RE.exec(line);
-    if (leaf) {
+    if (leaf && !(inFence && leaf[1] === "include")) {
       flushText();
       const name = leaf[1] ?? "";
       const content = leaf[2];
@@ -144,6 +143,12 @@ function parseLines(
             form: "leaf",
             rawBody: content ?? "",
           },
+        });
+      } else if (name === "include") {
+        const children = expandInclude(scope, file, sourceLine, content, params, parseIncludedBody);
+        nodes.push({
+          type: "component",
+          block: { name, params, children, sourceLine, ...sf, form: "leaf" },
         });
       } else {
         const children: ASTNode[] = content ? [{ type: "text", content, sourceLine, ...sf }] : [];
