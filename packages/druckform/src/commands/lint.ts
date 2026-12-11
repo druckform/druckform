@@ -5,6 +5,7 @@ import { DocumentError, documentErrorToFinding } from "../parse/document-error.j
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
+import { tableFindings } from "../parse/table-findings.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import {
   escalateUnclosedFences,
@@ -210,6 +211,7 @@ export async function lintCommand(
   );
   findings.push(
     ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
+    ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
   );
 
   // Validate frontmatter against the template's declared schema

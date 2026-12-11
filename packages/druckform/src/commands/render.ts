@@ -10,6 +10,7 @@ import { DocumentError, documentErrorToFinding } from "../parse/document-error.j
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
+import { tableFindings } from "../parse/table-findings.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
 import type {
@@ -292,6 +293,7 @@ export async function renderCommand(
       components: resolved.components,
     }),
     ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
+    ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
   ];
   const contract: RenderContract =
     gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
