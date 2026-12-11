@@ -10,6 +10,7 @@ style:
       warning: "#B26A00"
       danger: "#B00020"
       todo: "#F5C518"
+      watermark: "#D9D9D9"
     page:
       size: a4
       margin: "2.5cm"

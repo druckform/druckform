@@ -2,7 +2,12 @@ import { type BlockElement, type DocumentLayout, type RenderCtx, escapeTeX } fro
 import { z } from "zod";
 
 export const schema = z.object({});
-export const meta = { name: "document", description: "Document shell", acceptsChildren: true };
+export const meta = {
+  name: "document",
+  description: "Document shell",
+  acceptsChildren: true,
+  requiredTokens: ["watermark"],
+};
 
 // The shell owns everything AFTER the engine-core packages: it places the style
 // and component preambles, opens/closes the document, and marks where the body
@@ -33,6 +38,22 @@ function titleBlock(fm: Record<string, string>): string[] {
   return out;
 }
 
+/**
+ * Internal-render watermark: a hook macro plus the shipout hook that calls it.
+ * The kernel background hook is a picture anchored at the page's top-left
+ * corner, so the page centre is (0.5\\paperwidth, -0.5\\paperheight). Templates
+ * restyle it by redefining \\druckWatermarkMark in a component preamble.
+ */
+function watermark(fm: Record<string, string>, ctx: RenderCtx): string[] {
+  if (ctx.profile !== "internal" || !fm.watermark) return [];
+  return [
+    "\\newcommand{\\druckWatermarkMark}[1]{%",
+    "  \\put(0.5\\paperwidth,-0.5\\paperheight){\\makebox(0,0){%",
+    "    \\rotatebox{45}{\\fontsize{96}{96}\\selectfont\\bfseries\\color{druckWatermark}#1}}}}",
+    `\\AddToHook{shipout/background}{\\druckWatermarkMark{${escapeTeX(fm.watermark)}}}`,
+  ];
+}
+
 export function render(
   _params: unknown,
   _children: string,
@@ -44,6 +65,7 @@ export function render(
   const toc = fm.toc === "true" ? ["\\tableofcontents", "\\clearpage"] : [];
   return [
     element.stylePreamble,
+    ...watermark(fm, ctx),
     element.componentPreamble,
     "\\begin{document}",
     ...titleBlock(fm),

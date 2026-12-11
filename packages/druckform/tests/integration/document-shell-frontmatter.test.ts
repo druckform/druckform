@@ -65,4 +65,52 @@ describe("base document shell", () => {
     expect(out).not.toContain("\\documentclass");
     expect(out).not.toMatch(/usepackage\[[^\]]*\]\{geometry\}/);
   });
+
+  describe("watermark", () => {
+    const wm = (profile: "client" | "internal", frontmatter: Record<string, string>) =>
+      renderComponent(
+        SHELL,
+        {},
+        { element: { ...layout, frontmatter }, ctx: { frontmatter, profile } },
+      );
+
+    it("emits the shipout hook and mark macro in internal renders", async () => {
+      const out = await wm("internal", { watermark: "DRAFT" });
+      expect(out).toContain("\\AddToHook{shipout/background}");
+      expect(out).toContain("\\druckWatermarkMark{DRAFT}");
+    });
+
+    it("defines the macro after the style preamble and before the component preamble", async () => {
+      const out = await wm("internal", { watermark: "DRAFT" });
+      const def = out.indexOf("\\newcommand{\\druckWatermarkMark}");
+      expect(def).toBeGreaterThan(out.indexOf("%STYLE"));
+      expect(def).toBeLessThan(out.indexOf("%COMPONENTS"));
+    });
+
+    it("escapes the watermark text", async () => {
+      expect(await wm("internal", { watermark: "R&D 50%" })).toContain(
+        "\\druckWatermarkMark{R\\&D 50\\%}",
+      );
+    });
+
+    it("emits nothing in client renders", async () => {
+      const out = await wm("client", { watermark: "DRAFT" });
+      expect(out).not.toContain("AddToHook");
+      expect(out).not.toContain("druckWatermarkMark");
+    });
+
+    it("emits nothing without a watermark", async () => {
+      for (const fm of [{}, { watermark: "" }]) {
+        const out = await wm("internal", fm);
+        expect(out).not.toContain("AddToHook");
+        expect(out).not.toContain("druckWatermarkMark");
+      }
+    });
+
+    it("declares the watermark colour token as required", async () => {
+      const { loadComponent } = await import("../../src/component/loader.js");
+      const c = await loadComponent(SHELL);
+      expect([...c.requiredTokens]).toContain("watermark");
+    });
+  });
 });
