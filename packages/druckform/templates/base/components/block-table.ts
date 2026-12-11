@@ -1,4 +1,4 @@
-import type { BlockElement, RenderCtx } from "@druckform/core";
+import { type BlockElement, type RenderCtx, sanitizeLabelId } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({});
@@ -7,25 +7,55 @@ export const preamble = [
   "\\usepackage{tabularx}",
   "\\usepackage{booktabs}",
   "\\usepackage{array}",
+  "\\usepackage{capt-of}",
 ].join("\n");
 
-function colType(align: "left" | "center" | "right" | null): string {
-  if (align === "center") return ">{\\centering\\arraybackslash}X";
-  if (align === "right") return ">{\\raggedleft\\arraybackslash}X";
-  return ">{\\raggedright\\arraybackslash}X";
+// Inlined copy of `isNumericCell` from src/latex/table-attrs.ts (bundled
+// components cannot import src/). A unit test keeps the two in agreement.
+// Cells arrive as inline LaTeX, so `\%`, `\$`, `\&` are unescaped first.
+export function isNumericCell(text: string): boolean {
+  const t = text.replace(/\\([%$&])/g, "$1");
+  return /^[+\-−]?\d[\d.,]*(\s?[^\d\s]{1,4})?$/u.test(t.trim());
+}
+
+type Align = "left" | "center" | "right" | null;
+
+function colType(align: Align, factor?: number): string {
+  const hsize = factor === undefined ? "" : `\\hsize=${factor}\\hsize`;
+  if (align === "center") return `>{${hsize}\\centering\\arraybackslash}X`;
+  if (align === "right") return `>{${hsize}\\raggedleft\\arraybackslash}X`;
+  return `>{${hsize}\\raggedright\\arraybackslash}X`;
+}
+
+function factor(widths: number[], i: number): number {
+  const sum = widths.reduce((a, b) => a + b, 0);
+  return Number(((widths.length * (widths[i] ?? 0)) / sum).toFixed(4));
 }
 
 export function render(
   _params: unknown,
   _children: string,
-  _ctx: RenderCtx,
+  ctx: RenderCtx,
   element?: BlockElement,
 ): string {
   if (!element || element.kind !== "table") return "";
-  const cols = element.alignments.map(colType).join("");
+  const attrs = element.attrs;
+  const numericOn =
+    attrs.classes.includes("numeric") || ctx.frontmatter?.["table-numeric-align"] === "true";
+  const aligns: Align[] = element.alignments.map((a, i) => {
+    if (!numericOn || a !== null) return a;
+    const cells = element.rows.map((r) => r[i] ?? "").filter((c) => c.trim() !== "");
+    return cells.length > 0 && cells.every(isNumericCell) ? "right" : a;
+  });
+  const widths = attrs.widths;
+  const cols = aligns
+    .map((a, i) =>
+      colType(a, widths && widths.length === aligns.length ? factor(widths, i) : undefined),
+    )
+    .join("");
   const header = `${element.header.map((c) => `\\textbf{${c}}`).join(" & ")} \\\\`;
   const body = element.rows.map((r) => `${r.join(" & ")} \\\\`).join("\n");
-  return [
+  const tabular = [
     `\\begin{tabularx}{\\linewidth}{${cols}}`,
     "\\toprule",
     header,
@@ -34,4 +64,18 @@ export function render(
     "\\bottomrule",
     "\\end{tabularx}",
   ].join("\n");
+  const compact = attrs.classes.includes("compact");
+  const hasCaption = attrs.caption !== undefined;
+  if (!compact && !hasCaption) return tabular;
+  const lines: string[] = [];
+  if (hasCaption) lines.push("\\begin{minipage}{\\linewidth}");
+  if (compact) lines.push("{\\small\\renewcommand{\\arraystretch}{0.85}");
+  if (hasCaption) {
+    const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
+    lines.push(`\\captionof{table}{${attrs.caption}}${label}`);
+  }
+  lines.push(tabular);
+  if (compact) lines.push("}");
+  if (hasCaption) lines.push("\\end{minipage}");
+  return lines.join("\n");
 }

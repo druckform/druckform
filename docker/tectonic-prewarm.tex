@@ -18,6 +18,7 @@
 \usepackage{tabularx}   % block:table
 \usepackage{booktabs}   % block:table, metadata
 \usepackage{array}      % block:table
+\usepackage{capt-of}     % block:table (captions outside floats)
 \usepackage[export]{adjustbox}  % block:image
 \usepackage{listings}   % block:codeblock
 \usepackage{amssymb}    % block:list (task-list checkbox glyphs)
@@ -26,6 +27,7 @@ Druckform pre-warm.
 % Exercise the float and sectioning machinery so their .aux/.toc handling is cached.
 \section{Warm}
 \begin{figure}[htbp]\centering\rule{1cm}{1cm}\caption{Warm}\label{fig:warm}\end{figure}
+\captionof{table}{Warm}
 See \ref{fig:warm} and a footnote.\footnote{Warm.}
 % Typeset one sentence per language so each hyphenation pattern is cached.
 \foreignlanguage{ngerman}{Die Silbentrennung wird zwischengespeichert.}
