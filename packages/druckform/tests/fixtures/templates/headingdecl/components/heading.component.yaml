@@ -1,0 +1,7 @@
+name: block:heading
+description: declarative heading override
+params: {}
+slots:
+  children: true
+emits: |
+  \section{{{children}}}

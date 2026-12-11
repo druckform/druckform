@@ -501,6 +501,10 @@ a real shell must still emit `el.componentPreamble` per [§6.5](#65-overriding-t
 
 ### 3.6 Cross-references (`figure` / `ref`)
 
+Markdown links between files and `:ref{kind=section}` are resolved by the engine, not by a component: it assigns every heading a label and passes it to `block:heading` as `element.id` (see [§7.1](#71-the-element-payload)). With frontmatter `xref-page: "true"`, internal links are followed by ` (\druckPageRefText~\pageref{...})`; the engine defines `\druckPageRefText` as `p.` and a template preamble can `\renewcommand` it. Authoring syntax is in `docs/authoring.md`.
+
+Inside a component, `ctx.resolveSection(target)` returns the LaTeX label of the heading that `target` (`id`, `file.md#id` or `file.md`) points to, resolved relative to the file being rendered, or `undefined`. For an inline directive, `ctx.directiveContent` holds the raw `[content]` text (the `ref` component uses both). Code that builds its own `RenderCtx` must supply `resolveSection`.
+
 `ref` (`templates/base/components/ref.ts`) is the inline cross-reference: `:ref[arch]` emits `\ref{fig:arch}`. Which namespace it targets is `params.kind`, a zod enum (`z.enum(["fig", "finding"]).default("fig")`), not a free string — a typo'd kind would otherwise produce a dangling `\ref` that LaTeX renders as `??` with only a warning, rather than a lint-time error.
 
 `kind` is an enum each template family extends when it introduces its own referenceable thing: `consulting`'s `finding` component adds the `"finding"` case, so `:ref[F-01]{kind=finding}` emits `\ref{finding:F-01}`. Because a finding's id is author-assigned rather than a LaTeX counter, `\ref` there prints the id itself back (`F-01`), not a page number — page numbers for findings are what `::findings-summary` lists, via the ordinary `\pageref` machinery underneath `\@starttoc`.
@@ -1243,7 +1247,7 @@ type BlockElement =
   | { kind: "codeblock"; language: string | null; code: string }
   | { kind: "list"; ordered: boolean; start: number | null;
       items: Array<{ content: string; task: "checked" | "unchecked" | null }> }
-  | { kind: "heading"; level: number }              // text comes via `children`
+  | { kind: "heading"; level: number; id?: string } // text comes via `children`; id = LaTeX label
   | { kind: "blockquote" }                          // content via `children`
   | { kind: "image"; src: string; alt: string; title: string | null }  // src already resolved
   | { kind: "hr" };
@@ -1255,9 +1259,12 @@ Pattern for a block override: guard on `kind`, fall back gracefully:
 export function render(_p, children, _ctx, element?: BlockElement): string {
   if (!element || element.kind !== "heading") return children;
   const cmd = ["section","subsection","subsubsection","paragraph","subparagraph","subparagraph"][element.level - 1] ?? "paragraph";
-  return `\\${cmd}{${children}}`;
+  const label = element.id ? `\\label{${element.id}}` : "";
+  return `\\${cmd}{${children}}${label}`;
 }
 ```
+
+`element.id` is the heading's LaTeX label (`sec:<n>`). The base `block:heading` emits `\label{id}`; a template that overrides `block:heading` must emit `\label{element.id}` too, or links and `:ref{kind=section}` to those headings break. `druck doctor` warns when a TS/JS override's source never reads `element.id`.
 
 ### 7.2 Reserved namespace rules
 

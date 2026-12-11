@@ -69,6 +69,14 @@ Run this preflight once at the start of a druckform task, before the first rende
 
 That's the whole loop — `render` writes the PDF directly to `--out`; there is no separate upload/download step.
 
+## Heading ids, links and section references
+
+- Headings get ids: trailing `{#id}` (removed from the text) or a GitHub-style slug (lower-case, only letters/digits/space/`-`/`_`, spaces to `-`, duplicates `-1`, `-2`). Ids are per file.
+- `[t](chapter.md)`, `[t](chapter.md#id)`, `[t](#id)` become internal links (paths relative to the linking file; the anchor may also be the heading text, e.g. `chapter.md#Open%20Points`). URLs and other relative links stay external. Obsidian `[[file#heading]]` wiki-links are not supported.
+- Frontmatter `xref-page: "true"` appends ` (p. N)` after internal links.
+- `:ref[target]{kind=section}` prints the section number, `show=title` the title; target is `id`, `file.md#id` or `file.md`.
+- Unresolved links and references render as plain text and warn (`unknown anchor`, `link to file not included`, `link target ... is hidden in profile`, ...); `druck lint --strict` fails on them.
+
 ## Visibility profiles
 
 Documents render in the `client` profile by default: `:::internal`, `audience=internal` content, `:todo[...]{who=...}` and drafts (`:::draft{note="..."}`, the `draft` attribute) are removed. `--profile internal` (or frontmatter `profile: internal`) shows internal content and todos; `--include-drafts` (or frontmatter `drafts: "true"`) shows drafts. Frontmatter `watermark: "DRAFT"` stamps internal renders. `druck lint` in the client profile fails on open todos (`--allow-todos` skips this), so use `profile: internal` while writing and `druck lint --profile client` before delivery. Render and lint print `Profile: <name> (<source>) · drafts: ...` on stderr; check it to confirm which version you produced. Full syntax is in `docs/authoring.md`.

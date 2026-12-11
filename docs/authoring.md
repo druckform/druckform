@@ -61,6 +61,54 @@ Findings carry the file they came from, relative to the root file's directory, a
 
 `druck lint` exits non-zero only for findings with severity `error`. Pass `--strict` to make warnings fail as well.
 
+## Heading ids, links and section references
+
+Every heading has an id, so other places in the document (or other files) can link to it.
+
+- An explicit id is a trailing `{#id}`: `## Open points {#open}`. It is removed from the heading text.
+- Without one, the id is a GitHub-style slug of the text: lower-cased, everything except Unicode letters, digits, spaces, `-` and `_` dropped, spaces turned into `-`. `## Open Points (v2)` becomes `open-points-v2`. A repeated slug in the same file gets `-1`, `-2`.
+- Ids are per file. The same id in two files is fine.
+- Headings in content hidden by the profile (`:::internal` and so on) are not link targets. If a file is included twice, links go to the first visible copy. A repeated explicit `{#id}` in one file produces a warning and the repeat is not a target.
+
+### Links
+
+Paths are relative to the file that contains the link.
+
+| Markdown | Result |
+|----------|--------|
+| `[text](chapter.md)` | internal link to the first heading of that file |
+| `[text](chapter.md#id)` | internal link to that heading |
+| `[text](#id)` | internal link to a heading in the same file |
+| `[text](chapter.md#Open%20Points)` | anchor written as the heading's text (Obsidian style); an exact id wins over a text match |
+| `[text](https://example.com)`, `mailto:` and other relative links | external link, as before |
+
+An internal link that cannot be resolved is rendered as plain text and produces a warning. Obsidian wiki-links (`[[file#heading]]`) are not supported, only Markdown links.
+
+Set `xref-page: "true"` in the frontmatter to add ` (p. N)` after every internal link. The prefix is the LaTeX macro `\druckPageRefText` (default `p.`); templates can `\renewcommand` it, for example for another language.
+
+### Section references
+
+`:ref[target]{kind=section}` prints the section number of a heading; `show=title` prints its title instead. The target is `id`, `file.md#id` or `file.md` (the file's first heading), relative to the current file.
+
+A section reference to a level-4 or deeper heading (`\paragraph`, unnumbered in the base article class) prints a number that is not shown in the document; use `show=title` there.
+
+```markdown
+See section :ref[open]{kind=section} (:ref[open]{kind=section show=title}).
+```
+
+An unresolved reference renders the target text and produces a warning.
+
+### Link warnings
+
+These show up in `druck lint` and on render; lint fails on them only with `--strict`.
+
+- `link to file not included: <target>`
+- `unknown anchor: <target>`
+- `link target <file> is hidden in profile <profile>`
+- `no heading to link to in <file>`
+- `unresolved section reference: <target>`
+- `duplicate heading id '<id>'`
+
 ## Visibility profiles, drafts and todos
 
 One source can produce a client version and an internal version. A document renders in one of two **profiles**:
@@ -275,7 +323,7 @@ Inline cross-reference to a `figure` id.
 See :ref[arch] for the layout.
 ```
 
-The bracketed content is the target id (`\ref{fig:arch}`); no `{...}` params.
+The bracketed content is the target id (`\ref{fig:arch}`). `kind=section` references a heading instead; see [Heading ids, links and section references](#heading-ids-links-and-section-references).
 
 ### `pagebreak`
 

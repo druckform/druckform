@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { validateFrontmatter } from "../parse/frontmatter.js";
+import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import {
   escalateUnclosedFences,
+  filterVisible,
   invalidAudienceDefaults,
   stripEngineAttrs,
 } from "../parse/visibility.js";
@@ -197,6 +199,16 @@ export async function lintCommand(
       checkAudience: true,
       components: resolved.components,
     }),
+  );
+
+  // Broken links and section references (warnings), checked against what the profile renders.
+  const visibleNodes = filterVisible(
+    doc.nodes,
+    { profile: profile.name, includeDrafts: profile.includeDrafts },
+    resolved.components,
+  );
+  findings.push(
+    ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
   );
 
   // Validate frontmatter against the template's declared schema

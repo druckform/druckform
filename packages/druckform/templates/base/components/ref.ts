@@ -6,12 +6,15 @@ export const schema = z.object({
    *  thing extends this enum. It is an enum rather than a free string on
    *  purpose: a typo'd kind would emit a dangling \ref, which LaTeX renders
    *  as "??" with a warning rather than an error. */
-  kind: z.enum(["fig", "finding"]).default("fig"),
+  kind: z.enum(["fig", "finding", "section"]).default("fig"),
+  /** For kind=section: the section number or its title. */
+  show: z.enum(["number", "title"]).default("number"),
 });
 
 export const meta = {
   name: "ref",
-  description: "Inline cross-reference, e.g. :ref[arch] or :ref[F-01]{kind=finding}.",
+  description:
+    "Inline cross-reference, e.g. :ref[arch], :ref[F-01]{kind=finding}, or a heading by id or file: :ref[volumes]{kind=section} (show=title for its title).",
   acceptsChildren: true,
   form: "inline" as const,
   example: "See :ref[arch] for the layout.",
@@ -21,8 +24,16 @@ export const meta = {
 export const render: Component<typeof schema> = (
   params,
   children: string,
-  _ctx: RenderCtx,
+  ctx: RenderCtx,
 ): string => {
+  if (params.kind === "section") {
+    // Target is the raw directive content (an id, `file.md` or `file.md#id`);
+    // unresolved targets degrade to the already-escaped text.
+    const label = ctx.resolveSection(ctx.directiveContent ?? children);
+    if (label === undefined) return children;
+    // The label is engine-generated (sec:<n>), so raw() is safe.
+    return params.show === "title" ? Tex`\nameref{${raw(label)}}` : Tex`\ref{${raw(label)}}`;
+  }
   // `children` arrives already escaped (see tokens-to-latex.ts's inline
   // dispatch) — sanitizeLabelId collapses that back to the same identifier
   // `figure` produces from the raw id, so the two labels agree. See sdk/tex.ts.

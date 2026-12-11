@@ -23,6 +23,7 @@ describe("frontmatter exposed to components", () => {
       includeDrafts: false,
       templateDir: "/test/template",
       asset: (ref) => path.resolve("/test/template", ref),
+      resolveSection: () => undefined,
     };
     expect(def.render({}, "", ctx)).toContain("FM:A\\&B");
   });

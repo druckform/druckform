@@ -11,6 +11,7 @@ vi.mock("../../src/diagram/mermaid.js", () => ({
 }));
 
 import fs from "node:fs";
+import os from "node:os";
 import { renderCommand } from "../../src/commands/render.js";
 import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { runTectonic } from "../../src/latex/tectonic.js";
@@ -473,6 +474,47 @@ describe("render integration", () => {
           line: 5,
         }),
       ]);
+    });
+
+    it("warns about broken links and still produces the PDF", async () => {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "druck-links-"));
+      try {
+        await renderCommand(
+          "base",
+          STYLES,
+          path.join(FIXTURES, "documents/links/index.md"),
+          FIXTURES,
+          path.join(outDir, "links.pdf"),
+          true,
+          { profile: "client" },
+        );
+      } finally {
+        fs.rmSync(outDir, { recursive: true, force: true });
+      }
+      vi.restoreAllMocks();
+      const out = JSON.parse(writes.join(""));
+      expect(out.status).toBe("ok");
+      expect(out.warnings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: "warning",
+            component: "link",
+            message: "link to file not included: missing.md",
+            file: "a.md",
+            line: 9,
+          }),
+          expect.objectContaining({
+            component: "ref",
+            message: "unresolved section reference: nowhere",
+          }),
+        ]),
+      );
     });
   });
 });

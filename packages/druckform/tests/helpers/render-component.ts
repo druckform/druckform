@@ -14,6 +14,7 @@ export function testCtx(over: Partial<RenderCtx> = {}): RenderCtx {
     includeDrafts: false,
     templateDir,
     asset: (ref) => path.resolve(templateDir, ref),
+    resolveSection: () => undefined,
     ...over,
   };
 }

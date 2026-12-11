@@ -125,6 +125,28 @@ function checkTsSource(resolved: ResolvedTemplate, findings: Finding[]): void {
   }
 }
 
+function checkHeadingOverride(resolved: ResolvedTemplate, findings: Finding[]): void {
+  const entry = resolved.components["block:heading"];
+  if (!entry) return;
+  if (!/\.(ts|js|mjs)$/i.test(entry.sourcePath)) {
+    findings.push({
+      severity: "warning",
+      component: "block:heading",
+      message:
+        "a declarative block:heading override cannot emit \\label{element.id}, so links to headings will not land — use a TypeScript override",
+    });
+    return;
+  }
+  const src = blankComments(fs.readFileSync(entry.sourcePath, "utf8"));
+  if (/\??\.id\b/.test(src) || /\{[^}]*\bid\b[^}]*\}\s*=/.test(src)) return;
+  findings.push({
+    severity: "warning",
+    component: "block:heading",
+    message:
+      "overrides block:heading but never reads element.id — emit \\label{element.id} so links to headings land",
+  });
+}
+
 function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): void {
   const entry = resolved.components.document;
   if (!entry) return;
@@ -137,6 +159,7 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     includeDrafts: false,
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
+    resolveSection: () => undefined,
   };
   const layout: DocumentLayout = {
     kind: "document",
@@ -295,6 +318,7 @@ export async function doctorCommand(template: string, json: boolean): Promise<vo
     checkTsSource(resolved, findings);
     checkDocumentShell(resolved, findings);
     checkGeometryClash(resolved, findings);
+    checkHeadingOverride(resolved, findings);
   }
 
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };

@@ -10,6 +10,7 @@ import {
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { BlockElement, RenderCtx, ResolvedTemplate } from "../sdk/types.js";
+import { type Resolution, takeExplicitId } from "./heading-index.js";
 
 type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
 
@@ -21,6 +22,16 @@ export interface EmitOpts {
   sourceFile?: string;
   /** Directory of the root document; relative refs in other files rebase onto it. */
   rootDir?: string;
+  /** Labels for this text's headings, consumed in order; absent or exhausted means no label. */
+  headingLabels?: string[];
+  /** Resolves an internal link target (`#id`, `file.md`, `file.md#id`) to a heading label. */
+  resolve?: (target: string) => Resolution;
+  /** Append a page reference after each resolved internal link. */
+  xrefPage?: boolean;
+  /** @internal set while rendering heading text, where a page reference would leak into the TOC and running heads */
+  inHeading?: boolean;
+  /** @internal per-call cursor into headingLabels */
+  _headingCursor?: { next: number };
 }
 
 const ALIGN: Record<string, "left" | "center" | "right"> = {
@@ -34,6 +45,14 @@ function escapeUrl(url: string): string {
   return url.replace(/[\\{}%#&]/g, (c) => `\\${c}`);
 }
 
+/** Internal iff the href has no scheme and is a `#anchor` or a path ending in `.md`. */
+export function classifyLink(href: string): "external" | "internal" {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return "external";
+  if (href.startsWith("#")) return "internal";
+  const pathPart = href.split("#")[0] ?? "";
+  return /\.md$/i.test(pathPart) ? "internal" : "external";
+}
+
 // A relative image ref in an included file is relative to that file; the asset
 // root is the root document's directory, so shift the ref by the difference.
 function rebaseRef(ref: string, opts: EmitOpts): string {
@@ -44,7 +63,7 @@ function rebaseRef(ref: string, opts: EmitOpts): string {
 }
 
 export function tokensToLatex(tokens: Token[], opts: EmitOpts): string {
-  return renderBlocks(tokens, 0, tokens.length, opts).trim();
+  return renderBlocks(tokens, 0, tokens.length, { ...opts, _headingCursor: { next: 0 } }).trim();
 }
 
 function block(opts: EmitOpts, name: string, children: string, element: BlockElement): string {
@@ -81,8 +100,20 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
       }
       case "heading_open": {
         const level = Number(t.tag.slice(1));
-        const children = renderInline(tokens[i + 1], opts);
-        out.push(block(opts, "block:heading", children, { kind: "heading", level }));
+        const inline = tokens[i + 1];
+        if (inline) takeExplicitId(inline);
+        const children = renderInline(inline, { ...opts, inHeading: true });
+        const cursor = opts._headingCursor ?? { next: 0 };
+        opts._headingCursor = cursor;
+        const id = opts.headingLabels?.[cursor.next];
+        cursor.next++;
+        out.push(
+          block(opts, "block:heading", children, {
+            kind: "heading",
+            level,
+            ...(id !== undefined && { id }),
+          }),
+        );
         i += 3;
         break;
       }
@@ -202,6 +233,7 @@ function renderInline(token: Token | undefined, opts: EmitOpts): string {
 
 function renderInlineChildren(children: Token[], opts: EmitOpts): string {
   let out = "";
+  const closers: string[] = [];
   for (const c of children) {
     switch (c.type) {
       case "directive_inline": {
@@ -242,7 +274,8 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         // composer.ts's block-level render path — an inline alias (e.g. of
         // badge/footnote/ref) must honour its own defaults too.
         const mergedParams = stripEngineAttrs({ ...entry.defaults, ...params });
-        out += entry.def.render(mergedParams, inner, opts.ctx);
+        const content = (c.meta as { content?: string } | undefined)?.content ?? "";
+        out += entry.def.render(mergedParams, inner, { ...opts.ctx, directiveContent: content });
         break;
       }
       case "text":
@@ -275,11 +308,28 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
       case "s_close":
         out += "}";
         break;
-      case "link_open":
-        out += `\\href{${escapeUrl(c.attrGet?.("href") ?? "")}}{`;
+      case "link_open": {
+        const href = c.attrGet?.("href") ?? "";
+        if (classifyLink(href) === "external") {
+          out += `\\href{${escapeUrl(href)}}{`;
+          closers.push("}");
+          break;
+        }
+        const res = opts.resolve?.(href);
+        if (res?.ok) {
+          out += `\\hyperref[${res.label}]{`;
+          closers.push(
+            opts.xrefPage && !opts.inHeading
+              ? `} (\\druckPageRefText~\\pageref{${res.label}})`
+              : "}",
+          );
+        } else {
+          closers.push("");
+        }
         break;
+      }
       case "link_close":
-        out += "}";
+        out += closers.pop() ?? "";
         break;
       case "image": {
         const ref = rebaseRef(c.attrGet?.("src") ?? "", opts);

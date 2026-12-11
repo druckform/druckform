@@ -2,7 +2,7 @@
 
 exports[`composer with includes > leaves single-file output unchanged 1`] = `
 "\\begin{document}
-\\section{Example Report}
+\\section{Example Report}\\label{sec:1}
 
 Introduction paragraph with \\textbf{bold} and \\textit{italic} text.
 \\begin{callout}{\\druckAccent}{Key Finding}

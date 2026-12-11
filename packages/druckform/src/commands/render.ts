@@ -6,6 +6,7 @@ import { composeDocument } from "../latex/composer.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
+import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
@@ -251,11 +252,19 @@ export async function renderCommand(
     { profile: profile.name, includeDrafts: profile.includeDrafts },
   );
   // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
-  const gate = visibilityFindings(doc, profile, {
-    checkTodos: true,
-    severity: "warning",
-    components: resolved.components,
-  });
+  const visibleNodes = filterVisible(
+    doc.nodes,
+    { profile: profile.name, includeDrafts: profile.includeDrafts },
+    resolved.components,
+  );
+  const gate = [
+    ...visibilityFindings(doc, profile, {
+      checkTodos: true,
+      severity: "warning",
+      components: resolved.components,
+    }),
+    ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
+  ];
   const contract: RenderContract =
     gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
   emitResult({ ...contract, profile }, json);

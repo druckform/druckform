@@ -25,5 +25,6 @@ export function render(
 ): string {
   if (!element || element.kind !== "heading") return children;
   const cmd = CMDS[element.level - 1] ?? "paragraph";
-  return `\\${cmd}{${children}}`;
+  const label = element.id ? `\\label{${element.id}}` : "";
+  return `\\${cmd}{${children}}${label}`;
 }

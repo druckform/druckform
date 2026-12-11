@@ -23,6 +23,7 @@ const ctx: RenderCtx = {
   includeDrafts: false,
   templateDir: "/test/template",
   asset: (ref) => path.resolve("/test/template", ref),
+  resolveSection: () => undefined,
 };
 
 describe("loadDeclarativeComponent", () => {
