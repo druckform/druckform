@@ -85,7 +85,7 @@ Delivery: one design, three stages (user decision).
 ### Include syntax
 
 - Leaf directive: `::include[chapter.md]` with optional attrs
-  `{shift=1 audience=internal status=draft}` (the last two take effect in stage 2).
+  `{shift=1 audience=internal draft}` (the last two take effect in stage 2).
 - Obsidian forms, recognised only when the line is a paragraph of its own
   (blank line or start/end of container before and after):
   - `![[chapter]]` or `![[chapter.md]]` (`.md` appended when there is no extension)
@@ -104,7 +104,7 @@ Delivery: one design, three stages (user decision).
 - Paths resolve relative to the **including** file's directory.
 - The include becomes a reserved, transparent container: a `ComponentBlock` named
   `include` whose `children` are the included file's nodes and whose `params`
-  carry `shift` / `audience` / `status`. Composer, lint and diagram walker treat
+  carry `shift` / `audience` / `draft`. Composer, lint and diagram walker treat
   `include` like a group: render/visit children, nothing else. `include` joins
   `raw` as a reserved name; templates cannot define a component called `include`.
 - The included file's frontmatter is stripped and ignored; one warning finding
@@ -183,20 +183,32 @@ Delivery: one design, three stages (user decision).
   (`note` is for the author; when drafts are rendered in `internal`, it appears
   as a todo-style marker and in the todo summary).
 - Any container or leaf directive accepts the engine attributes
-  `audience=internal|client|all` (default `all`) and `status=draft|final`
-  (default `final`), e.g. `:::callout{title="Budget" audience=internal}`.
+  `audience=internal|client|all` (default `all`) and the valueless flag `draft`
+  (`draft` / `draft=true`; absent means final), e.g.
+  `:::callout{title="Budget" audience=internal}` or `:::callout{draft}`.
+  *(User decision: `draft` rather than `status=draft|final`, so that `status`
+  stays free for component params.)*
   The same attributes work on **inline** directives (`:badge[Secret]{audience=internal}`):
   the engine drops a hidden inline directive before dispatch. *(Builder-check
   call: otherwise zod would silently drop the attribute and the content would
   leak.)*
   The engine consumes and removes them before the component sees its params.
+  A component registration's `defaults` may set them too (an alias such as
+  `private: { extends: base.callout, defaults: { audience: internal } }`); the
+  directive's own attributes win over the defaults, and `druck doctor` reports an
+  invalid `audience` value in defaults.
   They are reserved names: `druck doctor` reports an error for a component whose
-  schema declares a param named `audience` or `status`.
+  schema declares a param named `audience` or `draft`.
 - `:todo[text]{who=name}` — inline, always internal. Inline Markdown inside works
-  (`:todo[check **this**]`).
+  (`:todo[check **this**]`). The leaf (`::todo[text]`) and container
+  (`:::todo … :::`) forms are internal too.
 - `internal`, `draft` join `raw`/`include` as reserved names. `todo` and
-  `todo-summary` are ordinary base components (templates restyle them), but the
-  engine decides their visibility.
+  `todo-summary` are base components (templates restyle them), but the engine
+  decides their visibility. A directive counts as a todo by the resolved
+  component's identity (`meta.name`), so a template's own `todo` and any alias of
+  it are todos too.
+- Directive lines inside fenced code (backtick or tilde fences) are literal text:
+  a `:::` there neither opens nor closes a container.
 
 ### Filtering
 
@@ -206,7 +218,7 @@ A node is hidden when it, or any ancestor, matches:
 |---|---|
 | `audience=internal` (incl. `:::internal`) | profile is `client` |
 | `audience=client` | profile is `internal` |
-| `status=draft` (incl. `:::draft`) | `includeDrafts` is false |
+| `draft` (incl. `:::draft`) | `includeDrafts` is false |
 
 - Applied to the tree after parsing, before diagram pre-rendering and rendering.
   Hidden content never reaches LaTeX: no text, no labels, no TOC entries.
@@ -214,14 +226,15 @@ A node is hidden when it, or any ancestor, matches:
   today). *(Builder-check call.)*
 - Includes are always resolved, hidden or not: a missing or cyclic include is an
   error in every profile, and lint checks hidden content too. *(Builder-check call.)*
-- Includes with `audience` / `status` hide the whole included file.
-- `:todo` in the `client` profile: the engine drops the inline token before
-  component dispatch (not left to the template's `todo` component).
+- Includes with `audience` / `draft` hide the whole included file.
+- Todos in the `client` profile, in any form and under any alias: the engine drops
+  them before component dispatch (not left to the template's `todo` component).
 
 ### Internal extras (profile `internal` only)
 
 - Base `todo` component: an inline coloured box "TODO (who): text" using colour
-  token `todo` (new, base default); also writes an entry for the summary.
+  token `todo` (new, base default); also writes an entry for the summary. Hook
+  macro `\druckTodoBox{who}{text}` (`\druckTodo` is the colour-token macro).
 - Base `::todo-summary` leaf: list of all **rendered** todos with `who` and page
   number (todos inside hidden drafts are not listed),
   built like `findings-summary` (`\addcontentsline` into a `.tdo` list,
@@ -229,8 +242,9 @@ A node is hidden when it, or any ancestor, matches:
   `\druckTodoSummaryTitle` (default "Open items").
 - Frontmatter `watermark: "DRAFT"`: base `document` shell adds the text on every
   page via `\AddToHook{shipout/background}` (no new package). Style hook:
-  `\druckWatermark{text}` macro templates may `\renewcommand`; colour token
-  `watermark` (base default light grey). Ignored in `client`.
+  `\druckWatermarkMark{text}` macro templates may `\renewcommand`; colour token
+  `watermark` (base default light grey; its colour-token macro keeps the name
+  `\druckWatermark`). Ignored in `client`.
 
 ### Components see the profile
 
@@ -241,8 +255,8 @@ A node is hidden when it, or any ancestor, matches:
 
 Checks (each finding carries `file:line`):
 
-- any `:todo` anywhere in the source — including inside hidden containers — while
-  the profile is `client`;
+- any todo (inline, leaf or container, aliases included) anywhere in the source —
+  including inside hidden containers — while the profile is `client`;
 - any draft content while the profile is `client` and `includeDrafts` is true.
 
 `druck lint`: these are **errors**. `--allow-todos` turns the todo check off.
@@ -347,7 +361,7 @@ Heading numbers are generated by LaTeX; Markdown headings carry no numbers.
 - HTML comments are removed instead of rendered as text.
 - `include`, `internal`, `draft` are reserved directive names; templates cannot
   define components with those names.
-- `audience` and `status` are engine attributes on every directive; a component
+- `audience` and `draft` are engine attributes on every directive; a component
   param with either name no longer reaches the component (`doctor` errors).
 - Default profile is `client`: `:todo`, `:::internal`, `audience=internal` and
   drafts are hidden unless requested; `druck lint` fails on open todos by default.

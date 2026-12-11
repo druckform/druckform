@@ -10,9 +10,9 @@ import {
   expandInclude,
   warnUnterminated,
 } from "./include.js";
+import { UNCLOSED_FENCE_MESSAGE, assertValidAudience } from "./visibility.js";
 
-/** Directive names the parser handles itself; never resolved as components. */
-export const RESERVED_DIRECTIVES = new Set(["raw", "include"]);
+export { RESERVED_DIRECTIVES } from "./visibility.js";
 
 // Container: three colons, tight name, optional {attrs}. Closed by a `:::` line.
 const CONTAINER_OPEN_RE = /^:::([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$/;
@@ -35,6 +35,17 @@ function embedTarget(line: string): string | undefined {
   return IMAGE_EMBED_RE.exec(line)?.[1];
 }
 
+/** Warning for a fenced code block still open at the end of its file. */
+function unclosedFenceFinding(line: number, file: string | undefined): Finding {
+  return {
+    severity: "warning",
+    component: "document",
+    message: `${UNCLOSED_FENCE_MESSAGE} (opened at line ${line})`,
+    ...(file !== undefined && { file }),
+    line,
+  };
+}
+
 export function parseDocument(filePath: string): ParsedDocument {
   const rootFile = path.resolve(filePath);
   const ctx = createIncludeContext(rootFile);
@@ -50,13 +61,13 @@ export function parseMarkdownString(content: string): ParsedDocument {
   const { text, lineMap, unterminated } = stripHtmlComments(content);
   const lines = text.split("\n");
   const { frontmatter, bodyStart } = extractFrontmatter(lines);
-  const [nodes] = parseLines(lines, bodyStart, lineMap);
   const findings: Finding[] = unterminated.map((line) => ({
     severity: "warning",
     component: "document",
     message: "unterminated HTML comment",
     line,
   }));
+  const [nodes] = parseLines(lines, bodyStart, lineMap, undefined, undefined, findings);
   return { nodes, frontmatter, files: [], findings };
 }
 
@@ -77,21 +88,30 @@ function parseLines(
   lineMap: number[],
   file?: string,
   scope?: IncludeScope,
+  sink: Finding[] | undefined = scope?.ctx.findings,
 ): [ASTNode[], number] {
   // Original 1-based source line of output line index `idx`.
   const srcLine = (idx: number) => lineMap[idx] ?? idx + 1;
   const sf = file ? { sourceFile: file } : {};
+  // File path relative to the root document, as findings report it.
+  const relFile = () =>
+    file && scope ? path.relative(scope.ctx.rootDir, file).split(path.sep).join("/") : undefined;
   const nodes: ASTNode[] = [];
   let i = startLine;
   let textBuf: string[] = [];
   let textStartLine = srcLine(i);
-  // Open fenced-code run, tracked only so `::include` inside code stays text.
+  // Open fenced-code run: directive syntax inside fenced code stays literal text.
   let fence: string | null = null;
+  let fenceLine = 0;
 
   const flushText = () => {
-    const content = textBuf.join("\n").trim();
+    const raw = textBuf.join("\n");
+    const content = raw.trim();
     if (content) {
-      nodes.push({ type: "text", content, sourceLine: textStartLine, ...sf });
+      // Leading blank lines are trimmed, so the node starts at its first non-blank line.
+      const leadingBlank = raw.length - raw.trimStart().length;
+      const skipped = raw.slice(0, leadingBlank).split("\n").length - 1;
+      nodes.push({ type: "text", content, sourceLine: textStartLine + skipped, ...sf });
     }
     textBuf = [];
     textStartLine = srcLine(i);
@@ -102,11 +122,14 @@ function parseLines(
     const inFence = fence !== null;
     if (fence === null) {
       fence = FENCE_OPEN_RE.exec(line)?.[1] ?? null;
+      if (fence !== null) fenceLine = srcLine(i);
     } else if (closesFence(line, fence)) {
       fence = null;
     }
-    const containerOpen = CONTAINER_OPEN_RE.exec(line);
-    const isClose = CONTAINER_CLOSE_RE.test(line) && !containerOpen;
+    // Inside fenced code no line opens or closes a container or is a leaf directive,
+    // so a `:::` in a code sample can neither end a hidden block nor start one.
+    const containerOpen = inFence ? null : CONTAINER_OPEN_RE.exec(line);
+    const isClose = !inFence && !containerOpen && CONTAINER_CLOSE_RE.test(line);
 
     if (isClose) {
       flushText();
@@ -118,6 +141,7 @@ function parseLines(
       const name = containerOpen[1] ?? "";
       const params = parseDirectiveAttributes(containerOpen[2] ?? "");
       const sourceLine = srcLine(i);
+      assertValidAudience(params, relFile(), sourceLine);
       i++;
       if (name === "raw") {
         const rawLines: string[] = [];
@@ -141,7 +165,7 @@ function parseLines(
         textStartLine = srcLine(i);
         continue;
       }
-      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope);
+      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope, sink);
       i = closedAt + 1; // skip the closing :::
       nodes.push({
         type: "component",
@@ -151,7 +175,7 @@ function parseLines(
       continue;
     }
 
-    let leaf = LEAF_RE.exec(line);
+    let leaf = inFence ? null : LEAF_RE.exec(line);
     if (!leaf && !inFence && fence === null) {
       // A lone embed line between blank lines (or container edges) is an include.
       const target = embedTarget(line);
@@ -165,12 +189,13 @@ function parseLines(
         leaf = ["", "include", target, undefined] as unknown as RegExpExecArray;
       }
     }
-    if (leaf && !(inFence && leaf[1] === "include")) {
+    if (leaf) {
       flushText();
       const name = leaf[1] ?? "";
       const content = leaf[2];
       const params = parseDirectiveAttributes(leaf[3] ?? "");
       const sourceLine = srcLine(i);
+      assertValidAudience(params, relFile(), sourceLine);
       if (name === "raw") {
         nodes.push({
           type: "component",
@@ -207,5 +232,7 @@ function parseLines(
   }
 
   flushText();
+  // A fence that runs to the end of the file swallows every directive after it as literal code.
+  if (fence !== null) sink?.push(unclosedFenceFinding(fenceLine, relFile()));
   return [nodes, i];
 }

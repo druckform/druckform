@@ -3,11 +3,18 @@ import path from "node:path";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { validateFrontmatter } from "../parse/frontmatter.js";
 import { parseDocument } from "../parse/parser.js";
+import { visibilityFindings } from "../parse/visibility-findings.js";
+import {
+  escalateUnclosedFences,
+  invalidAudienceDefaults,
+  stripEngineAttrs,
+} from "../parse/visibility.js";
 import type {
   ASTNode,
   Finding,
   LintContract,
   ParsedDocument,
+  ProfileInfo,
   ResolvedTemplate,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
@@ -16,6 +23,12 @@ import { loadStyle } from "../style/validate.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
 import { formatFinding } from "./finding-format.js";
+import {
+  formatProfileLine,
+  readRootFrontmatter,
+  resolveProfile,
+  tryResolveProfile,
+} from "./profile.js";
 
 // When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
 // When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
@@ -46,7 +59,9 @@ function lintNodes(
     // `block.name === "raw"` branch in latex/composer.ts).
     if (node.block.name === "raw") continue;
     // `include` is the reserved transparent block holding an included file's nodes.
-    if (node.block.name === "include") {
+    // `internal` and `draft` are transparent too; lint checks hidden content as well.
+    const { name } = node.block;
+    if (name === "include" || name === "internal" || name === "draft") {
       lintNodes(node.block.children, resolved, findings, rootDir);
       continue;
     }
@@ -74,7 +89,7 @@ function lintNodes(
       const entry = resolved.components[node.block.name];
       if (entry) {
         try {
-          entry.def.schema.parse({ ...entry.defaults, ...node.block.params });
+          entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...node.block.params }));
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
           findings.push({
@@ -97,13 +112,43 @@ export async function lintCommand(
   stylePath: string | undefined,
   json: boolean,
   strict = false,
+  options: { profile?: string; includeDrafts?: boolean; allowTodos?: boolean } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
     doc = parseDocument(inFile);
   } catch (err) {
     if (!(err instanceof DocumentError)) throw err;
-    emitLint({ schemaVersion: "1", ok: false, findings: [documentErrorToFinding(err)] }, json);
+    // The root file's frontmatter still decides the profile, so the contract reports it.
+    const profile = tryResolveProfile(options, readRootFrontmatter(inFile));
+    emitLint(
+      {
+        schemaVersion: "1",
+        ok: false,
+        findings: [documentErrorToFinding(err)],
+        ...(profile && { profile }),
+      },
+      json,
+    );
+    process.exit(1);
+  }
+
+  let profile: ProfileInfo;
+  try {
+    profile = resolveProfile(options, doc.frontmatter);
+  } catch (err) {
+    if (!(err instanceof DocumentError)) throw err;
+    emitLint(
+      {
+        schemaVersion: "1",
+        ok: false,
+        findings: [
+          ...doc.findings,
+          { severity: "error", component: "frontmatter", message: err.message },
+        ],
+      },
+      json,
+    );
     process.exit(1);
   }
   const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
@@ -118,16 +163,41 @@ export async function lintCommand(
       schemaVersion: "1",
       ok: false,
       findings: [{ severity: "error", component: "template", message }],
+      profile,
     };
     emitLint(contract, json);
     process.exit(1);
   }
 
   const resolved = await resolveTemplate(templateName, all);
-  const findings: Finding[] = [...doc.findings];
+  // An invalid audience in a component's defaults would leave its content visible.
+  const badDefaults = invalidAudienceDefaults(resolved.components);
+  if (badDefaults.length > 0) {
+    emitLint(
+      {
+        schemaVersion: "1",
+        ok: false,
+        findings: [...escalateUnclosedFences(doc.findings), ...badDefaults],
+        profile,
+      },
+      json,
+    );
+    process.exit(1);
+  }
+  const findings: Finding[] = escalateUnclosedFences(doc.findings);
 
   // Validate component names and required params recursively (handles nested blocks)
   lintNodes(doc.nodes, resolved, findings, doc.rootFile ? path.dirname(doc.rootFile) : undefined);
+
+  // Open todos and client drafts gate lint; inline audience values are always validated.
+  findings.push(
+    ...visibilityFindings(doc, profile, {
+      checkTodos: !options.allowTodos,
+      severity: "error",
+      checkAudience: true,
+      components: resolved.components,
+    }),
+  );
 
   // Validate frontmatter against the template's declared schema
   if (resolved.frontmatter) {
@@ -145,6 +215,7 @@ export async function lintCommand(
     schemaVersion: "1",
     ok: !findings.some((f) => f.severity === "error") && !(strict && findings.length > 0),
     findings,
+    profile,
   };
 
   emitLint(contract, json);
@@ -156,6 +227,7 @@ function emitLint(contract: LintContract, json: boolean): void {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
     return;
   }
+  if (contract.profile) console.error(formatProfileLine(contract.profile));
   if (contract.findings.length === 0) {
     console.log("\u2713 No issues found.");
     return;

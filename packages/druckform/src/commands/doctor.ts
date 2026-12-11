@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
+import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
+import { ENGINE_ATTRS, assertValidAudience } from "../parse/visibility.js";
 import type {
   DocumentLayout,
   Finding,
@@ -131,6 +133,8 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     color: (n) => colorName(n, resolved.style?.tokens.colors ?? {}),
     style: { colors: {}, fonts: {}, spacing: {}, page: {} },
     frontmatter: {},
+    profile: "client",
+    includeDrafts: false,
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
   };
@@ -211,6 +215,33 @@ function checkReservedNames(resolved: ResolvedTemplate, findings: Finding[]): vo
   }
 }
 
+function checkEngineAttrParams(resolved: ResolvedTemplate, findings: Finding[]): void {
+  for (const [name, entry] of Object.entries(resolved.components)) {
+    const props = entry.def.jsonSchema?.properties;
+    for (const attr of ENGINE_ATTRS) {
+      if (typeof props === "object" && props !== null && attr in props) {
+        findings.push({
+          severity: "error",
+          component: name,
+          message: `param '${attr}' is reserved for the engine's visibility attributes and cannot be declared by a component`,
+        });
+      }
+    }
+    // Registration defaults may set engine attributes (e.g. an alias that is always
+    // internal); an unknown audience there would silently show the content to all.
+    try {
+      assertValidAudience(entry.defaults);
+    } catch (err) {
+      if (!(err instanceof DocumentError)) throw err;
+      findings.push({
+        severity: "error",
+        component: name,
+        message: `defaults: ${err.message}`,
+      });
+    }
+  }
+}
+
 function checkMeta(resolved: ResolvedTemplate, findings: Finding[]): void {
   for (const [name, entry] of Object.entries(resolved.components)) {
     if (!entry.def.meta?.name) {
@@ -258,6 +289,7 @@ export async function doctorCommand(template: string, json: boolean): Promise<vo
 
   if (resolved) {
     checkReservedNames(resolved, findings);
+    checkEngineAttrParams(resolved, findings);
     checkMeta(resolved, findings);
     checkDeclarativeSlots(resolved, findings);
     checkTsSource(resolved, findings);

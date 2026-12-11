@@ -9,6 +9,8 @@ style:
       accent: "#2E5AAC"
       warning: "#B26A00"
       danger: "#B00020"
+      todo: "#F5C518"
+      watermark: "#D9D9D9"
     page:
       size: a4
       margin: "2.5cm"
@@ -21,6 +23,9 @@ frontmatter:
   date:     { type: string, required: false }
   cover:    { type: string, required: false, default: "false" }
   toc:      { type: string, required: false, default: "false" }
+  profile:   { type: string, required: false }
+  drafts:    { type: string, required: false }
+  watermark: { type: string, required: false }
 components:
   document:
     source: components/document.ts
@@ -99,3 +104,7 @@ components:
     source: components/badge.component.yaml
   footnote:
     source: components/footnote.component.yaml
+  todo:
+    source: components/todo.ts
+  todo-summary:
+    source: components/todo-summary.ts

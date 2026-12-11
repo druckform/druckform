@@ -61,6 +61,82 @@ Findings carry the file they came from, relative to the root file's directory, a
 
 `druck lint` exits non-zero only for findings with severity `error`. Pass `--strict` to make warnings fail as well.
 
+## Visibility profiles, drafts and todos
+
+One source can produce a client version and an internal version. A document renders in one of two **profiles**:
+
+- `client` (the default): internal content, todos and drafts are removed.
+- `internal`: internal content and todos are shown; client-only content is removed.
+
+Choose the profile with `--profile client|internal` on `druck render` and `druck lint`, or with `profile:` in the frontmatter. The flag wins over frontmatter, frontmatter wins over the default. An invalid frontmatter value is an error. Drafts are controlled separately: `--include-drafts`, else frontmatter `drafts: "true"`, else hidden. Frontmatter `drafts` includes drafts only for exactly `"true"`; any other value (`yes`, `1`, `"false"`) keeps them hidden.
+
+Render and lint print the effective profile first, on stderr, so an internal render is never mistaken for a client one:
+
+```
+Profile: internal (frontmatter) · drafts: included (--include-drafts)
+Profile: client (default) · drafts: hidden
+```
+
+With `--json`, the contract carries `profile: { name, source, includeDrafts, draftsSource }`, where each source is `flag`, `frontmatter` or `default`.
+
+### Marking content
+
+````markdown
+:::internal
+Only in the internal profile.
+:::
+
+:::draft{note="Check the figures"}
+Hidden unless drafts are included. The note is for the author.
+:::
+
+:::callout{title="Budget" audience=internal}
+Any directive can carry an audience.
+:::
+
+:::callout{draft}
+Or be marked as a draft.
+:::
+
+::include[appendix.md]{audience=internal}
+````
+
+- `:::internal` and `:::draft{note="..."}` are reserved containers.
+- `audience=internal|client|all` and the valueless flag `draft` work on every directive: block, leaf, include and inline (`:badge[Secret]{audience=internal}`). An invalid `audience` value is an error in `render` and `lint`.
+- On `::include`, the attributes hide the whole included file.
+- Nesting applies: content inside a hidden node is hidden too.
+- `internal`, `draft`, `raw` and `include` are reserved directive names. `audience` and `draft` are reserved parameter names; the engine removes them before a component sees its params, and `druck doctor` reports a component that declares one.
+- A template alias may set them in its `defaults`, e.g. `private: { extends: base.callout, defaults: { variant: info, audience: internal } }` makes every `:::private` internal. An attribute on the directive itself wins over the default. An invalid `audience` in defaults is an error in `render` and `lint` (and `druck doctor`).
+- Directive lines inside fenced code are literal text: a `:::` or `::name` line in a code block neither opens nor closes a directive, so code samples can show directive syntax. A code fence left open at the end of a file keeps every directive after it literal, so `render` warns and `lint` fails with `unclosed code fence (opened at line N)`.
+
+| Rule | Hidden when |
+|---|---|
+| `audience=internal`, `:::internal` | profile is `client` |
+| `audience=client` | profile is `internal` |
+| `draft`, `:::draft` | drafts are not included |
+
+Hidden content is removed before diagrams and LaTeX: it leaves no text, no diagram work and no table-of-contents entry. Includes are always resolved, so a missing or cyclic include is an error in every profile, and `druck lint` checks hidden content too.
+
+### Todos
+
+`:todo[text]{who=name}` is an inline open item. It renders as a coloured box in the `internal` profile and is dropped by the engine in `client`. The leaf (`::todo[text]`) and container (`:::todo` … `:::`) forms behave the same, and so does a template's own `todo` or any alias of it (`task: { extends: base.todo }`). `::todo-summary` lists the rendered todos with page numbers in `internal` and renders nothing in `client`. Todos in headings work. With drafts included in an internal render, a draft's `note` appears as a todo marker with who `draft` (`TODO (draft): ...`) and in the summary.
+
+The summary title defaults to "Open items"; localise it with `\renewcommand{\druckTodoSummaryTitle}{Offene Punkte}` in a preamble. The box is styled by the `todo` colour token and the `\druckTodoBox{who}{text}` hook.
+
+### Delivery gate
+
+In the `client` profile:
+
+- `druck lint` reports any todo (inline, leaf, container or an alias) as an error, even inside hidden content. `--allow-todos` turns this check off.
+- Draft content with drafts included is also a lint error.
+- `druck render` reports the same findings as warnings and still writes the PDF.
+
+`druck lint` fails only on errors; add `--strict` to fail on warnings. Because `client` is the default, a work-in-progress document fails lint until its todos are resolved. Set `profile: internal` in the frontmatter while writing, and run `druck lint --profile client` before delivery.
+
+### Watermark
+
+`watermark: "DRAFT"` in the frontmatter puts that text diagonally on every page of an internal render. It is ignored in `client`. The base document shell provides it, in the `watermark` colour token (light grey by default). A template with its own `document` shell must add the watermark itself. To restyle it, `\renewcommand{\druckWatermarkMark}[1]{...}`.
+
 ## Component syntax
 
 Container components are invoked with a `:::name{attrs}` opening fence, optional children, and a `:::` closing fence:

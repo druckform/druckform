@@ -2,7 +2,14 @@ import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import {
+  isHidden,
+  isTodoDirective,
+  stripEngineAttrs,
+  visibilityParams,
+} from "../parse/visibility.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
+import { escapeTeX } from "../sdk/tex.js";
 import type {
   ASTNode,
   DocumentLayout,
@@ -12,6 +19,7 @@ import type {
   ResolvedTemplate,
   SourceMap,
   StyleConfig,
+  Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
 import { mdToLatex } from "./md-to-latex.js";
@@ -46,6 +54,7 @@ export const ENGINE_CORE = [
 // marker to derive the source-map offset, then substitutes the rendered body.
 const BODY_MARKER = "DRUCKFORM_BODY";
 
+/** The caller must pass a tree already filtered with `filterVisible`; internal/draft blocks render transparently. */
 export function composeDocument(
   doc: ParsedDocument,
   template: ResolvedTemplate,
@@ -53,6 +62,7 @@ export function composeDocument(
   diagramMap: Map<string, { pdfPath: string; maxHeight?: string }>, // fence text → rendered pdf + optional per-diagram height
   assetsRoot: string,
   workDir: string = os.tmpdir(),
+  visibility: Visibility = { profile: "client", includeDrafts: false },
 ): ComposeResult {
   const sourceMap: SourceMap = new Map();
   // Directory images and errors are reported relative to; unknown for string input.
@@ -70,6 +80,8 @@ export function composeDocument(
       page: styleConfig.tokens.page ?? {},
     },
     frontmatter,
+    profile: visibility.profile,
+    includeDrafts: visibility.includeDrafts,
   };
 
   // Converted-SVG memo cache, shared across every component in this render.
@@ -198,8 +210,46 @@ export function composeDocument(
         block.sourceLine,
       );
     }
+    // Defence in depth: the render path filters first, but a hidden block (by its
+    // own attributes or its component's defaults) never renders, filtered or not.
+    if (
+      isHidden(
+        visibilityParams(block.name, block.params, template.components),
+        visibility,
+        block.name,
+      )
+    ) {
+      return "";
+    }
+    // Todos are engine-managed working notes: never in a client render, in any
+    // form and under any alias; todo-summary is empty there too.
+    if (
+      visibility.profile === "client" &&
+      (isTodoDirective(block.name, template.components) ||
+        isTodoDirective(block.name, template.components, "todo-summary"))
+    ) {
+      return "";
+    }
     // An include is only a container for the included file's nodes.
-    if (block.name === "include") return renderNodes(block.children);
+    // `internal` and `draft` blocks are visibility markers: transparent once the
+    // render path has filtered the tree (a hidden one never reaches here).
+    if (block.name === "include" || block.name === "internal") {
+      return renderNodes(block.children);
+    }
+    if (block.name === "draft") {
+      const children = renderNodes(block.children);
+      const note = block.params.note?.trim();
+      const todo = template.components.todo;
+      if (note && todo && visibility.profile === "internal" && visibility.includeDrafts) {
+        const marker = todo.def.render(
+          { ...todo.defaults, who: "draft" },
+          escapeTeX(note),
+          ctxFor(todo),
+        );
+        return `${marker}\n\n${children}`;
+      }
+      return children;
+    }
     if (block.name === "raw") {
       return block.params.format === "latex" ? (block.rawBody ?? "") : "";
     }
@@ -218,8 +268,8 @@ export function composeDocument(
     const childLatex = renderNodes(block.children);
     const childLineCount = lineCounter - preChildCounter;
 
-    // Merge defaults with explicit params
-    const mergedParams = { ...entry.defaults, ...block.params };
+    // Merge defaults with explicit params; engine attributes (from either) never reach components.
+    const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
 
     // Validate and render
     const latex = entry.def.render(mergedParams, childLatex, ctxFor(entry));

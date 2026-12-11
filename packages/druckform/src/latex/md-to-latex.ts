@@ -2,8 +2,9 @@ import MarkdownIt from "markdown-it";
 import { inlineDirectivePlugin } from "./inline-directive.js";
 import { type EmitOpts, tokensToLatex } from "./tokens-to-latex.js";
 
-const md = new MarkdownIt({ html: false, linkify: true });
-md.use(inlineDirectivePlugin);
+/** The configured markdown-it instance; shared so other passes parse exactly as rendering does. */
+export const markdown = new MarkdownIt({ html: false, linkify: true });
+markdown.use(inlineDirectivePlugin);
 
 /**
  * Convert a Markdown text node to LaTeX. Inline marks are emitted directly;
@@ -11,5 +12,5 @@ md.use(inlineDirectivePlugin);
  * components so they can be overridden through the template extension chain.
  */
 export function mdToLatex(src: string, opts: EmitOpts): string {
-  return tokensToLatex(md.parse(src, {}), opts);
+  return tokensToLatex(markdown.parse(src, {}), opts);
 }

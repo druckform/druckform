@@ -282,6 +282,7 @@ Components are invoked with **generic directives**: one syntax, three forms, dis
 - Container open: `^:::([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$`, closed by a `:::`-only line.
 - Leaf: `^::([A-Za-z][\w-]*)(?:\[([^\]]*)\])?\s*(?:\{([^}]*)\})?\s*$`, one line, no closing fence.
 - Inline is handled by a markdown-it inline rule (`src/latex/inline-directive.ts`), not the block parser.
+- Inside fenced code (backtick or tilde fences) none of these match: directive lines in a code block stay literal text.
 
 #### Attribute model `{#id .class key=val}`
 
@@ -597,8 +598,14 @@ interface RenderCtx {
   frontmatter: Record<string, string>;   // document frontmatter, defaults applied
   templateDir: string;           // absolute root dir of the defining template
   asset(ref: string): string;    // resolve a template-bundled file to an absolute path
+  profile: "client" | "internal"; // effective visibility profile of this render
+  includeDrafts: boolean;        // true when draft content is rendered
 }
 ```
+
+`profile` and `includeDrafts` are required fields: code that builds its own `RenderCtx` must supply them. Hidden content (`audience`, `draft`, `:::internal`) is removed before components run, so a component only needs `ctx.profile` to vary its own output (for example an "Internal" running header). `composeDocument` takes an optional trailing `visibility` argument (default `client`, drafts hidden); callers must pre-filter the tree with `filterVisible`.
+
+Reserved names: the directives `raw`, `include`, `internal` and `draft` cannot be component names, and the params `audience` and `draft` cannot be declared in a component schema (the engine removes them before the component sees its params; `druck doctor` reports an error). A registration's `defaults` may set them (for an always-internal alias); the directive's own attributes win, and an invalid `audience` there is an error in `render`, `lint` and `druck doctor`. `todo` and `todo-summary` are engine-managed by identity (`meta.name`): a template's own `todo` or an alias of it renders nothing in `client` and is a lint error there. `filterVisible(nodes, visibility, components?)` takes the resolved components so defaults and todo aliases count. A template with its own `document` shell does not get the base watermark: add the frontmatter `watermark` text yourself, only when `ctx.profile === "internal"`.
 
 (`frontmatter`, `templateDir`, and `asset` are covered in [§3.5](#35-frontmatter)
 and [§5.4](#54-template-bundled-assets-ctxasset-ctxtemplatedir).)

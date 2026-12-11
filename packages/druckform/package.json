@@ -33,7 +33,7 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --coverage",
+    "test": "NODE_OPTIONS=--max-old-space-size=8192 vitest run --coverage",
     "test:watch": "vitest",
     "schema:sync": "node scripts/sync-style-schema.mjs"
   },

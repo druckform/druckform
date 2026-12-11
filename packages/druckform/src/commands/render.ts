@@ -7,12 +7,16 @@ import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { parseDocument } from "../parse/parser.js";
+import { visibilityFindings } from "../parse/visibility-findings.js";
+import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
 import type {
   Finding,
   ParsedDocument,
+  ProfileInfo,
   RenderContract,
   ResolvedTemplate,
   StyleConfig,
+  Visibility,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
@@ -20,6 +24,12 @@ import { loadStyle } from "../style/validate.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
 import { formatFinding } from "./finding-format.js";
+import {
+  formatProfileLine,
+  readRootFrontmatter,
+  resolveProfile,
+  tryResolveProfile,
+} from "./profile.js";
 
 // When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
 // When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
@@ -40,9 +50,18 @@ export async function renderToFile(
   assetsDir: string,
   outPdf: string,
   diagramSkinBase: string,
+  visibility?: Visibility,
 ): Promise<RenderContract> {
   return withWarnings(
-    await renderToFileInner(doc, resolved, styleConfig, assetsDir, outPdf, diagramSkinBase),
+    await renderToFileInner(
+      doc,
+      resolved,
+      styleConfig,
+      assetsDir,
+      outPdf,
+      diagramSkinBase,
+      visibility,
+    ),
     doc,
   );
 }
@@ -54,6 +73,7 @@ async function renderToFileInner(
   assetsDir: string,
   outPdf: string,
   diagramSkinBase: string,
+  visibility?: Visibility,
 ): Promise<RenderContract> {
   // Required-token check before invoking LaTeX
   const required = extractRequiredTokens(resolved);
@@ -69,17 +89,24 @@ async function renderToFileInner(
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-"));
   try {
-    const diagramMap = await prerenderDiagrams(doc, styleConfig, workDir, diagramSkinBase);
+    // Hidden content is dropped before diagram pre-rendering, so it never reaches LaTeX.
+    const effective: Visibility = visibility ?? { profile: "client", includeDrafts: false };
+    const visibleDoc: ParsedDocument = {
+      ...doc,
+      nodes: filterVisible(doc.nodes, effective, resolved.components),
+    };
+    const diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, diagramSkinBase);
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
     try {
       ({ tex, sourceMap } = composeDocument(
-        doc,
+        visibleDoc,
         resolved,
         styleConfig,
         diagramMap,
         assetsDir,
         workDir,
+        effective,
       ));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -126,12 +153,15 @@ export async function renderCommand(
   assetsDir: string,
   outPdf: string,
   json: boolean,
+  options: { profile?: string; includeDrafts?: boolean } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
     doc = parseDocument(inFile);
   } catch (err) {
     if (!(err instanceof DocumentError)) throw err;
+    // The root file's frontmatter still decides the profile, so the contract reports it.
+    const profile = tryResolveProfile(options, readRootFrontmatter(inFile));
     const finding = documentErrorToFinding(err);
     emitResult(
       {
@@ -139,11 +169,36 @@ export async function renderCommand(
         status: "error",
         pdf: null,
         error: { summary: err.message, findings: [finding] },
+        ...(profile && { profile }),
       },
       json,
     );
     process.exit(1);
   }
+
+  let profile: ProfileInfo;
+  try {
+    profile = resolveProfile(options, doc.frontmatter);
+  } catch (err) {
+    if (!(err instanceof DocumentError)) throw err;
+    emitResult(
+      withWarnings(
+        {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: {
+            summary: err.message,
+            findings: [{ severity: "error", component: "frontmatter", message: err.message }],
+          },
+        },
+        doc,
+      ),
+      json,
+    );
+    process.exit(1);
+  }
+
   const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
 
   // Template: explicit --template wins; otherwise the document's frontmatter.
@@ -153,33 +208,66 @@ export async function renderCommand(
       "No template specified — pass --template or set 'template' in the document frontmatter.",
       json,
       doc,
+      profile,
     );
     process.exit(1);
   }
   if (!all.has(templateName)) {
-    emitError(`Template not found: '${templateName}'`, json, doc);
+    emitError(`Template not found: '${templateName}'`, json, doc, profile);
     process.exit(1);
   }
 
   const resolved = await resolveTemplate(templateName, all);
+  // An invalid audience in a component's defaults would leave its content visible.
+  const badDefaults = invalidAudienceDefaults(resolved.components);
+  if (badDefaults.length > 0) {
+    emitResult(
+      withWarnings(
+        {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: { summary: badDefaults[0]?.message ?? "", findings: badDefaults },
+          profile,
+        },
+        doc,
+      ),
+      json,
+    );
+    process.exit(1);
+  }
   // Effective style = template's declared style, with the external --style merged on top.
   const externalStyle = stylePath ? loadStyle(stylePath) : undefined;
   const styleConfig = mergeStyle(resolved.style, externalStyle);
 
   const diagramSkinBase = stylePath ? path.dirname(stylePath) : assetsDir;
-  const contract = await renderToFile(
+  const rendered = await renderToFile(
     doc,
     resolved,
     styleConfig,
     assetsDir,
     outPdf,
     diagramSkinBase,
+    { profile: profile.name, includeDrafts: profile.includeDrafts },
   );
-  emitResult(contract, json);
+  // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
+  const gate = visibilityFindings(doc, profile, {
+    checkTodos: true,
+    severity: "warning",
+    components: resolved.components,
+  });
+  const contract: RenderContract =
+    gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
+  emitResult({ ...contract, profile }, json);
   if (contract.status === "error") process.exit(1);
 }
 
-function emitError(message: string, json: boolean, doc: ParsedDocument): void {
+function emitError(
+  message: string,
+  json: boolean,
+  doc: ParsedDocument,
+  profile: ProfileInfo,
+): void {
   emitResult(
     withWarnings(
       {
@@ -190,6 +278,7 @@ function emitError(message: string, json: boolean, doc: ParsedDocument): void {
           summary: message,
           findings: [{ severity: "error", component: "template", message }],
         },
+        profile,
       },
       doc,
     ),
@@ -202,6 +291,7 @@ function emitResult(contract: RenderContract, json: boolean): void {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
     return;
   }
+  if (contract.profile) console.error(formatProfileLine(contract.profile));
   if (contract.status === "ok") {
     console.log(`\u2713 PDF written to ${contract.pdf}`);
   } else {

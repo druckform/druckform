@@ -6,7 +6,13 @@ vi.mock("../../src/latex/tectonic.js", () => ({
   runTectonic: vi.fn().mockReturnValue({ ok: true, log: "" }),
 }));
 
+vi.mock("../../src/diagram/mermaid.js", () => ({
+  renderMermaid: vi.fn().mockReturnValue("/tmp/fake-mermaid.pdf"),
+}));
+
+import fs from "node:fs";
 import { renderCommand } from "../../src/commands/render.js";
+import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { runTectonic } from "../../src/latex/tectonic.js";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
@@ -88,7 +94,7 @@ describe("render integration", () => {
   describe("multi-file documents", () => {
     const MULTI = path.join(FIXTURES, "documents/multi");
 
-    async function run(file: string) {
+    async function run(file: string, options?: { profile?: string; includeDrafts?: boolean }) {
       // vi.restoreAllMocks() in earlier tests resets the module mock's return value
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
       const writes: string[] = [];
@@ -110,6 +116,7 @@ describe("render integration", () => {
           MULTI,
           path.join(import.meta.dirname, "../../dist/test-multi.pdf"),
           true,
+          options,
         );
       } catch {
         threw = true;
@@ -154,6 +161,318 @@ describe("render integration", () => {
           }),
         ]),
       );
+    });
+
+    it("carries the resolved profile in the contract", async () => {
+      const { out } = await run("index.md");
+      expect(out.profile).toEqual({
+        name: "client",
+        source: "default",
+        includeDrafts: false,
+        draftsSource: "default",
+      });
+    });
+
+    it("carries the profile on a parse error, resolved from the root frontmatter", async () => {
+      const { out } = await run("missing-internal.md");
+      expect(out.status).toBe("error");
+      expect(out.profile).toMatchObject({ name: "internal", source: "frontmatter" });
+    });
+
+    it("lets the profile option beat frontmatter", async () => {
+      const { out } = await run("missing-internal.md", { profile: "client" });
+      expect(out.profile).toMatchObject({ name: "client", source: "flag" });
+    });
+
+    it("reports a bad frontmatter profile as a frontmatter error", async () => {
+      const { out, exits } = await run("bad-profile.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.findings[0]).toMatchObject({ component: "frontmatter" });
+      expect(out.error.summary).toMatch(/profile must be 'client' or 'internal' \(got 'public'\)/);
+    });
+
+    it("prints the profile line first in text mode", async () => {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      await renderCommand(
+        "base",
+        STYLES,
+        path.join(MULTI, "index.md"),
+        MULTI,
+        path.join(import.meta.dirname, "../../dist/test-multi.pdf"),
+        false,
+        { includeDrafts: true },
+      );
+      expect(err.mock.calls[0]?.[0]).toBe(
+        "Profile: client (default) · drafts: included (--include-drafts)",
+      );
+      vi.restoreAllMocks();
+    });
+
+    it("never pre-renders a diagram inside hidden content", async () => {
+      async function renderAs(profile: string): Promise<{ calls: number; tex: string }> {
+        vi.mocked(renderMermaid).mockReset();
+        vi.mocked(renderMermaid).mockReturnValue("/tmp/fake-mermaid.pdf");
+        let tex = "";
+        vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+          tex = fs.readFileSync(texPath, "utf8");
+          return { ok: true, log: "" };
+        });
+        vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+        await renderCommand(
+          "base",
+          STYLES,
+          path.join(FIXTURES, "documents/hidden-diagram.md"),
+          FIXTURES,
+          path.join(import.meta.dirname, "../../dist/test-hidden.pdf"),
+          true,
+          { profile },
+        );
+        const calls = vi.mocked(renderMermaid).mock.calls.length;
+        vi.restoreAllMocks();
+        return { calls, tex };
+      }
+      const client = await renderAs("client");
+      expect(client.calls).toBe(0);
+      expect(client.tex).toContain("Visible");
+      expect(client.tex).not.toContain("\\includegraphics[width=\\linewidth");
+      const internal = await renderAs("internal");
+      expect(internal.calls).toBe(1);
+      expect(internal.tex).toContain("fake-mermaid.pdf");
+    });
+
+    it("renders the profiles fixture differently per profile", async () => {
+      async function renderAs(options: { profile: string; includeDrafts?: boolean }) {
+        let tex = "";
+        vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+          tex = fs.readFileSync(texPath, "utf8");
+          return { ok: true, log: "" };
+        });
+        const writes: string[] = [];
+        vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+          writes.push(String(s));
+          return true;
+        });
+        await renderCommand(
+          "base",
+          STYLES,
+          path.join(FIXTURES, "documents/profiles/index.md"),
+          FIXTURES,
+          path.join(import.meta.dirname, "../../dist/test-profiles.pdf"),
+          true,
+          options,
+        );
+        vi.restoreAllMocks();
+        return { tex, out: JSON.parse(writes.join("")) };
+      }
+      const client = await renderAs({ profile: "client" });
+      expect(client.out.status).toBe("ok");
+      expect(client.out.profile).toMatchObject({ name: "client", source: "flag" });
+      expect(client.tex).toContain("Client-only callout");
+      expect(client.tex).not.toContain("Internal-only paragraph");
+      expect(client.tex).not.toContain("Draft-only paragraph");
+      expect(client.tex).not.toContain("Included-file text");
+      expect(client.tex).not.toContain("Confirm the delivery date");
+      expect(client.tex).not.toContain("DRAFT");
+      expect(client.out.warnings ?? []).toEqual(
+        expect.arrayContaining([expect.objectContaining({ component: "todo" })]),
+      );
+
+      const internal = await renderAs({ profile: "internal", includeDrafts: true });
+      expect(internal.out.profile).toMatchObject({ name: "internal", includeDrafts: true });
+      expect(internal.tex).not.toContain("Client-only callout");
+      expect(internal.tex).toContain("Internal-only paragraph");
+      expect(internal.tex).toContain("Draft-only paragraph");
+      expect(internal.tex).toContain("Included-file text");
+      expect(internal.tex).toContain("Confirm the delivery date");
+      expect(internal.tex).toContain("druckWatermarkMark");
+    });
+
+    async function renderDoc(file: string) {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents", file),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-bad-audience.pdf"),
+        true,
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("rejects an unknown audience value on a block with file and line", async () => {
+      const { out, exits } = await renderDoc("bad-audience.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.findings[0]).toMatchObject({
+        message: "audience must be 'internal', 'client' or 'all' (got 'clent')",
+        file: "bad-audience.md",
+        line: 7,
+      });
+    });
+
+    it("rejects an unknown audience value on an inline directive", async () => {
+      const { out, exits } = await renderDoc("bad-audience-inline.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.summary).toBe(
+        "audience must be 'internal', 'client' or 'all' (got 'clent')",
+      );
+    });
+  });
+
+  describe("residual leak paths", () => {
+    async function render(template: string, file: string) {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      vi.mocked(runTectonic).mockClear();
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await renderCommand(
+        template,
+        STYLES,
+        path.join(FIXTURES, "documents", file),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-residual.pdf"),
+        true,
+        { profile: "client" },
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("fails on an invalid audience in a component's defaults", async () => {
+      const { out, exits } = await render("aliasaudiencetypo", "alias-typo.md");
+      expect(exits).toEqual([1]);
+      expect(out.status).toBe("error");
+      expect(out.profile.name).toBe("client");
+      expect(out.error.findings).toEqual([
+        {
+          severity: "error",
+          component: "intern",
+          message:
+            "component 'intern': audience must be 'internal', 'client' or 'all' (got 'intrnal')",
+        },
+      ]);
+      expect(runTectonic).not.toHaveBeenCalled();
+    });
+
+    it("renders with valid component defaults", async () => {
+      const { out, exits } = await render("aliasvis", "valid.md");
+      expect(exits).toEqual([]);
+      expect(out.status).toBe("ok");
+    });
+
+    it("warns about an unclosed fence and still produces the PDF", async () => {
+      const { out, exits } = await render("base", "unclosed-fence.md");
+      expect(exits).toEqual([]);
+      expect(out.status).toBe("ok");
+      expect(out.warnings).toEqual([
+        {
+          severity: "warning",
+          component: "document",
+          message: "unclosed code fence (opened at line 7)",
+          file: "unclosed-fence.md",
+          line: 7,
+        },
+      ]);
+    });
+  });
+
+  describe("visibility warnings", () => {
+    it("keeps every todo form, alias-defaulted audience and fenced ::: out of the client tex", async () => {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      let tex = "";
+      vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+        tex = fs.readFileSync(texPath, "utf8");
+        return { ok: true, log: "" };
+      });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      await renderCommand(
+        "aliasvis",
+        STYLES,
+        path.join(FIXTURES, "documents/todo-forms.md"),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-todo-forms.pdf"),
+        true,
+        { profile: "client" },
+      );
+      vi.restoreAllMocks();
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      const out = JSON.parse(writes.join(""));
+      expect(out.status).toBe("ok");
+      expect(tex).toContain("Public outro");
+      for (const secret of [
+        "LEAFSECRET",
+        "BLOCKSECRET",
+        "ALIASSECRET",
+        "DEFAULTSECRET",
+        "FENCESECRET",
+      ]) {
+        expect(tex).not.toContain(secret);
+      }
+      expect(
+        out.warnings
+          .filter((w: { component: string }) => w.component === "todo")
+          .map((w: { line: number }) => w.line),
+      ).toEqual([7, 9, 13]);
+    });
+
+    it("renders a client document with an open todo and warns", async () => {
+      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      await renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents/multi/todo-open.md"),
+        FIXTURES,
+        path.join(import.meta.dirname, "../../dist/test-todo.pdf"),
+        true,
+        { profile: "client" },
+      );
+      vi.restoreAllMocks();
+      const out = JSON.parse(writes.join(""));
+      expect(out.status).toBe("ok");
+      expect(out.warnings).toEqual([
+        expect.objectContaining({
+          severity: "warning",
+          component: "todo",
+          file: "todo-open.md",
+          line: 5,
+        }),
+      ]);
     });
   });
 });

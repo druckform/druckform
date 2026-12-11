@@ -155,6 +155,46 @@ describe("lint integration", () => {
         /\[warning\] include index\.md:\d+: frontmatter of 02-body\.md ignored/,
       );
     });
+
+    it("carries the resolved profile in the contract", async () => {
+      const { out } = await run("index.md");
+      expect(out.profile).toEqual({
+        name: "client",
+        source: "default",
+        includeDrafts: false,
+        draftsSource: "default",
+      });
+    });
+
+    it("carries the profile on a parse error, resolved from the root frontmatter", async () => {
+      const { out } = await run("missing-internal.md");
+      expect(out.ok).toBe(false);
+      expect(out.profile).toMatchObject({ name: "internal", source: "frontmatter" });
+    });
+
+    it("reports a bad frontmatter profile as a frontmatter error", async () => {
+      const { out, exits } = await run("bad-profile.md");
+      expect(exits[0]).toBe(1);
+      expect(out.findings[0]).toMatchObject({ component: "frontmatter" });
+      expect(out.findings[0].message).toMatch(/got 'public'/);
+    });
+
+    it("prints the profile line first in text mode", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(process, "exit").mockImplementation(() => {
+        throw new Error("exit");
+      });
+      try {
+        await lintCommand("base", path.join(MULTI, "index.md"), undefined, false, false, {
+          profile: "internal",
+        });
+      } catch {
+        // process.exit mocked
+      }
+      expect(err.mock.calls[0]?.[0]).toBe("Profile: internal (--profile) · drafts: hidden");
+      vi.restoreAllMocks();
+    });
   });
 
   it("reports component errors in an included file with that file and line", async () => {
@@ -178,5 +218,209 @@ describe("lint integration", () => {
       line: 3,
     });
     vi.restoreAllMocks();
+  });
+
+  it("lints hidden content too, treating internal blocks and engine attrs as valid", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/hidden-lint.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    vi.restoreAllMocks();
+    const msgs = out.findings.map(
+      (f: { component: string; message: string }) => `${f.component}: ${f.message}`,
+    );
+    expect(msgs.some((m: string) => /^nosuchcomp: Unknown component/.test(m))).toBe(true);
+    expect(msgs.some((m: string) => /^callout:/.test(m))).toBe(true);
+    expect(msgs.some((m: string) => /^internal:/.test(m))).toBe(false);
+    expect(out.findings).toHaveLength(2);
+  });
+
+  it("rejects an unknown audience value with file and line", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/bad-audience.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    const out = JSON.parse(writes.join(""));
+    vi.restoreAllMocks();
+    expect(exits[0]).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.findings[0]).toMatchObject({
+      message: "audience must be 'internal', 'client' or 'all' (got 'clent')",
+      file: "bad-audience.md",
+      line: 7,
+    });
+  });
+
+  describe("residual leak paths", () => {
+    async function lintWith(template: string, file: string) {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await lintCommand(template, path.join(FIXTURES, "documents", file), undefined, true, false, {
+        profile: "client",
+      }).catch(() => {});
+      vi.restoreAllMocks();
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("fails on an invalid audience in a component's defaults", async () => {
+      const { out, exits } = await lintWith("aliasaudiencetypo", "alias-typo.md");
+      expect(exits).toEqual([1]);
+      expect(out.ok).toBe(false);
+      expect(out.profile.name).toBe("client");
+      expect(out.findings).toEqual([
+        {
+          severity: "error",
+          component: "intern",
+          message:
+            "component 'intern': audience must be 'internal', 'client' or 'all' (got 'intrnal')",
+        },
+      ]);
+    });
+
+    it("accepts valid component defaults", async () => {
+      const { out, exits } = await lintWith("aliasvis", "valid.md");
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+    });
+
+    it("reports an unclosed fence as an error", async () => {
+      const { out, exits } = await lintWith("base", "unclosed-fence.md");
+      expect(exits).toEqual([1]);
+      expect(out.findings).toContainEqual({
+        severity: "error",
+        component: "document",
+        message: "unclosed code fence (opened at line 7)",
+        file: "unclosed-fence.md",
+        line: 7,
+      });
+    });
+  });
+
+  describe("open todos and inline audience", () => {
+    async function lintDoc(file: string, options: { profile?: string; allowTodos?: boolean } = {}) {
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await lintCommand(
+        "base",
+        path.join(FIXTURES, "documents", file),
+        undefined,
+        true,
+        false,
+        options,
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("fails the client profile on an open todo with file and line", async () => {
+      const { out, exits } = await lintDoc("multi/todo-open.md", { profile: "client" });
+      expect(exits[0]).toBe(1);
+      expect(out.findings).toEqual([
+        expect.objectContaining({
+          severity: "error",
+          component: "todo",
+          file: "todo-open.md",
+          line: 5,
+          message: "open todo: confirm the figure (ana)",
+        }),
+      ]);
+    });
+
+    it("passes with --allow-todos", async () => {
+      const { out, exits } = await lintDoc("multi/todo-open.md", {
+        profile: "client",
+        allowTodos: true,
+      });
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+    });
+
+    it("passes the internal profile", async () => {
+      const { out, exits } = await lintDoc("multi/todo-open.md", { profile: "internal" });
+      expect(exits).toEqual([]);
+      expect(out.ok).toBe(true);
+    });
+
+    it("reports leaf, container and aliased todos in the client profile", async () => {
+      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      await lintCommand(
+        "aliasvis",
+        path.join(FIXTURES, "documents/todo-forms.md"),
+        undefined,
+        true,
+        false,
+        { profile: "client" },
+      ).catch(() => {});
+      vi.restoreAllMocks();
+      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      const out = JSON.parse(writes.join(""));
+      expect(exits[0]).toBe(1);
+      expect(
+        out.findings
+          .filter((f: { component: string }) => f.component === "todo")
+          .map((f: { message: string; line: number }) => [f.line, f.message]),
+      ).toEqual([
+        [7, "open todo: LEAFSECRET (ana)"],
+        [9, "open todo: BLOCKSECRET (bo)"],
+        [13, "open todo: ALIASSECRET (cy)"],
+      ]);
+    });
+
+    it("reports an invalid inline audience in any profile", async () => {
+      const { out, exits } = await lintDoc("bad-audience-inline.md", { profile: "internal" });
+      expect(exits[0]).toBe(1);
+      expect(out.findings[0]).toMatchObject({
+        severity: "error",
+        component: "badge",
+        file: "bad-audience-inline.md",
+        line: 5,
+        message: "audience must be 'internal', 'client' or 'all' (got 'clent')",
+      });
+    });
   });
 });

@@ -1,0 +1,6 @@
+name: audiencedrift
+description: "Fixture: a component declaring a param named after an engine attribute."
+extends: base
+components:
+  tagged:
+    source: components/tagged.component.yaml

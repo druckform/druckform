@@ -85,3 +85,18 @@ describe("composer: ctx.color", () => {
     expect(tex).toContain("\\colorbox{druckAccent}{x}");
   });
 });
+
+describe("composer: ctx.profile and ctx.includeDrafts", () => {
+  it("exposes the visibility on every component ctx", async () => {
+    const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+    const tpl = await resolveTemplate("profilectx", loadAllTemplates(BUNDLED, FIXTURES));
+    const doc = parseMarkdownString("::probe");
+    const internal = composeDocument(doc, tpl, style, new Map(), "/a", "/tmp", {
+      profile: "internal",
+      includeDrafts: true,
+    });
+    expect(internal.tex).toContain("PROFILE=internal DRAFTS=true");
+    const dflt = composeDocument(doc, tpl, style, new Map(), "/a");
+    expect(dflt.tex).toContain("PROFILE=client DRAFTS=false");
+  });
+});

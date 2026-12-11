@@ -1,0 +1,9 @@
+name: tagged
+description: component with a param that shadows an engine attribute
+params:
+  audience:
+    type: string
+slots:
+  children: true
+emits: |
+  {{children}}

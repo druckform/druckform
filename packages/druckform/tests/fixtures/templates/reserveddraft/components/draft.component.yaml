@@ -1,0 +1,7 @@
+name: draft
+description: component that shadows a reserved directive name
+params: {}
+slots:
+  children: true
+emits: |
+  {{children}}
