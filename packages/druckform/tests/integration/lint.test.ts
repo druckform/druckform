@@ -179,6 +179,16 @@ describe("lint integration", () => {
       expect(out.findings[0].message).toMatch(/got 'public'/);
     });
 
+    it("reports an unknown lang as a frontmatter error", async () => {
+      const { out, exits } = await run("bad-lang.md");
+      expect(exits[0]).toBe(1);
+      expect(out.findings).toContainEqual({
+        severity: "error",
+        component: "frontmatter",
+        message: "unknown lang 'xx' (supported: en, de, fr, es, it, nl)",
+      });
+    });
+
     it("prints the profile line first in text mode", async () => {
       const err = vi.spyOn(console, "error").mockImplementation(() => {});
       vi.spyOn(console, "log").mockImplementation(() => {});

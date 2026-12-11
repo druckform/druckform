@@ -193,6 +193,15 @@ describe("render integration", () => {
       expect(out.error.summary).toMatch(/profile must be 'client' or 'internal' \(got 'public'\)/);
     });
 
+    it("fails on an unknown lang before running LaTeX", async () => {
+      const { out, exits } = await run("bad-lang.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.summary).toBe("unknown lang 'xx' (supported: en, de, fr, es, it, nl)");
+      expect(out.error.findings[0]).toMatchObject({ component: "frontmatter" });
+      expect(runTectonic).not.toHaveBeenCalled();
+    });
+
     it("prints the profile line first in text mode", async () => {
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
       const err = vi.spyOn(console, "error").mockImplementation(() => {});

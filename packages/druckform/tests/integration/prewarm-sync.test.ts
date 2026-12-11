@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ENGINE_CORE } from "../../src/latex/composer.js";
+import { LANGS, engineCore } from "../../src/latex/document-settings.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -37,6 +38,7 @@ describe("component preamble ↔ prewarm sync", () => {
 
     const all = loadAllTemplates(BUNDLED, undefined);
     const requiredPreamble = new Set<string>([ENGINE_CORE]);
+    for (const option of Object.values(LANGS)) requiredPreamble.add(engineCore(option));
 
     for (const templateName of ["base", "report", "examples", "consulting"]) {
       const resolved = await resolveTemplate(templateName, all);
@@ -52,5 +54,14 @@ describe("component preamble ↔ prewarm sync", () => {
       missing,
       `Package(s) ${missing.join(", ")} are \\usepackage-d by a bundled component but absent from docker/tectonic-prewarm.tex — add them there (and exercise the feature they enable) or the offline Docker image cannot render documents that use this component.`,
     ).toEqual([]);
+  });
+
+  it("loads babel with every supported language option, english last", () => {
+    const prewarmTex = fs.readFileSync(PREWARM_TEX, "utf8");
+    const match = prewarmTex.match(/\\usepackage\[([^\]]*)\]\{babel\}/);
+    const options = (match?.[1] ?? "").split(",").map((o) => o.trim());
+    expect([...options].sort()).toEqual(Object.values(LANGS).sort());
+    // The last babel option is the main language: keep the warm document English.
+    expect(options.at(-1)).toBe("english");
   });
 });

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { composeDocument } from "../../src/latex/composer.js";
+import { ENGINE_CORE, composeDocument } from "../../src/latex/composer.js";
 import { parseMarkdownString } from "../../src/parse/parser.js";
 import type { ResolvedTemplate, StyleConfig } from "../../src/sdk/types.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
@@ -37,6 +37,24 @@ describe("composer document shell", () => {
     expect(tex).toContain("\\begin{document}");
     expect(tex).toContain("\\end{document}");
     expect(tex).not.toContain("DRUCKFORM_BODY"); // marker substituted
+  });
+
+  it("keeps the head unchanged without lang or figure-numbering", () => {
+    const { tex } = composeDocument(parseMarkdownString("Body."), template, style, new Map(), "/a");
+    expect(tex.startsWith(`\\documentclass{article}\n${ENGINE_CORE}\n`)).toBe(true);
+    expect(tex).not.toContain("babel");
+    expect(tex).not.toContain("counterwithin");
+  });
+
+  it("emits babel and counterwithin for lang and figure-numbering", () => {
+    const doc = parseMarkdownString("---\nlang: de\nfigure-numbering: section\n---\nBody.");
+    const { tex } = composeDocument(doc, template, style, new Map(), "/a");
+    const babel = tex.indexOf("\\usepackage[ngerman]{babel}");
+    const within = tex.indexOf("\\counterwithin{figure}{section}\n\\counterwithin{table}{section}");
+    expect(babel).toBeGreaterThan(tex.indexOf("\\usepackage{fontspec}"));
+    expect(babel).toBeLessThan(tex.indexOf("\\usepackage{hyperref}"));
+    expect(within).toBeGreaterThan(tex.indexOf("\\newcommand{\\druckPageRefText}"));
+    expect(within).toBeLessThan(tex.indexOf("\\begin{document}"));
   });
 
   it("rejects :::document used as a body block", () => {

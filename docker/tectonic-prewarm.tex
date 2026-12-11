@@ -6,6 +6,9 @@
 \documentclass{article}
 % Engine core (composer.ts ENGINE_CORE)
 \usepackage{fontspec}
+% All six supported `lang` options so every hyphenation pattern is cached;
+% english is last, so the warm document itself stays English.
+\usepackage[ngerman,french,spanish,italian,dutch,english]{babel}
 \usepackage{xcolor}
 \usepackage{graphicx}
 \usepackage{geometry}
@@ -24,6 +27,18 @@ Druckform pre-warm.
 \section{Warm}
 \begin{figure}[htbp]\centering\rule{1cm}{1cm}\caption{Warm}\label{fig:warm}\end{figure}
 See \ref{fig:warm} and a footnote.\footnote{Warm.}
+% Typeset one sentence per language so each hyphenation pattern is cached.
+\foreignlanguage{ngerman}{Die Silbentrennung wird zwischengespeichert.}
+\foreignlanguage{french}{Les motifs de coupure.}
+\foreignlanguage{spanish}{Los patrones de silabeo.}
+\foreignlanguage{italian}{I modelli di sillabazione.}
+\foreignlanguage{dutch}{De afbreekpatronen.}
+% Typeset one sentence per language so each hyphenation pattern is cached.
+\foreignlanguage{ngerman}{Die Silbentrennung wird zwischengespeichert.}
+\foreignlanguage{french}{Les motifs de coupure.}
+\foreignlanguage{spanish}{Los patrones de silabeo.}
+\foreignlanguage{italian}{I modelli di sillabazione.}
+\foreignlanguage{dutch}{De afbreekpatronen.}
 \begin{description}\item[Term] Definition.\end{description}
 % Loading amssymb is not enough: msam10/msbm10 glyph fonts are only pulled
 % into the cache when a glyph from them is actually typeset.

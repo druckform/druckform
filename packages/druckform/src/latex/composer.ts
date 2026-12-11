@@ -22,6 +22,7 @@ import type {
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
+import { documentSettings, engineCore, numberingPreamble } from "./document-settings.js";
 import { buildHeadingIndex } from "./heading-index.js";
 import { mdToLatex } from "./md-to-latex.js";
 
@@ -136,7 +137,11 @@ export function composeDocument(
   const shell = docEntry.def.render({}, "", shellCtx, layout);
 
   // Composer-owned head (documentclass + engine core) precedes the shell output.
-  const head = `\\documentclass{${documentclass}}\n${ENGINE_CORE}`;
+  const settings = documentSettings(frontmatter);
+  if (settings.errors.length > 0)
+    throw new Error(settings.errors[0] ?? "invalid document settings");
+  const numbering = numberingPreamble(settings.sectionNumbering);
+  const head = `\\documentclass{${documentclass}}\n${engineCore(settings.babel)}${numbering ? `\n${numbering}` : ""}`;
   const full = `${head}\n${shell}`;
   const markerIdx = full.indexOf(BODY_MARKER);
   if (markerIdx < 0) {

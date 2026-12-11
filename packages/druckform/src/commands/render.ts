@@ -3,9 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { prerenderDiagrams } from "../diagram/pre-render.js";
 import { composeDocument } from "../latex/composer.js";
+import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
+import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
@@ -229,6 +231,32 @@ export async function renderCommand(
           status: "error",
           pdf: null,
           error: { summary: badDefaults[0]?.message ?? "", findings: badDefaults },
+          profile,
+        },
+        doc,
+      ),
+      json,
+    );
+    process.exit(1);
+  }
+  const settingsErrors = documentSettings(
+    applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+  ).errors;
+  if (settingsErrors.length > 0) {
+    emitResult(
+      withWarnings(
+        {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: {
+            summary: settingsErrors[0] ?? "",
+            findings: settingsErrors.map((message) => ({
+              severity: "error" as const,
+              component: "frontmatter",
+              message,
+            })),
+          },
           profile,
         },
         doc,

@@ -27,6 +27,9 @@ frontmatter:
   drafts:    { type: string, required: false }
   watermark: { type: string, required: false }
   xref-page: { type: string, required: false }
+  lang:      { type: string, required: false }
+  figure-numbering: { type: string, required: false, default: "global" }
+  table-numeric-align: { type: string, required: false }
 components:
   document:
     source: components/document.ts

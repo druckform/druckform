@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { documentSettings } from "../latex/document-settings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
-import { validateFrontmatter } from "../parse/frontmatter.js";
+import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
@@ -214,6 +215,13 @@ export async function lintCommand(
   // Validate frontmatter against the template's declared schema
   if (resolved.frontmatter) {
     findings.push(...validateFrontmatter(resolved.frontmatter, doc.frontmatter));
+  }
+
+  // Document-wide settings (lang, figure-numbering) — same validation render uses.
+  for (const message of documentSettings(
+    applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+  ).errors) {
+    findings.push({ severity: "error", component: "frontmatter", message });
   }
 
   // Token coverage against the effective style (template style + optional external override)
