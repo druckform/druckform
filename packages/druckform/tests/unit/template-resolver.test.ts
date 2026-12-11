@@ -196,7 +196,9 @@ describe("aliases follow the effective parent", () => {
     expect(resolved.components.callout).toBeUndefined();
     // …but every alias keeps the implementation it resolved to when callout was removed.
     for (const alias of ["note", "tip", "warning", "danger", "infobox"]) {
-      expect(resolved.components[alias]?.sourcePath, alias).toBe(base.components.callout?.sourcePath);
+      expect(resolved.components[alias]?.sourcePath, alias).toBe(
+        base.components.callout?.sourcePath,
+      );
     }
     expect(resolved.components.warning?.defaults.variant).toBe("warn");
   });
