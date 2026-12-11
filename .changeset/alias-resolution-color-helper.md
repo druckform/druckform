@@ -19,11 +19,6 @@ for bare colour names.
   those aliases their own `source:`. The same applies to a child that only
   refines `callout`'s defaults (`callout: { extends: base.callout, defaults: … }`):
   those defaults now reach the aliases too, under each alias's own defaults.
-- **Removing an alias's target is an error.** A template that tombstones
-  `callout: null` while aliases still point at it now fails at load time
-  (`Component 'note' extends 'callout', which is not defined in template '…'`).
-  Previously the aliases silently kept the removed implementation. Tombstone or
-  re-source the aliases as well.
 - **Re-declaring an alias merges its defaults over the inherited alias's.**
   A child entry `note: { extends: base.callout, defaults: { accent: warning } }`
   now yields `{ variant: info, accent: warning }`; before, the inherited
@@ -34,7 +29,8 @@ for bare colour names.
 **New**
 
 - Child templates that override a component no longer need to re-declare its
-  aliases. Same-name refinements (`infobox: extends base.infobox`) keep
+  aliases. Removing a component (`callout: null`) removes only its name: aliases
+  that point at it keep the implementation they resolved to at that point. Same-name refinements (`infobox: extends base.infobox`) keep
   following the overridden target too.
 - `ctx.color("accent")` returns the bare xcolor name `druckAccent` for
   tcolorbox keys, `\rowcolor`, `\arrayrulecolor` and mixes like `druckAccent!20`.

@@ -188,11 +188,26 @@ describe("aliases follow the effective parent", () => {
     expect(resolved.components.note?.description).toBe(resolved.components.figure?.description);
   });
 
-  it("errors when an alias's target was removed later in the chain", async () => {
-    await expect(
-      resolveTemplate("aliasorphan", loadAllTemplates(BUNDLED, FIXTURES)),
-    ).rejects.toThrow(
-      /Component '(note|tip|warning|danger|infobox)' extends 'callout', which is not defined in template 'aliasorphan'/,
-    );
+  it("keeps aliases on the removed target's implementation when the target is tombstoned", async () => {
+    const all = loadAllTemplates(BUNDLED, FIXTURES);
+    const base = await resolveTemplate("base", all);
+    const resolved = await resolveTemplate("aliasorphan", all);
+    // The name is gone…
+    expect(resolved.components.callout).toBeUndefined();
+    // …but every alias keeps the implementation it resolved to when callout was removed.
+    for (const alias of ["note", "tip", "warning", "danger", "infobox"]) {
+      expect(resolved.components[alias]?.sourcePath, alias).toBe(base.components.callout?.sourcePath);
+    }
+    expect(resolved.components.warning?.defaults.variant).toBe("warn");
+  });
+
+  it("freezes an alias-of-alias and a same-name refinement made before the tombstone", async () => {
+    const all = loadAllTemplates(BUNDLED, FIXTURES);
+    const base = await resolveTemplate("base", all);
+    const resolved = await resolveTemplate("aliastombrefine", all);
+    expect(resolved.components.callout).toBeUndefined();
+    expect(resolved.components.infobox?.sourcePath).toBe(base.components.callout?.sourcePath);
+    expect(resolved.components.infobox?.defaults).toEqual({ variant: "info", accent: "warning" });
+    expect(resolved.components.restated?.sourcePath).toBe(base.components.callout?.sourcePath);
   });
 });

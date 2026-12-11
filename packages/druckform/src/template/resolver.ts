@@ -30,50 +30,75 @@ interface AliasEntry {
 type MergedEntry = ConcreteEntry | AliasEntry;
 
 /**
- * Resolve alias references against the fully merged chain. Defaults merge
- * target → … → alias (outermost last); description/example come from the
- * nearest hop that defines them.
+ * Resolve one alias entry by following `aliasOf` hops to a concrete entry.
+ * Defaults merge target → … → alias (outermost last); description/example come
+ * from the nearest hop that defines them.
  */
+function resolveAlias(
+  compName: string,
+  start: AliasEntry,
+  merged: Map<string, MergedEntry>,
+  leafName: string,
+): ConcreteEntry {
+  const hops: AliasEntry[] = [];
+  const seen = [compName];
+  let cur: MergedEntry = start;
+  while (cur.kind === "alias") {
+    hops.push(cur);
+    const target = merged.get(cur.aliasOf);
+    if (!target) {
+      throw new Error(
+        `Component '${seen[seen.length - 1]}' extends '${cur.aliasOf}', which is not defined in template '${leafName}'`,
+      );
+    }
+    if (seen.includes(cur.aliasOf)) {
+      throw new Error(`Alias cycle: ${[...seen, cur.aliasOf].join(" → ")}`);
+    }
+    seen.push(cur.aliasOf);
+    cur = target;
+  }
+  let defaults = { ...cur.defaults };
+  for (const hop of [...hops].reverse()) defaults = { ...defaults, ...hop.defaults };
+  const description = hops.find((h) => h.description !== undefined)?.description ?? cur.description;
+  const example = hops.find((h) => h.example !== undefined)?.example ?? cur.example;
+  return {
+    kind: "concrete",
+    sourcePath: cur.sourcePath,
+    templateDir: cur.templateDir,
+    defaults,
+    ...(description !== undefined ? { description } : {}),
+    ...(example !== undefined ? { example } : {}),
+  };
+}
+
+/** True when following `entry`'s alias hops reaches `target`. */
+function aliasReaches(
+  entry: MergedEntry,
+  target: string,
+  merged: Map<string, MergedEntry>,
+): boolean {
+  const seen = new Set<string>();
+  let cur: MergedEntry | undefined = entry;
+  while (cur?.kind === "alias") {
+    if (cur.aliasOf === target) return true;
+    if (seen.has(cur.aliasOf)) return false;
+    seen.add(cur.aliasOf);
+    cur = merged.get(cur.aliasOf);
+  }
+  return false;
+}
+
+/** Resolve every alias reference against the fully merged chain. */
 function resolveAliases(
   merged: Map<string, MergedEntry>,
   leafName: string,
 ): Map<string, ConcreteEntry> {
   const out = new Map<string, ConcreteEntry>();
-  for (const [compName, start] of merged) {
-    if (start.kind === "concrete") {
-      out.set(compName, start);
-      continue;
-    }
-    const hops: AliasEntry[] = [];
-    const seen = [compName];
-    let cur: MergedEntry = start;
-    while (cur.kind === "alias") {
-      hops.push(cur);
-      const target = merged.get(cur.aliasOf);
-      if (!target) {
-        throw new Error(
-          `Component '${seen[seen.length - 1]}' extends '${cur.aliasOf}', which is not defined in template '${leafName}'`,
-        );
-      }
-      if (seen.includes(cur.aliasOf)) {
-        throw new Error(`Alias cycle: ${[...seen, cur.aliasOf].join(" → ")}`);
-      }
-      seen.push(cur.aliasOf);
-      cur = target;
-    }
-    let defaults = { ...cur.defaults };
-    for (const hop of [...hops].reverse()) defaults = { ...defaults, ...hop.defaults };
-    const description =
-      hops.find((h) => h.description !== undefined)?.description ?? cur.description;
-    const example = hops.find((h) => h.example !== undefined)?.example ?? cur.example;
-    out.set(compName, {
-      kind: "concrete",
-      sourcePath: cur.sourcePath,
-      templateDir: cur.templateDir,
-      defaults,
-      ...(description !== undefined ? { description } : {}),
-      ...(example !== undefined ? { example } : {}),
-    });
+  for (const [compName, entry] of merged) {
+    out.set(
+      compName,
+      entry.kind === "concrete" ? entry : resolveAlias(compName, entry, merged, leafName),
+    );
   }
   return out;
 }
@@ -119,7 +144,18 @@ export async function resolveTemplate(
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
       if (override === null) {
-        // Tombstone — remove an inherited component from this point in the chain.
+        // Tombstone — remove an inherited component's *name* from this point in
+        // the chain. Aliases that resolve through it keep the implementation they
+        // reach now (frozen to a concrete entry), so hiding `callout` does not
+        // take `note`/`warning`/… down with it.
+        for (const [aliasName, aliasEntry] of mergedComponents) {
+          if (aliasEntry.kind === "alias" && aliasReaches(aliasEntry, compName, mergedComponents)) {
+            mergedComponents.set(
+              aliasName,
+              resolveAlias(aliasName, aliasEntry, mergedComponents, name),
+            );
+          }
+        }
         mergedComponents.delete(compName);
         continue;
       }

@@ -1,5 +1,5 @@
 name: aliasorphan
-description: "Fixture: removes callout while base aliases still point at it."
+description: "Fixture: removes callout; its aliases keep the implementation."
 extends: base
 components:
   callout: null

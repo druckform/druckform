@@ -35,11 +35,14 @@ re-declare every alias as a workaround.
   - A child giving the alias its own `source` turns it into a normal component
     (override wins, as today).
   - A tombstone (`note: null`) removes the alias.
+  - A tombstone of a target (`callout: null`) removes only that name: aliases
+    that reach it are frozen to the implementation they resolve to at that
+    point.
 - After the walk, resolve each alias by following `aliasOf` to a concrete entry:
   - `sourcePath` / `templateDir` come from the resolved target.
   - Defaults merge target → alias (each alias hop, outermost last).
   - `description` / `example` default to the target's when the alias has none.
-  - Errors: target missing at the end of the chain (e.g. tombstoned) →
+  - Errors: target missing at the end of the chain →
     `Component 'note' extends 'callout', which is not defined in template '<leaf>'`;
     an alias cycle → error naming the cycle.
 - The `extends unknown parent` check stays at declaration time (target must exist
@@ -52,7 +55,9 @@ re-declare every alias as a workaround.
   callout and the `warn` variant default (resolver unit test + a render test).
 - Child overrides `callout` *and* re-declares `note` with extra defaults → child
   callout, merged defaults.
-- Child tombstones `callout` while `note` still aliases it → clear error.
+- Child tombstones `callout` while `note` still aliases it → `note` keeps the
+  implementation it resolved to at that point (amended after an end-to-end
+  template showed the error broke a realistic "hide callout, keep aliases" case).
 - Existing `report` template (`infobox: extends base.infobox`) resolves unchanged.
 
 ## 2. Colour-name helper
