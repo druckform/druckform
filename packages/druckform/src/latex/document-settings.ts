@@ -5,7 +5,7 @@ export const LANGS: Readonly<Record<string, string>> = {
   en: "english",
   de: "ngerman",
   fr: "french",
-  es: "spanish",
+  es: "spanish,es-tabla", // es-tabla: "Tabla" rather than babel's default "Cuadro"
   it: "italian",
   nl: "dutch",
 };
@@ -37,11 +37,14 @@ export function documentSettings(frontmatter: Record<string, string>): DocumentS
   return { ...(babel !== undefined && { babel }), sectionNumbering, errors };
 }
 
-/** Engine core with the babel line inserted when `babel` is set; equals ENGINE_CORE otherwise. */
+/**
+ * Engine core with the babel line inserted when `babel` is set; equals ENGINE_CORE otherwise.
+ * `shorthands=off` keeps characters like `"`, `<`, `>`, `'` literal in prose.
+ */
 export function engineCore(babel?: string): string {
   if (!babel) return ENGINE_CORE;
   const fontspec = "\\usepackage{fontspec}";
-  return ENGINE_CORE.replace(fontspec, `${fontspec}\n\\usepackage[${babel}]{babel}`);
+  return ENGINE_CORE.replace(fontspec, `${fontspec}\n\\usepackage[shorthands=off,${babel}]{babel}`);
 }
 
 /** `\counterwithin` lines, or "" for global numbering. */

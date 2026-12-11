@@ -17,7 +17,7 @@ describe("documentSettings", () => {
       en: "english",
       de: "ngerman",
       fr: "french",
-      es: "spanish",
+      es: "spanish,es-tabla",
       it: "italian",
       nl: "dutch",
     });
@@ -50,7 +50,7 @@ describe("engineCore / numberingPreamble", () => {
   it("inserts babel between fontspec and hyperref", () => {
     const lines = engineCore("ngerman").split("\n");
     const i = lines.indexOf("\\usepackage{fontspec}");
-    expect(lines[i + 1]).toBe("\\usepackage[ngerman]{babel}");
+    expect(lines[i + 1]).toBe("\\usepackage[shorthands=off,ngerman]{babel}");
     expect(lines.indexOf("\\usepackage{hyperref}")).toBeGreaterThan(i + 1);
   });
 

@@ -49,7 +49,7 @@ describe("composer document shell", () => {
   it("emits babel and counterwithin for lang and figure-numbering", () => {
     const doc = parseMarkdownString("---\nlang: de\nfigure-numbering: section\n---\nBody.");
     const { tex } = composeDocument(doc, template, style, new Map(), "/a");
-    const babel = tex.indexOf("\\usepackage[ngerman]{babel}");
+    const babel = tex.indexOf("\\usepackage[shorthands=off,ngerman]{babel}");
     const within = tex.indexOf("\\counterwithin{figure}{section}\n\\counterwithin{table}{section}");
     expect(babel).toBeGreaterThan(tex.indexOf("\\usepackage{fontspec}"));
     expect(babel).toBeLessThan(tex.indexOf("\\usepackage{hyperref}"));

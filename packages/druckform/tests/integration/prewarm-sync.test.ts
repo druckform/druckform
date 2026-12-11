@@ -60,7 +60,13 @@ describe("component preamble ↔ prewarm sync", () => {
     const prewarmTex = fs.readFileSync(PREWARM_TEX, "utf8");
     const match = prewarmTex.match(/\\usepackage\[([^\]]*)\]\{babel\}/);
     const options = (match?.[1] ?? "").split(",").map((o) => o.trim());
-    expect([...options].sort()).toEqual(Object.values(LANGS).sort());
+    // Same option form the composer emits: shorthands off, then the language options.
+    expect(options[0]).toBe("shorthands=off");
+    expect([...options.slice(1)].sort()).toEqual(
+      Object.values(LANGS)
+        .flatMap((o) => o.split(","))
+        .sort(),
+    );
     // The last babel option is the main language: keep the warm document English.
     expect(options.at(-1)).toBe("english");
   });
