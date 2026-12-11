@@ -80,3 +80,20 @@ describe("draft note", () => {
     expect(tex).not.toContain("\\druckTodoBox");
   });
 });
+
+describe("todo robustness", () => {
+  it("defines the box as a robust command with a PDF-string alternative", () => {
+    const tex = compose("x :todo[a]", internal);
+    expect(tex).toContain("\\DeclareRobustCommand{\\druckTodoBox}");
+    expect(tex).toContain("\\texorpdfstring");
+    expect(tex).toContain("\\newif\\ifdruckTodoQuiet");
+    expect(tex).toContain("\\ifdruckTodoQuiet\\else");
+  });
+
+  it("keeps the box inside a heading's argument and escapes special characters", () => {
+    const tex = body(compose("# Plan :todo[check scope]{who=ana}", internal));
+    expect(tex).toContain("Plan \\druckTodoBox{ana}{check scope}");
+    const odd = body(compose(':todo[fix `x_y`]{who="a_b & c"}', internal));
+    expect(odd).toContain("\\druckTodoBox{a\\_b \\& c}{fix \\texttt{x\\_y}}");
+  });
+});
