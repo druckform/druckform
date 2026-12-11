@@ -4,6 +4,7 @@ import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { stripEngineAttrs } from "../parse/visibility.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
+import { escapeTeX } from "../sdk/tex.js";
 import type {
   ASTNode,
   DocumentLayout,
@@ -207,8 +208,22 @@ export function composeDocument(
     // An include is only a container for the included file's nodes.
     // `internal` and `draft` blocks are visibility markers: transparent once the
     // render path has filtered the tree (a hidden one never reaches here).
-    if (block.name === "include" || block.name === "internal" || block.name === "draft") {
+    if (block.name === "include" || block.name === "internal") {
       return renderNodes(block.children);
+    }
+    if (block.name === "draft") {
+      const children = renderNodes(block.children);
+      const note = block.params.note?.trim();
+      const todo = template.components.todo;
+      if (note && todo && visibility.profile === "internal" && visibility.includeDrafts) {
+        const marker = todo.def.render(
+          { ...todo.defaults, who: "draft" },
+          escapeTeX(note),
+          ctxFor(todo),
+        );
+        return `${marker}\n\n${children}`;
+      }
+      return children;
     }
     if (block.name === "raw") {
       return block.params.format === "latex" ? (block.rawBody ?? "") : "";

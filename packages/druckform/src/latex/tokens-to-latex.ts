@@ -208,6 +208,8 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         ) {
           break;
         }
+        // Todos are internal working notes: never reach a client render, whatever the template defines.
+        if (name === "todo" && opts.ctx.profile === "client") break;
         if (name === "raw") {
           out +=
             params.format === "latex" ? ((c.meta as { rawContent?: string }).rawContent ?? "") : "";
