@@ -37,12 +37,12 @@ describe("todo", () => {
   const src = "Check :todo[the **numbers**]{who=ana} now";
 
   it("renders a todo box in the internal profile", () => {
-    expect(compose(src, internal)).toContain("\\druckTodo{ana}{the \\textbf{numbers}}");
+    expect(compose(src, internal)).toContain("\\druckTodoBox{ana}{the \\textbf{numbers}}");
   });
 
   it("drops a todo in the client profile", () => {
     const tex = body(compose(src, client));
-    expect(tex).not.toContain("\\druckTodo");
+    expect(tex).not.toContain("\\druckTodoBox");
     expect(tex).not.toContain("numbers");
   });
 });
@@ -64,19 +64,19 @@ describe("draft note", () => {
 
   it("precedes the draft body in internal with drafts included", () => {
     const tex = body(compose(src, internalDrafts));
-    expect(tex).toContain("\\druckTodo{draft}{verify figures}");
-    expect(tex.indexOf("\\druckTodo{draft}")).toBeLessThan(tex.indexOf("Body"));
+    expect(tex).toContain("\\druckTodoBox{draft}{verify figures}");
+    expect(tex.indexOf("\\druckTodoBox{draft}")).toBeLessThan(tex.indexOf("Body"));
   });
 
   it("shows no marker in client with drafts included", () => {
     const tex = body(compose(src, clientDrafts));
     expect(tex).toContain("Body");
-    expect(tex).not.toContain("\\druckTodo");
+    expect(tex).not.toContain("\\druckTodoBox");
   });
 
   it("shows neither without drafts", () => {
     const tex = body(compose(src, internal));
     expect(tex).not.toContain("Body");
-    expect(tex).not.toContain("\\druckTodo");
+    expect(tex).not.toContain("\\druckTodoBox");
   });
 });
