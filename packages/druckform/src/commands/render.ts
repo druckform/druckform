@@ -5,8 +5,10 @@ import { prerenderDiagrams } from "../diagram/pre-render.js";
 import { composeDocument } from "../latex/composer.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
+import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { parseDocument } from "../parse/parser.js";
 import type {
+  Finding,
   ParsedDocument,
   RenderContract,
   ResolvedTemplate,
@@ -17,6 +19,7 @@ import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
 import { loadStyle } from "../style/validate.js";
 import { loadAllTemplates } from "../template/loader.js";
 import { resolveTemplate } from "../template/resolver.js";
+import { formatFinding } from "./finding-format.js";
 
 // When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
 // When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
@@ -25,7 +28,26 @@ const BUNDLED_TEMPLATES = fs.existsSync(_t1)
   ? _t1
   : path.resolve(new URL("../templates", import.meta.url).pathname);
 
+/** Attach parse-time warnings to a contract (only when there are any). */
+function withWarnings(contract: RenderContract, doc: ParsedDocument): RenderContract {
+  return doc.findings.length > 0 ? { ...contract, warnings: doc.findings } : contract;
+}
+
 export async function renderToFile(
+  doc: ParsedDocument,
+  resolved: ResolvedTemplate,
+  styleConfig: StyleConfig,
+  assetsDir: string,
+  outPdf: string,
+  diagramSkinBase: string,
+): Promise<RenderContract> {
+  return withWarnings(
+    await renderToFileInner(doc, resolved, styleConfig, assetsDir, outPdf, diagramSkinBase),
+    doc,
+  );
+}
+
+async function renderToFileInner(
   doc: ParsedDocument,
   resolved: ResolvedTemplate,
   styleConfig: StyleConfig,
@@ -61,13 +83,17 @@ export async function renderToFile(
       ));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const finding: Finding =
+        err instanceof DocumentError
+          ? documentErrorToFinding(err)
+          : { severity: "error", component: "document", message };
       return {
         schemaVersion: "1",
         status: "error",
         pdf: null,
         error: {
           summary: message,
-          findings: [{ severity: "error", component: "document", message }],
+          findings: [finding],
         },
       };
     }
@@ -77,7 +103,11 @@ export async function renderToFile(
     if (ok) {
       return { schemaVersion: "1", status: "ok", pdf: outPdf };
     }
-    const findings = mapErrors(log, sourceMap);
+    const findings = mapErrors(
+      log,
+      sourceMap,
+      doc.rootFile ? path.dirname(doc.rootFile) : undefined,
+    );
     return {
       schemaVersion: "1",
       status: "error",
@@ -97,7 +127,23 @@ export async function renderCommand(
   outPdf: string,
   json: boolean,
 ): Promise<void> {
-  const doc = parseDocument(inFile);
+  let doc: ParsedDocument;
+  try {
+    doc = parseDocument(inFile);
+  } catch (err) {
+    if (!(err instanceof DocumentError)) throw err;
+    const finding = documentErrorToFinding(err);
+    emitResult(
+      {
+        schemaVersion: "1",
+        status: "error",
+        pdf: null,
+        error: { summary: err.message, findings: [finding] },
+      },
+      json,
+    );
+    process.exit(1);
+  }
   const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
 
   // Template: explicit --template wins; otherwise the document's frontmatter.
@@ -106,11 +152,12 @@ export async function renderCommand(
     emitError(
       "No template specified — pass --template or set 'template' in the document frontmatter.",
       json,
+      doc,
     );
     process.exit(1);
   }
   if (!all.has(templateName)) {
-    emitError(`Template not found: '${templateName}'`, json);
+    emitError(`Template not found: '${templateName}'`, json, doc);
     process.exit(1);
   }
 
@@ -132,17 +179,20 @@ export async function renderCommand(
   if (contract.status === "error") process.exit(1);
 }
 
-function emitError(message: string, json: boolean): void {
+function emitError(message: string, json: boolean, doc: ParsedDocument): void {
   emitResult(
-    {
-      schemaVersion: "1",
-      status: "error",
-      pdf: null,
-      error: {
-        summary: message,
-        findings: [{ severity: "error", component: "template", message }],
+    withWarnings(
+      {
+        schemaVersion: "1",
+        status: "error",
+        pdf: null,
+        error: {
+          summary: message,
+          findings: [{ severity: "error", component: "template", message }],
+        },
       },
-    },
+      doc,
+    ),
     json,
   );
 }
@@ -150,15 +200,13 @@ function emitError(message: string, json: boolean): void {
 function emitResult(contract: RenderContract, json: boolean): void {
   if (json) {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
-  } else {
-    if (contract.status === "ok") {
-      console.log(`✓ PDF written to ${contract.pdf}`);
-    } else {
-      console.error(`✗ ${contract.error?.summary}`);
-      for (const f of contract.error?.findings ?? []) {
-        const loc = f.line ? `:${f.line}` : "";
-        console.error(`  [${f.severity}] ${f.component}${loc}: ${f.message}`);
-      }
-    }
+    return;
   }
+  if (contract.status === "ok") {
+    console.log(`\u2713 PDF written to ${contract.pdf}`);
+  } else {
+    console.error(`\u2717 ${contract.error?.summary}`);
+    for (const f of contract.error?.findings ?? []) console.error(`  ${formatFinding(f)}`);
+  }
+  for (const w of contract.warnings ?? []) console.error(`  ${formatFinding(w)}`);
 }

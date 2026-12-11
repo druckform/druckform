@@ -1,0 +1,6 @@
+name: reservedinclude
+description: "Fixture: a component named after a reserved directive."
+extends: base
+components:
+  include:
+    source: components/include.component.yaml

@@ -120,6 +120,45 @@ Nested content.
 :::
 ```
 
+## Multi-file documents
+
+A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:
+
+```markdown
+---
+title: Handbook
+---
+
+::include[01-intro.md]
+
+::include[chapters/body.md]{shift=1}
+```
+
+The same include can be written as an Obsidian embed, on a line of its own between blank lines:
+
+```markdown
+![[01-intro]]
+
+![](chapters/body.md)
+```
+
+`![[name]]` adds `.md` when the name has no extension. An embed is an include only when it is the only thing on its line.
+
+Rules:
+- Paths are relative to the file that contains the include, not to the root.
+- `shift=N` adds N to every heading level of the included file (clamped to 1..6) and stacks through nested includes. Only `#` headings shift; setext headings (underlined) cannot, and produce a warning.
+- Only the root file's frontmatter is used. Frontmatter in an included file is ignored, with a warning.
+- Including the same file twice works but produces a warning.
+- Include cycles and nesting deeper than 10 levels are errors, as is a missing file.
+- `include` is a reserved directive name; it cannot be a component name.
+- HTML comments (`<!-- ... -->`) are removed before rendering, in every file. They are kept inside fenced code, inline code and `:::raw` bodies.
+
+These stay plain text and are not includes: `![[name|alias]]`, `![[name#heading]]`, an embed sharing a line with other text, and an embed inside a fenced code block.
+
+Findings carry the file they came from, relative to the root file's directory, and print as `component file:line`, for example `document chapters/body.md:12`. In `--json` output the finding has a `file` field, and parse-time warnings appear in the render contract's `warnings` array.
+
+`druck lint` exits non-zero only for findings with severity `error`. Pass `--strict` to make warnings fail as well.
+
 ## Admonitions
 
 `base` ships a `callout` component with friendly aliases for the common variants — all container form, all take a required `title` and an optional `accent` (a style token name overriding the variant's colour):
@@ -236,7 +275,7 @@ All color values must be `#RRGGBB` (6 hex digits). The `tokens` block is require
 
 `druck render`/`druck lint` exit non-zero and report findings on failure (or with `--json`, emit a `LintContract`/`RenderContract` with `ok: false` / `status: "error"`).
 
-Each finding has `{ severity, component, message, line? }` — `line` is the source line in `document.md`.
+Each finding has `{ severity, component, message, file?, line? }`. `line` is the source line; `file` is set for multi-file documents and is relative to the root document's directory. Text output shows `component file:line` when `file` is set, else `component:line`. `druck lint` fails only on `error` findings; add `--strict` to fail on warnings too. Render contracts list parse-time warnings under `warnings`.
 
 Common errors:
 - Missing required param → `druck lint` catches this before LaTeX runs

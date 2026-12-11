@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
+import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import type {
   DocumentLayout,
   Finding,
@@ -198,6 +199,18 @@ const BUNDLED_TEMPLATES = fs.existsSync(_t1)
   ? _t1
   : path.resolve(new URL("../templates", import.meta.url).pathname);
 
+function checkReservedNames(resolved: ResolvedTemplate, findings: Finding[]): void {
+  for (const name of Object.keys(resolved.components)) {
+    if (RESERVED_DIRECTIVES.has(name)) {
+      findings.push({
+        severity: "error",
+        component: name,
+        message: `'${name}' is a reserved directive name and cannot be used for a component`,
+      });
+    }
+  }
+}
+
 function checkMeta(resolved: ResolvedTemplate, findings: Finding[]): void {
   for (const [name, entry] of Object.entries(resolved.components)) {
     if (!entry.def.meta?.name) {
@@ -244,6 +257,7 @@ export async function doctorCommand(template: string, json: boolean): Promise<vo
   }
 
   if (resolved) {
+    checkReservedNames(resolved, findings);
     checkMeta(resolved, findings);
     checkDeclarativeSlots(resolved, findings);
     checkTsSource(resolved, findings);

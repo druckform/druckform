@@ -1,4 +1,6 @@
 import os from "node:os";
+import path from "node:path";
+import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
 import type {
@@ -53,6 +55,8 @@ export function composeDocument(
   workDir: string = os.tmpdir(),
 ): ComposeResult {
   const sourceMap: SourceMap = new Map();
+  // Directory images and errors are reported relative to; unknown for string input.
+  const rootDir = doc.rootFile ? path.dirname(doc.rootFile) : undefined;
 
   const frontmatter = applyFrontmatterDefaults(template.frontmatter, doc.frontmatter ?? {});
 
@@ -122,11 +126,20 @@ export function composeDocument(
 
   let lineCounter = 0;
 
-  function trackLines(content: string, componentName: string, sourceLine: number): void {
+  function trackLines(
+    content: string,
+    componentName: string,
+    sourceLine: number,
+    sourceFile?: string,
+  ): void {
     const newLines = content.split("\n");
     for (let i = 0; i < newLines.length; i++) {
       lineCounter++;
-      sourceMap.set(lineCounter + PREAMBLE_LINES, { componentName, sourceLine });
+      sourceMap.set(lineCounter + PREAMBLE_LINES, {
+        componentName,
+        sourceLine,
+        ...(sourceFile ? { sourceFile } : {}),
+      });
     }
   }
 
@@ -156,30 +169,48 @@ export function composeDocument(
       }
       // mdToLatex escapes user text; the placeholder is letters+digits only, so it
       // passes through escapeTeX unaltered and the replaceAll below matches.
-      let latex = mdToLatex(text, { template, ctx: shellCtx, assetsRoot });
+      let latex = mdToLatex(text, {
+        template,
+        ctx: shellCtx,
+        assetsRoot,
+        ...(node.sourceFile ? { sourceFile: node.sourceFile } : {}),
+        ...(rootDir ? { rootDir } : {}),
+      });
       // Replace placeholders with actual LaTeX after escaping
       for (const [placeholder, latexCmd] of placeholders) {
         latex = latex.replaceAll(placeholder, latexCmd);
       }
-      trackLines(latex, "text", node.sourceLine);
+      trackLines(latex, "text", node.sourceLine, node.sourceFile);
       return latex;
     }
 
     // Component node
     const { block } = node;
+    const blockFile =
+      rootDir !== undefined && block.sourceFile !== undefined
+        ? path.relative(rootDir, block.sourceFile).split(path.sep).join("/")
+        : undefined;
     if (block.name === "document" || block.name.startsWith("block:")) {
-      throw new Error(
+      throw new DocumentError(
         `Component '${block.name}' is renderer-internal and cannot be used as a ::: block ` +
           `(line ${block.sourceLine})`,
+        blockFile,
+        block.sourceLine,
       );
     }
+    // An include is only a container for the included file's nodes.
+    if (block.name === "include") return renderNodes(block.children);
     if (block.name === "raw") {
       return block.params.format === "latex" ? (block.rawBody ?? "") : "";
     }
 
     const entry = template.components[block.name];
     if (!entry) {
-      throw new Error(`Unknown component '${block.name}' at line ${block.sourceLine}`);
+      throw new DocumentError(
+        `Unknown component '${block.name}' at line ${block.sourceLine}`,
+        blockFile,
+        block.sourceLine,
+      );
     }
 
     // Render children first (children track their own lines)
@@ -202,6 +233,7 @@ export function composeDocument(
       sourceMap.set(lineCounter + PREAMBLE_LINES, {
         componentName: block.name,
         sourceLine: block.sourceLine,
+        ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
       });
     }
 

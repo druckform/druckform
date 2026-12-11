@@ -10,6 +10,8 @@ export interface Finding {
   component: string;
   message: string;
   line?: number;
+  /** Source file, relative to the root document's directory. */
+  file?: string;
 }
 
 export interface TemplatesContract {
@@ -51,6 +53,7 @@ export interface RenderContract {
   status: "ok" | "error";
   pdf: string | null;
   error?: { summary: string; findings: Finding[] };
+  warnings?: Finding[];
 }
 
 // ── Style ───────────────────────────────────────────────────────────────────
@@ -247,17 +250,24 @@ export interface ComponentBlock {
   children: ASTNode[];
   sourceLine: number;
   form: "leaf" | "container";
+  /** Absolute path of the file this block came from; absent for string input. */
+  sourceFile?: string;
   /** For the reserved `raw` directive: verbatim body (not markdown-parsed). */
   rawBody?: string;
 }
 
 export type ASTNode =
-  | { type: "text"; content: string; sourceLine: number }
+  | { type: "text"; content: string; sourceLine: number; sourceFile?: string }
   | { type: "component"; block: ComponentBlock };
 
 export interface ParsedDocument {
   nodes: ASTNode[];
   frontmatter: Record<string, string>;
+  /** Absolute path of the root document; absent for string input. */
+  rootFile?: string;
+  /** Absolute, unique paths of all files read, root first. */
+  files: string[];
+  findings: Finding[];
 }
 
 // ── LaTeX source map ─────────────────────────────────────────────────────────
@@ -265,6 +275,7 @@ export interface ParsedDocument {
 export interface SourceMapEntry {
   componentName: string;
   sourceLine: number; // line in source .md
+  sourceFile?: string; // absolute path of that .md, when known
 }
 
 export type SourceMap = Map<number, SourceMapEntry>; // .tex line number → source

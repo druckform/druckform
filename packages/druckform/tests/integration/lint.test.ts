@@ -92,4 +92,91 @@ describe("lint integration", () => {
 
     vi.restoreAllMocks();
   });
+
+  describe("multi-file documents", () => {
+    const MULTI = path.join(FIXTURES, "documents/multi");
+
+    async function run(file: string, strict = false) {
+      const writes: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+        writes.push(String(s));
+        return true;
+      });
+      const exits: number[] = [];
+      vi.spyOn(process, "exit").mockImplementation((n) => {
+        exits.push(n ?? 0);
+        throw new Error("exit");
+      });
+      try {
+        await lintCommand("base", path.join(MULTI, file), undefined, true, strict);
+      } catch {
+        // process.exit mocked
+      }
+      vi.restoreAllMocks();
+      return { out: JSON.parse(writes.join("")), exits };
+    }
+
+    it("passes with warnings only", async () => {
+      const { out, exits } = await run("index.md");
+      expect(out.ok).toBe(true);
+      expect(exits).toEqual([]);
+      expect(out.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: "warning",
+            message: expect.stringContaining("frontmatter of 02-body.md ignored"),
+          }),
+        ]),
+      );
+    });
+
+    it("fails on warnings with strict", async () => {
+      const { out, exits } = await run("index.md", true);
+      expect(out.ok).toBe(false);
+      expect(exits[0]).toBe(1);
+    });
+
+    it("reports include errors with file", async () => {
+      const { out, exits } = await run("missing.md");
+      expect(out.ok).toBe(false);
+      expect(out.findings[0]).toMatchObject({ component: "document", file: "missing.md" });
+      expect(exits[0]).toBe(1);
+    });
+
+    it("prints warnings as file:line in text mode", async () => {
+      const errs: string[] = [];
+      vi.spyOn(console, "error").mockImplementation((...a) => {
+        errs.push(a.join(" "));
+      });
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      await lintCommand("base", path.join(MULTI, "index.md"), undefined, false);
+      vi.restoreAllMocks();
+      expect(errs.join("\n")).toMatch(
+        /\[warning\] include index\.md:\d+: frontmatter of 02-body\.md ignored/,
+      );
+    });
+  });
+
+  it("reports component errors in an included file with that file and line", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/multi/badcomp.md"), undefined, true),
+    ).rejects.toThrow("exit");
+
+    const out = JSON.parse(writes.join(""));
+    expect(out.findings[0]).toMatchObject({
+      component: "nosuch",
+      file: "sub/b.md",
+      line: 3,
+    });
+    vi.restoreAllMocks();
+  });
 });
