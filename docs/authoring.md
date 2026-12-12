@@ -345,6 +345,21 @@ Forces a page break. Leaf form, no params.
 ::pagebreak
 ```
 
+### `landscape`
+
+Container. Rotates the enclosed content onto landscape pages, for wide tables or diagrams.
+
+```markdown
+:::landscape
+A wide table or diagram.
+:::
+```
+
+- Each block starts and ends on a new page. The content can run over several landscape pages.
+- Viewers and printers turn the page (the PDF carries a `/Rotate` flag). Headers and footers stay in their portrait position.
+- Images, diagrams and tables size to the landscape page automatically.
+- `:::landscape` must be at top level. Nesting it inside another component is an error in `druck lint` and stops `druck render` with that error. The transparent `internal` and `draft` containers are the exception.
+
 ### `pullquote`
 
 Emphasised quotation, optionally attributed. Container form.
@@ -515,6 +530,12 @@ Only the first such paragraph after a table is consumed, and it prints nothing. 
 `druck lint` and render report these problems. Errors: `widths` with the wrong number of values, and `widths` with non-positive numbers. Warnings: an `#id` without a caption, an unknown attribute key, and `:ref{kind=tab}` to an id that is not a table.
 
 Frontmatter `table-numeric-align: "true"` applies `.numeric` to every table in the document.
+
+### Long tables
+
+Base tables break across pages. The header row repeats on every page, and the caption appears once, above the first page; the table is listed once in the list of tables. Widths, `.compact` and `.numeric` work as before. The space around a table is `\medskipamount`, and tables are no longer indented.
+
+Inside a box (pull quote, figure, minipage) a table does not break across pages. A footnote in a header cell repeats on every page, so avoid footnotes in header cells. To put a wide table on landscape pages, wrap it in [`:::landscape`](#landscape).
 
 ## Document language and numbering
 

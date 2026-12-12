@@ -81,6 +81,8 @@ That's the whole loop — `render` writes the PDF directly to `--out`; there is 
 
 - Table attribute line: a paragraph with only `{ ... }` right after a table (blank line between) sets `caption="..."`, `#id`, `widths="1,3,1"` (relative column weights), `.compact` and `.numeric` (right-align numeric columns). The line prints nothing. Reference a captioned table with `:ref[id]{kind=tab}`.
 - Frontmatter `lang: de` (also `en`, `fr`, `es`, `it`, `nl`) sets LaTeX's generated labels via babel (shorthands off, so `"` and `<<` print as typed); `figure-numbering: section` numbers figures and tables per section ("2.1"); `table-numeric-align: "true"` right-aligns numeric columns in every table.
+- Base tables break across pages (header row repeats, caption once above the first page); inside a box such as a pull quote or figure they do not. Avoid footnotes in header cells (they repeat on every page).
+- `:::landscape` ... `:::` puts wide content on landscape pages (each block starts and ends on a new page; images, diagrams and tables fit automatically). Top level only: nesting it in another component is a lint and render error.
 - `::list-of-figures` and `::list-of-tables` insert the lists (captioned items only).
 - Lint errors: unknown `lang`, bad `figure-numbering`, `widths` count mismatch or non-positive; warnings: `#id` without caption, unknown table key, unresolved `kind=tab` reference. Details in `docs/authoring.md`.
 

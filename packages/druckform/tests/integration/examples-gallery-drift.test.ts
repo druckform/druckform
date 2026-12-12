@@ -21,6 +21,7 @@ const HEADINGS: Record<string, string> = {
   "list-of-figures": "## list-of-figures",
   "list-of-tables": "## list-of-tables",
   pagebreak: "## pagebreak",
+  landscape: "## landscape",
   pullquote: "## pullquote",
   deflist: "## deflist",
   metadata: "## metadata",
