@@ -1194,6 +1194,18 @@ emits: |
 
 `geometry` is loaded **bare** (no options) as part of the engine core; page size and margins are applied afterwards via `\geometry{…}`, compiled from the style's `page` tokens (see [§4.1](#41-anatomy)/[§4.2](#42-what-each-token-compiles-to)). A shell wanting different page setup than the style tokens provide should call `\geometry{...}` itself — never `\usepackage[...]{geometry}` again, which raises LaTeX's "Option clash for package geometry" because the package is already loaded. `druck doctor` flags this (see [§10 Common errors](#common-errors)).
 
+#### Landscape hook
+
+The engine core defines `\druckLandscapeHook` as empty. It runs right after `\begin{landscape}` of every `:::landscape` block. A template or document shell can redefine it, for example to drop the header and footer on landscape pages:
+
+```latex
+\renewcommand{\druckLandscapeHook}{\thispagestyle{empty}}
+```
+
+#### Page breaking of tables
+
+Base tables use `xltabular` and break across pages. A template that overrides `block:table` decides page breaking for itself: nothing in the engine forces a table to break or to stay together.
+
 ### 6.6 Validate a template with `druck doctor`
 
 Before rendering, run `druck doctor -t <name>` to validate all components and config in a template without needing a document or style file:

@@ -49,6 +49,8 @@ export const ENGINE_CORE = [
   // page. A document shell may \\renewcommand either to tune the cap.
   "\\newcommand{\\druckDiagramMaxHeight}{0.82\\textheight}",
   "\\newcommand{\\druckImageMaxHeight}{0.82\\textheight}",
+  // Runs at the start of every :::landscape block. A document shell may \\renewcommand it.
+  "\\newcommand{\\druckLandscapeHook}{}",
   // Prefix of the page reference after an internal link (frontmatter xref-page).
   "\\newcommand{\\druckPageRefText}{p.}",
 ].join("\n");

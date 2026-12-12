@@ -1,0 +1,17 @@
+name: landscape
+description: "Rotate the enclosed content onto landscape pages."
+form: container
+params: {}
+slots:
+  children: true
+preamble: |
+  \usepackage{pdflscape}
+emits: |
+  \begin{landscape}
+  \druckLandscapeHook
+  {{children}}
+  \end{landscape}
+example: |
+  :::landscape
+  A wide table or diagram.
+  :::

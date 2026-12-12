@@ -522,3 +522,36 @@ describe("lint table attributes", () => {
     );
   });
 });
+
+describe("lint nested landscape", () => {
+  it("nested landscape is a lint error", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/nested-landscape.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(exits).toEqual([1]);
+    expect(out.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: "error",
+          component: "landscape",
+          message:
+            "landscape must be at the top level of the document (it is inside 'callout'); move it to the top level",
+          file: "nested-landscape.md",
+          line: 4,
+        }),
+      ]),
+    );
+  });
+});
