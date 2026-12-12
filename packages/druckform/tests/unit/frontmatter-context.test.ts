@@ -19,6 +19,7 @@ describe("frontmatter exposed to components", () => {
       token: (n) => `\\${n}`,
       style: { colors: {}, fonts: {}, spacing: {} },
       frontmatter: { title: "A&B" },
+      frontmatterData: {},
       profile: "client",
       includeDrafts: false,
       templateDir: "/test/template",

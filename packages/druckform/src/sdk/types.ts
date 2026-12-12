@@ -51,6 +51,9 @@ export interface Visibility {
   includeDrafts: boolean;
 }
 
+/** A parsed YAML frontmatter value: scalars are strings, as written. */
+export type FrontmatterValue = string | FrontmatterValue[] | { [key: string]: FrontmatterValue };
+
 export type SettingSource = "flag" | "frontmatter" | "default";
 
 /** The resolved profile and where each setting came from (reported in contracts). */
@@ -131,6 +134,11 @@ export interface RenderCtx {
   style: StyleTokens;
   /** Document frontmatter values (with template-schema defaults applied), e.g. title/author. */
   frontmatter: Record<string, string>;
+  /**
+   * Structured frontmatter (template defaults applied): lists and maps are kept,
+   * scalars stay as written. `frontmatter` holds only the scalar view.
+   */
+  frontmatterData: Record<string, FrontmatterValue>;
   /** The visibility profile this render targets. */
   profile: Profile;
   /** Whether draft content is included in this render. */
@@ -306,6 +314,8 @@ export type ASTNode =
 export interface ParsedDocument {
   nodes: ASTNode[];
   frontmatter: Record<string, string>;
+  /** Structured frontmatter (lists/maps kept); absent for hand-built documents. */
+  frontmatterData?: Record<string, FrontmatterValue>;
   /** Absolute path of the root document; absent for string input. */
   rootFile?: string;
   /** Absolute, unique paths of all files read, root first. */

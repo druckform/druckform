@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
-import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import {
   isHidden,
   isTodoDirective,
@@ -76,6 +76,11 @@ export function composeDocument(
 
   const frontmatter = applyFrontmatterDefaults(template.frontmatter, doc.frontmatter ?? {});
 
+  const frontmatterData = applyFrontmatterDataDefaults(
+    template.frontmatter,
+    doc.frontmatterData ?? {},
+  );
+
   const baseCtx = {
     token: (name: string) => tokenMacro(name),
     color: (name: string) => colorName(name, styleConfig.tokens.colors ?? {}),
@@ -86,6 +91,7 @@ export function composeDocument(
       page: styleConfig.tokens.page ?? {},
     },
     frontmatter,
+    frontmatterData,
     profile: visibility.profile,
     includeDrafts: visibility.includeDrafts,
   };

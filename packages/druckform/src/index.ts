@@ -4,6 +4,7 @@ export { tokenRef } from "./sdk/token-ref.js";
 export { z } from "zod";
 export type {
   Finding,
+  FrontmatterValue,
   Profile,
   ProfileInfo,
   Visibility,
