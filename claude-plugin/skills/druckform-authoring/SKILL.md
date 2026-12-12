@@ -67,6 +67,8 @@ Components are invoked via generic directives, one syntax with three forms by co
 
 **Portability:** the syntax follows the CommonMark generic-directives convention (micromark/remark-directive compatible) so the same document could later be opened by an Obsidian plugin — not part of druckform today.
 
+**Structured frontmatter and PDF metadata:** `ctx.frontmatter` stays a flat string map (values as written; a list of plain values joined with `, `). Lists of maps and nested maps are in `ctx.frontmatterData` (`FrontmatterValue`, exported from `@druckform/core`); `base`'s `::changelog` reads `ctx.frontmatterData.changelog`. The engine sets the PDF Title/Author/Subject/Keywords/language from the frontmatter with `\hypersetup` before style and component preambles, so a template overrides it with its own `\hypersetup`.
+
 ## TypeScript Component Contract
 
 A `.ts` component **must** export three names (four if it needs a preamble):

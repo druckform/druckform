@@ -204,7 +204,7 @@ Body
 
 `callout` itself also takes a `variant` param (`info`|`tip`|`warn`|`danger`) if invoked directly instead of through an alias. `infobox` is a back-compat alias (`variant="info"`) kept for older documents.
 
-`base` also ships `figure` (captioned container, `caption` + optional `id`), `ref` (inline cross-reference, `:ref[id]`), `pagebreak` (leaf, no params), `pullquote` (container, optional `attribution`/`accent`), `deflist` and `metadata` (leaf key/value blocks, `pairs="Key=Value; …"`), `badge` (inline, `:badge[TEXT]`) and `footnote` (inline, `word:footnote[note text]`). Run `druck components -t base --json` for the authoritative param list and each one's `example` field.
+`base` also ships `figure` (captioned container, `caption` + optional `id`), `ref` (inline cross-reference, `:ref[id]`), `pagebreak` (leaf, no params), `pullquote` (container, optional `attribution`/`accent`), `deflist` and `metadata` (leaf key/value blocks, `pairs="Key=Value; …"`), `badge` (inline, `:badge[TEXT]`) and `footnote` (inline, `word:footnote[note text]`). `base` also ships `::changelog` (leaf, no params needed): a version table from the frontmatter `changelog:` list (entries with `version`, `change`, optional `date`, `author`; quote texts containing `#`). The PDF Title, Author, Subject, Keywords and language are set from the frontmatter `title`, `author`, `subtitle`, `keywords`, `lang`. Frontmatter values are kept exactly as written (`version: 1.0` stays `"1.0"`). Run `druck components -t base --json` for the authoritative param list and each one's `example` field.
 
 Run `druck components -t <template>` to get each component's exact parameter names, types, required status, and a working example.
 
