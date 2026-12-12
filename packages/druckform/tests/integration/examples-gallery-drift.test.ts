@@ -24,6 +24,7 @@ const HEADINGS: Record<string, string> = {
   landscape: "## landscape",
   pullquote: "## pullquote",
   deflist: "## deflist",
+  changelog: "## changelog",
   metadata: "## metadata",
   badge: "## badge",
   footnote: "## footnote",

@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
-import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import {
   isHidden,
   isTodoDirective,
@@ -22,7 +22,12 @@ import type {
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
-import { documentSettings, engineCore, numberingPreamble } from "./document-settings.js";
+import {
+  documentSettings,
+  engineCore,
+  numberingPreamble,
+  pdfMetadata,
+} from "./document-settings.js";
 import { buildHeadingIndex } from "./heading-index.js";
 import { mdToLatex } from "./md-to-latex.js";
 
@@ -76,6 +81,11 @@ export function composeDocument(
 
   const frontmatter = applyFrontmatterDefaults(template.frontmatter, doc.frontmatter ?? {});
 
+  const frontmatterData = applyFrontmatterDataDefaults(
+    template.frontmatter,
+    doc.frontmatterData ?? {},
+  );
+
   const baseCtx = {
     token: (name: string) => tokenMacro(name),
     color: (name: string) => colorName(name, styleConfig.tokens.colors ?? {}),
@@ -86,6 +96,7 @@ export function composeDocument(
       page: styleConfig.tokens.page ?? {},
     },
     frontmatter,
+    frontmatterData,
     profile: visibility.profile,
     includeDrafts: visibility.includeDrafts,
   };
@@ -143,7 +154,8 @@ export function composeDocument(
   if (settings.errors.length > 0)
     throw new Error(settings.errors[0] ?? "invalid document settings");
   const numbering = numberingPreamble(settings.sectionNumbering);
-  const head = `\\documentclass{${documentclass}}\n${engineCore(settings.babel)}${numbering ? `\n${numbering}` : ""}`;
+  const metadata = pdfMetadata(frontmatter);
+  const head = `\\documentclass{${documentclass}}\n${engineCore(settings.babel)}${numbering ? `\n${numbering}` : ""}${metadata ? `\n${metadata}` : ""}`;
   const full = `${head}\n${shell}`;
   const markerIdx = full.indexOf(BODY_MARKER);
   if (markerIdx < 0) {

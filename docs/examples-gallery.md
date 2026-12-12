@@ -142,6 +142,16 @@ From `base`'s `components/metadata.ts` (`meta.example`):
 ::metadata{pairs="Client=Acme GmbH; Date=2026-08-17; Status=Draft"}
 ```
 
+## changelog
+
+From `base`'s `components/changelog.ts` (`meta.example`):
+
+```
+::changelog
+```
+
+The table comes from the frontmatter `changelog:` list (see `docs/authoring.md`).
+
 ## badge
 
 From `base`'s `components/badge.component.yaml` (`example`):

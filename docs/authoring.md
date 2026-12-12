@@ -551,6 +551,66 @@ figure-numbering: section
 ---
 ```
 
+## Frontmatter values, PDF metadata and the changelog
+
+Frontmatter values arrive exactly as written: `version: 1.0` is `"1.0"`, `version: 1.10` is `"1.10"`, and an unquoted `date: 2026-12-11` stays `"2026-12-11"`. Quote a value to be sure of that. Only plain (unquoted) `true`/`True`/`TRUE` and `false`/`False`/`FALSE` become `"true"`/`"false"`. A plain empty value, `null`, `Null`, `NULL` or `~` means the key is absent. A quoted value is always kept verbatim, so `"true"` and `"null"` stay text.
+
+A list of plain values is joined with `, ` (`keywords: [a, b]` reads as `a, b`). An empty list, a list containing maps or nested lists, and maps are not in that string value; they are available to components only through `ctx.frontmatterData` (see `docs/extending-druckform.md`).
+
+### PDF metadata
+
+Every render sets the PDF's document properties from the frontmatter, so viewers show the title instead of the file name:
+
+| Frontmatter | PDF property |
+|-------------|--------------|
+| `title` | Title |
+| `author` | Author |
+| `subtitle` | Subject |
+| `keywords` (text or list) | Keywords |
+| `lang` (a supported code) | Language |
+
+Only keys that are set are written. Special characters and umlauts arrive as typed. A template can override any of them with its own `\hypersetup{...}`, because the document's setting comes first.
+
+### Changelog
+
+Keep the version history in the frontmatter and place it with `::changelog`:
+
+```markdown
+---
+title: Handbook
+version: "1.2"
+changelog:
+  - version: "1.2"
+    date: 2026-12-11
+    change: Added the changelog section
+    author: A. Hacker
+  - version: "1.1"
+    date: 2026-11-02
+    change: First release
+---
+
+::changelog
+```
+
+Each entry has `version` and `change` (required) and optionally `date` and `author`. The table lists entries in the order written and has columns Version, Date, Change, and Author only when at least one entry has an author. Values are plain text, not Markdown; a multi-line `|` block becomes one line. A list of authors (`author: [A, B]`) is joined with `, `. The table has no caption, so it is not in the list of tables. It breaks across pages with the header repeated; inside a box (for example a pull quote) it stays on one page. Base callouts (`:::note` etc.) are not boxes in that sense, so a changelog inside a callout can still break.
+
+Headings follow `lang` (`en` when unset):
+
+| `lang` | Version | Date | Change | Author |
+| --- | --- | --- | --- | --- |
+| `en` | Version | Date | Change | Author |
+| `de` | Version | Datum | Änderung | Autor |
+| `fr` | Version | Date | Modification | Auteur |
+| `es` | Versión | Fecha | Cambio | Autor |
+| `it` | Versione | Data | Modifica | Autore |
+| `nl` | Versie | Datum | Wijziging | Auteur |
+
+Override single headings with the params `version`, `date`, `change` and `author`: `::changelog{change="Beschreibung"}`. Templates can restyle the table.
+
+In YAML an unquoted ` #` starts a comment and silently cuts the text. Quote change texts that contain `#`, or write them as a `|` block. A change text containing `: ` (colon and space) must be quoted too, or YAML reads it as a nested map.
+
+`druck lint` and render report these problems. Errors (render stops before LaTeX): `changelog` is not a list, an entry is not a map, an entry has no `version` or no `change` (or it is not text). Warnings: an unknown entry key, a `date` or `author` that is not text or a list of text, and `::changelog` used without any entries.
+
 ## Cover page, title block and TOC
 
 `base`'s `document` shell reads these optional `base` frontmatter fields (all strings; the parser coerces `toc: true` etc. to `"true"`):

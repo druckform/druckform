@@ -457,7 +457,7 @@ frontmatter:
   date:   { default: "n.d." }
 ```
 
-`druck lint` reports missing required frontmatter; schema `default`s are applied before components see the values. The frontmatter schema **merges down the `extends` chain** (like style). Values are treated as strings.
+`druck lint` reports missing required frontmatter; schema `default`s are applied before components see the values. The frontmatter schema **merges down the `extends` chain** (like style). `ctx.frontmatter` values are strings.
 
 ```ts
 // a TS component reading frontmatter
@@ -470,6 +470,20 @@ export const render: Component<typeof schema> = (_p, _c, ctx) =>
 emits: |
   \section*{{{fm.title}}}
 ```
+
+`ctx.frontmatter` is a flat string map: values exactly as written, and a list of plain values joined with `, `. An empty list, a list containing maps or nested lists, and maps are not in it. For those, read `ctx.frontmatterData` (type `FrontmatterValue`, exported from `@druckform/core`): `string | FrontmatterValue[] | { [key: string]: FrontmatterValue }`. It holds the whole frontmatter after the same normalisation (booleans, absent keys), and schema `default`s fill it too. It is read-only for components.
+
+```ts
+// a TS component reading structured frontmatter
+const entries = ctx.frontmatterData.changelog;
+if (Array.isArray(entries)) {
+  for (const entry of entries) {
+    // entry is a FrontmatterValue: narrow it before use
+  }
+}
+```
+
+The engine writes the PDF Title, Author, Subject, Keywords and language from the frontmatter with a `\hypersetup{...}` in the document head, before the style and component preambles. A template overrides any of them with its own `\hypersetup` in its style or a preamble.
 
 #### Reading frontmatter in the document shell
 

@@ -1,5 +1,5 @@
 import yaml from "js-yaml";
-import type { Finding, FrontmatterSpec } from "../sdk/types.js";
+import type { Finding, FrontmatterSpec, FrontmatterValue } from "../sdk/types.js";
 
 /** Returns an error finding for each required frontmatter key that is missing. */
 export function validateFrontmatter(
@@ -43,21 +43,71 @@ export function frontmatterEnd(lines: string[]): number {
   return 0;
 }
 
+/** Defaults fill keys absent from `values`; present keys win. */
+export function applyFrontmatterDataDefaults(
+  spec: FrontmatterSpec | undefined,
+  values: Record<string, FrontmatterValue>,
+): Record<string, FrontmatterValue> {
+  const out: Record<string, FrontmatterValue> = {};
+  for (const [key, field] of Object.entries(spec ?? {})) {
+    if (field.default !== undefined) out[key] = field.default;
+  }
+  return { ...out, ...values };
+}
+
+// FAILSAFE keeps every scalar a string; the null and bool resolvers are added
+// back as implicit types, which js-yaml applies to plain (unquoted) scalars
+// only, so quoted values stay exactly as written.
+// (@types/js-yaml omits the runtime `types` export, hence the cast.)
+const yamlTypes = (yaml as unknown as { types: Record<"null" | "bool", yaml.Type> }).types;
+const SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
+  implicit: [yamlTypes.null, yamlTypes.bool],
+});
+
+// Normalises a parsed tree: booleans to "true"/"false", nulls removed
+// (undefined). Everything else stays the string as written.
+function normalise(v: unknown): FrontmatterValue | undefined {
+  if (typeof v === "string") return v;
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (Array.isArray(v)) {
+    return v.map(normalise).filter((x): x is FrontmatterValue => x !== undefined);
+  }
+  if (v !== null && typeof v === "object") {
+    const out: { [key: string]: FrontmatterValue } = {};
+    for (const [k, x] of Object.entries(v)) {
+      const n = normalise(x);
+      if (n !== undefined) out[k] = n;
+    }
+    return out;
+  }
+  return undefined;
+}
+
 // Body source-line numbers are preserved because the body is parsed from
-// `bodyStart` against the same array.
+// `bodyStart` against the same array. Values are read with the FAILSAFE schema
+// so numbers and dates stay exactly as written (`1.10` is not `1.1`).
 export function extractFrontmatter(lines: string[]): {
   frontmatter: Record<string, string>;
+  frontmatterData: Record<string, FrontmatterValue>;
   bodyStart: number;
 } {
   const bodyStart = frontmatterEnd(lines);
-  if (bodyStart === 0) return { frontmatter: {}, bodyStart: 0 };
-  const parsed = (yaml.load(lines.slice(1, bodyStart - 1).join("\n")) ?? {}) as Record<
-    string,
-    unknown
-  >;
+  if (bodyStart === 0) return { frontmatter: {}, frontmatterData: {}, bodyStart: 0 };
+  const parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), {
+    schema: SCHEMA,
+  });
   const frontmatter: Record<string, string> = {};
-  for (const [k, v] of Object.entries(parsed)) {
-    if (v !== null && typeof v !== "object") frontmatter[k] = String(v);
+  const frontmatterData: Record<string, FrontmatterValue> = {};
+  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+    for (const [k, raw] of Object.entries(parsed)) {
+      const v = normalise(raw);
+      if (v === undefined) continue;
+      frontmatterData[k] = v;
+      if (typeof v === "string") frontmatter[k] = v;
+      else if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string")) {
+        frontmatter[k] = v.join(", ");
+      }
+    }
   }
-  return { frontmatter, bodyStart };
+  return { frontmatter, frontmatterData, bodyStart };
 }
