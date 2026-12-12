@@ -1,3 +1,4 @@
+import { escapeTeX } from "../sdk/tex.js";
 import { ENGINE_CORE } from "./composer.js";
 
 /** Supported `lang` frontmatter codes → babel package option. */
@@ -52,4 +53,22 @@ export function numberingPreamble(sectionNumbering: boolean): string {
   return sectionNumbering
     ? "\\counterwithin{figure}{section}\n\\counterwithin{table}{section}"
     : "";
+}
+
+/** One `\hypersetup{…}` line with the PDF Info entries set in frontmatter, or "" when none are. */
+export function pdfMetadata(frontmatter: Record<string, string>): string {
+  const keys: [string, string][] = [
+    ["pdftitle", "title"],
+    ["pdfauthor", "author"],
+    ["pdfsubject", "subtitle"],
+    ["pdfkeywords", "keywords"],
+  ];
+  const parts: string[] = [];
+  for (const [option, key] of keys) {
+    const value = frontmatter[key];
+    if (value !== undefined && value !== "") parts.push(`${option}={${escapeTeX(value)}}`);
+  }
+  const lang = frontmatter.lang;
+  if (lang !== undefined && Object.hasOwn(LANGS, lang)) parts.push(`pdflang={${lang}}`);
+  return parts.length > 0 ? `\\hypersetup{${parts.join(",")}}` : "";
 }

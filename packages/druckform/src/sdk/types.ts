@@ -256,7 +256,7 @@ export interface ComponentOverrideSpec {
 /** Per-field frontmatter declaration (validated like component params). */
 export type FrontmatterSpec = Record<
   string,
-  { type?: "string"; required?: boolean; default?: string }
+  { type?: "string" | "list"; required?: boolean; default?: string }
 >;
 
 export interface TemplateConfig {
