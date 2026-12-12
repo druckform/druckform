@@ -31,6 +31,7 @@ frontmatter:
   keywords:  { type: string, required: false }
   version:   { type: string, required: false }
   changelog: { type: list, required: false }
+  glossary: { type: list, required: false }
   figure-numbering: { type: string, required: false, default: "global" }
   table-numeric-align: { type: string, required: false }
 components:
