@@ -47,3 +47,18 @@ describe("inline directives", () => {
     expect(render(":urgent[NEW]{tone=critical}")).toContain("\\fbox{[critical] NEW}");
   });
 });
+
+describe("inline directive parsing", () => {
+  it("keeps a nested directive's brackets inside the outer content", async () => {
+    const { markdown } = await import("../../src/latex/md-to-latex.js");
+    const [inline] = markdown.parseInline("a :outer[x :inner[y] z] b", {});
+    const d = inline?.children?.find((t) => t.type === "directive_inline");
+    expect((d?.meta as { content: string }).content).toBe("x :inner[y] z");
+  });
+
+  it("parses a directive inside link text", async () => {
+    const { markdown } = await import("../../src/latex/md-to-latex.js");
+    const html = markdown.render("[see :tag[API]](https://example.com)");
+    expect(html).toContain("https://example.com");
+  });
+});

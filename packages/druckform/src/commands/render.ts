@@ -9,6 +9,7 @@ import { runTectonic } from "../latex/tectonic.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import { glossaryFindings } from "../parse/glossary-usage.js";
 import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
@@ -275,7 +276,16 @@ export async function renderCommand(
   );
   const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
   const changelogIssues = changelogFindings({ ...doc, nodes: visibleNodes });
-  const blocking = [...nestedLandscape, ...changelogIssues.filter((x) => x.severity === "error")];
+  const glossaryIssues = glossaryFindings(
+    { ...doc, nodes: visibleNodes },
+    { profile: profile.name, includeDrafts: profile.includeDrafts },
+    resolved.components,
+  );
+  const blocking = [
+    ...nestedLandscape,
+    ...changelogIssues.filter((x) => x.severity === "error"),
+    ...glossaryIssues.filter((x) => x.severity === "error"),
+  ];
   if (blocking.length > 0) {
     emitResult(
       withWarnings(
@@ -316,6 +326,7 @@ export async function renderCommand(
     ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
     ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
     ...changelogIssues.filter((x) => x.severity !== "error"),
+    ...glossaryIssues.filter((x) => x.severity !== "error"),
   ];
   const contract: RenderContract =
     gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
