@@ -116,6 +116,8 @@ components:
     source: components/metadata.ts
   changelog:
     source: components/changelog.ts
+  term:
+    source: components/term.ts
   badge:
     source: components/badge.component.yaml
   footnote:

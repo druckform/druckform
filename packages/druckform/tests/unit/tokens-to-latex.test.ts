@@ -1,5 +1,6 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { buildGlossaryView } from "../../src/latex/glossary-view.js";
 import { mdToLatex } from "../../src/latex/md-to-latex.js";
 import { type EmitOpts, classifyLink } from "../../src/latex/tokens-to-latex.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
@@ -169,5 +170,53 @@ describe("table attribute line", () => {
     const seen: unknown[] = [];
     expect(mdToLatex(body, withRecorder(seen))).toBe("TABLE");
     expect(seen).toEqual([{ caption: "C", classes: [] }]);
+  });
+});
+
+describe("term plain contexts", () => {
+  function withTerms(...keys: string[]): EmitOpts {
+    const glossary = buildGlossaryView({
+      definitions: new Map(keys.map((k) => [k, { definition: "d", file: "g.yaml" }])),
+      uses: keys.map((key) => ({ key, plain: false, line: 1 })),
+      hasGlossary: true,
+    });
+    return { ...opts, ctx: { ...opts.ctx, glossary } };
+  }
+
+  it("renders a heading term as plain text", () => {
+    const out = mdToLatex("# The :term[API]", withTerms("API"));
+    expect(out).toContain("\\section{The API}");
+    expect(out).not.toContain("\\druckTerm");
+  });
+
+  it("renders a term inside link text without a hyperlink", () => {
+    const out = mdToLatex("[see :term[API]](https://x.y)", withTerms("API"));
+    expect(out).toContain("\\href{https://x.y}{see API}");
+    expect(out).not.toContain("\\hyperlink");
+  });
+
+  it("renders a term nested in a directive inside link text plainly", () => {
+    const out = mdToLatex("[see :badge[:term[API]]](https://x.y)", withTerms("API"));
+    expect(out).not.toContain("\\hyperlink");
+  });
+
+  it("renders a table header term plainly and a body-cell term as a term", () => {
+    const out = mdToLatex("| :term[API] |\n|--|\n| :term[API] |", withTerms("API"));
+    expect(out).toContain("\\textbf{API}");
+    expect(out).toContain("\\druckTermFirst{API}");
+    // block:table emits the body in both of its \if branches; only one is typeset.
+    expect(out).not.toContain("\\textbf{\\hyperlink");
+  });
+
+  it("renders a caption term plainly", () => {
+    const out = mdToLatex('| A |\n|--|\n| 1 |\n\n{caption=":term[API] list"}', withTerms("API"));
+    expect(out).not.toContain("\\druckTerm");
+    expect(out).toContain("API list");
+  });
+
+  it("escapes term text inside the macro", () => {
+    const out = mdToLatex("Use :term[C++] and :term[R&D].", withTerms("C++", "R&D"));
+    expect(out).toContain("\\druckTermFirst{C++}");
+    expect(out).toContain("\\druckTermFirst{R\\&D}");
   });
 });

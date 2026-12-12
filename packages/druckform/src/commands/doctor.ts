@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "js-yaml";
+import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { ENGINE_ATTRS, assertValidAudience } from "../parse/visibility.js";
@@ -161,6 +162,7 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
     resolveSection: () => undefined,
+    glossary: emptyGlossaryView(),
   };
   const layout: DocumentLayout = {
     kind: "document",

@@ -121,6 +121,28 @@ export interface StyleConfig {
 
 // ── Render context ──────────────────────────────────────────────────────────
 
+export interface GlossaryEntry {
+  key: string;
+  definition: string;
+  /** Link target name of the entry (`druckgls:<i>`). */
+  target: string;
+  /** Label at the first non-plain use (`druckglsuse:<i>`); absent when every use is plain. */
+  useLabel?: string;
+}
+
+export interface GlossaryView {
+  /** A visible ::glossary exists. */
+  hasGlossary: boolean;
+  /** Used and defined headwords, sorted. */
+  entries: GlossaryEntry[];
+  /** Used and defined entry for a headword. */
+  lookup(key: string): GlossaryEntry | undefined;
+  /** Records one use. `first` is true for the first non-plain use; `label` is set on that use when the entry has a useLabel. */
+  use(key: string, plain: boolean): { first: boolean; label?: string };
+  /** True on the first call only: the first ::glossary owns the link targets. */
+  claimTargets(): boolean;
+}
+
 export interface RenderCtx {
   /** Returns the LaTeX macro name for a style token, e.g. \accentcolor */
   token(name: string): string;
@@ -158,6 +180,10 @@ export interface RenderCtx {
   resolveSection(target: string): string | undefined;
   /** For an inline directive: its raw, unrendered `[content]` (`""` when absent). */
   directiveContent?: string;
+  /** Glossary terms used and defined in this render; one instance per render. */
+  glossary: GlossaryView;
+  /** For an inline directive: true in heading text, table header cells, table captions and link text. */
+  plainContext?: boolean;
 }
 
 // ── Components ──────────────────────────────────────────────────────────────
