@@ -547,3 +547,36 @@ describe("render integration", () => {
     });
   });
 });
+
+describe("renderCommand changelog", () => {
+  it("fails with an error contract before running tectonic", async () => {
+    vi.mocked(runTectonic).mockClear();
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents/bad-changelog.md"),
+        FIXTURES,
+        path.join(os.tmpdir(), "bad-changelog.pdf"),
+        true,
+      ),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(out.status).toBe("error");
+    expect(out.error.summary).toBe("changelog entry 2 (1.1) has no 'change'");
+    expect(out.error.findings[0].component).toBe("changelog");
+    expect(exits).toEqual([1]);
+    expect(runTectonic).not.toHaveBeenCalled();
+  });
+});

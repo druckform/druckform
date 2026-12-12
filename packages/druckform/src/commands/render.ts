@@ -6,6 +6,7 @@ import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
+import { changelogFindings } from "../parse/changelog-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { landscapeFindings } from "../parse/landscape-findings.js";
@@ -273,14 +274,16 @@ export async function renderCommand(
     resolved.components,
   );
   const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
-  if (nestedLandscape.length > 0) {
+  const changelogIssues = changelogFindings({ ...doc, nodes: visibleNodes });
+  const blocking = [...nestedLandscape, ...changelogIssues.filter((x) => x.severity === "error")];
+  if (blocking.length > 0) {
     emitResult(
       withWarnings(
         {
           schemaVersion: "1",
           status: "error",
           pdf: null,
-          error: { summary: nestedLandscape[0]?.message ?? "", findings: nestedLandscape },
+          error: { summary: blocking[0]?.message ?? "", findings: blocking },
           profile,
         },
         doc,
@@ -312,6 +315,7 @@ export async function renderCommand(
     }),
     ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
     ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
+    ...changelogIssues.filter((x) => x.severity !== "error"),
   ];
   const contract: RenderContract =
     gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;

@@ -555,3 +555,31 @@ describe("lint nested landscape", () => {
     );
   });
 });
+
+describe("lintCommand changelog", () => {
+  it("reports a changelog entry without 'change'", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/bad-changelog.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(out.ok).toBe(false);
+    expect(out.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: "error",
+          component: "changelog",
+          message: "changelog entry 2 (1.1) has no 'change'",
+        }),
+      ]),
+    );
+  });
+});
