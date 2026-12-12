@@ -22,6 +22,7 @@
 \usepackage[export]{adjustbox}  % block:image
 \usepackage{listings}   % block:codeblock
 \usepackage{amssymb}    % block:list (task-list checkbox glyphs)
+\usepackage{pdflscape} % landscape
 \begin{document}
 Druckform pre-warm.
 % Exercise the float and sectioning machinery so their .aux/.toc handling is cached.
@@ -44,4 +45,5 @@ $\square$ $\boxtimes$
 \begin{lstlisting}
 warm();
 \end{lstlisting}
+\begin{landscape}Warm.\end{landscape}
 \end{document}
