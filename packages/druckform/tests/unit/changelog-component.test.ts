@@ -88,7 +88,7 @@ describe("::changelog", () => {
       "stray",
       ["nested"],
       { version: "1.0", change: "Kept" },
-      { version: ["x"], change: { a: "b" } },
+      { version: [["x"]], change: { a: "b" } },
     ]);
     expect(out).toContain("1.0 &  & Kept \\\\");
     expect(out).not.toContain("stray");
@@ -126,5 +126,11 @@ describe("::changelog", () => {
     expect(pre).toContain("\\if@inlabel\\druckChangelogNoBreaktrue\\fi");
     expect(pre).not.toContain("druckTable");
     expect(def.meta.acceptsChildren).toBe(false);
+  });
+
+  it("joins a list of plain strings in author with a comma and shows the column", async () => {
+    const out = await render([{ version: "1.0", change: "x", author: ["A", "B"] }]);
+    expect(out).toContain("1.0 &  & x & A, B \\\\");
+    expect(out).toContain("Author");
   });
 });

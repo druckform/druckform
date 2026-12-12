@@ -67,4 +67,21 @@ describe("changelogFindings", () => {
     const nodes = filterVisible(doc.nodes, { profile: "client", includeDrafts: false });
     expect(changelogFindings({ ...doc, nodes })).toEqual([]);
   });
+
+  it("warns when author is a map or a list with non-strings, not for a string list", () => {
+    const head = "---\nchangelog:\n  - version: 1.0\n    change: a\n    author: ";
+    const msg = "changelog entry 1 (1.0): 'author' must be text or a list of text";
+    for (const v of ["{x: y}", "[a, [b]]"]) {
+      const f = run(`${head}${v}\n---\n\nx\n`);
+      expect(f).toEqual([{ severity: "warning", component: "changelog", message: msg }]);
+    }
+    expect(run(`${head}[A, B]\n---\n\nx\n`)).toEqual([]);
+  });
+
+  it("warns when date is a map", () => {
+    const f = run("---\nchangelog:\n  - version: 1.0\n    change: a\n    date: {x: y}\n---\n\nx\n");
+    expect(f.map((x) => x.message)).toEqual([
+      "changelog entry 1 (1.0): 'date' must be text or a list of text",
+    ]);
+  });
 });

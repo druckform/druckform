@@ -65,8 +65,9 @@ export function pdfMetadata(frontmatter: Record<string, string>): string {
   ];
   const parts: string[] = [];
   for (const [option, key] of keys) {
-    const value = frontmatter[key];
-    if (value !== undefined && value !== "") parts.push(`${option}={${escapeTeX(value)}}`);
+    // A blank line would put \par into \hypersetup, so whitespace is collapsed.
+    const value = frontmatter[key]?.replace(/\s+/g, " ").trim();
+    if (value) parts.push(`${option}={${escapeTeX(value)}}`);
   }
   const lang = frontmatter.lang;
   if (lang !== undefined && Object.hasOwn(LANGS, lang)) parts.push(`pdflang={${lang}}`);

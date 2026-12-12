@@ -64,10 +64,18 @@ function isMap(v: unknown): v is Entry {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Plain text cell: strings only, newlines (YAML block scalars) become spaces, TeX-escaped. */
+/**
+ * Plain text cell: a string, or a list of strings joined with ", ". Newlines (YAML
+ * block scalars) become spaces; TeX-escaped. Anything else is empty.
+ */
 function cell(v: unknown): string {
-  if (typeof v !== "string") return "";
-  return escapeTeX(v.replace(/\s*\n\s*/g, " ").trim());
+  const text =
+    typeof v === "string"
+      ? v
+      : Array.isArray(v) && v.every((x) => typeof x === "string")
+        ? v.join(", ")
+        : "";
+  return escapeTeX(text.replace(/\s*\n\s*/g, " ").trim());
 }
 
 export const render: Component<typeof schema> = (params, _children, ctx: RenderCtx) => {

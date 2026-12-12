@@ -17,6 +17,11 @@ beforeAll(async () => {
 });
 
 describe("pdfMetadata", () => {
+  it("collapses blank lines and whitespace in values", () => {
+    expect(pdfMetadata({ subtitle: "a\n\nb" })).toContain("pdfsubject={a b}");
+    expect(pdfMetadata({ subtitle: " \n\n " })).toBe("");
+  });
+
   it("maps every key", () => {
     const out = pdfMetadata({
       title: "T",

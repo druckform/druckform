@@ -592,13 +592,24 @@ changelog:
 ::changelog
 ```
 
-Each entry has `version` and `change` (required) and optionally `date` and `author`. The table lists entries in the order written and has columns Version, Date, Change, and Author only when at least one entry has an author. Values are plain text, not Markdown; a multi-line `|` block becomes one line. The table has no caption, so it is not in the list of tables. It breaks across pages with the header repeated; inside a box (for example a pull quote) it stays on one page. Base callouts (`:::note` etc.) are not boxes in that sense, so a changelog inside a callout can still break.
+Each entry has `version` and `change` (required) and optionally `date` and `author`. The table lists entries in the order written and has columns Version, Date, Change, and Author only when at least one entry has an author. Values are plain text, not Markdown; a multi-line `|` block becomes one line. A list of authors (`author: [A, B]`) is joined with `, `. The table has no caption, so it is not in the list of tables. It breaks across pages with the header repeated; inside a box (for example a pull quote) it stays on one page. Base callouts (`:::note` etc.) are not boxes in that sense, so a changelog inside a callout can still break.
 
-Headings follow `lang` (`en` when unset): Version, Date, Change, Author; `de` Version, Datum, Änderung, Autor; and likewise for `fr`, `es`, `it`, `nl`. Override single headings with the params `version`, `date`, `change` and `author`: `::changelog{change="Beschreibung"}`. Templates can restyle the table.
+Headings follow `lang` (`en` when unset):
 
-In YAML an unquoted ` #` starts a comment and silently cuts the text. Quote change texts that contain `#`, or write them as a `|` block.
+| `lang` | Version | Date | Change | Author |
+| --- | --- | --- | --- | --- |
+| `en` | Version | Date | Change | Author |
+| `de` | Version | Datum | Änderung | Autor |
+| `fr` | Version | Date | Modification | Auteur |
+| `es` | Versión | Fecha | Cambio | Autor |
+| `it` | Versione | Data | Modifica | Autore |
+| `nl` | Versie | Datum | Wijziging | Auteur |
 
-`druck lint` and render report these problems. Errors (render stops before LaTeX): `changelog` is not a list, an entry is not a map, an entry has no `version` or no `change` (or it is not text). Warnings: an unknown entry key, and `::changelog` used without any entries.
+Override single headings with the params `version`, `date`, `change` and `author`: `::changelog{change="Beschreibung"}`. Templates can restyle the table.
+
+In YAML an unquoted ` #` starts a comment and silently cuts the text. Quote change texts that contain `#`, or write them as a `|` block. A change text containing `: ` (colon and space) must be quoted too, or YAML reads it as a nested map.
+
+`druck lint` and render report these problems. Errors (render stops before LaTeX): `changelog` is not a list, an entry is not a map, an entry has no `version` or no `change` (or it is not text). Warnings: an unknown entry key, a `date` or `author` that is not text or a list of text, and `::changelog` used without any entries.
 
 ## Cover page, title block and TOC
 

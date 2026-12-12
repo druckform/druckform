@@ -14,6 +14,10 @@ document properties.
   Only plain (unquoted) values are normalised; quoted values stay verbatim.
 - **A list of plain values under any key now appears in `ctx.frontmatter`**,
   joined with `, ` (`author: [a, b]` reads as `a, b`). It used to be dropped.
+- **`changelog` is now a reserved frontmatter key**, checked in every template:
+  a value that is not a list of entries is an error in lint and stops render.
+- **Explicit YAML tags** (for example `!!int`, `!!str`) in frontmatter are no
+  longer supported, and merge keys (`<<: *anchor`) no longer merge.
 
 **New**
 

@@ -50,6 +50,14 @@ export function changelogFindings(visibleDoc: ParsedDocument): Finding[] {
         findings.push(f("error", `${name}: '${key}' must be text`));
       }
     }
+    for (const key of ["date", "author"] as const) {
+      const v = entry[key];
+      const ok =
+        v === undefined ||
+        typeof v === "string" ||
+        (Array.isArray(v) && v.every((x) => typeof x === "string"));
+      if (!ok) findings.push(f("warning", `${name}: '${key}' must be text or a list of text`));
+    }
     for (const key of Object.keys(entry)) {
       if (!KEYS.has(key)) findings.push(f("warning", `${name} has unknown key '${key}'`));
     }
