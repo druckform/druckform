@@ -54,7 +54,8 @@ export function collectTermUses(
         if (t.type === "link_open") links++;
         else if (t.type === "link_close") links = Math.max(0, links - 1);
         if (t.type !== "directive_inline") {
-          if (t.children) walk(t.children, plain || links > 0, line);
+          // An image's alt children are never emitted, so they carry no uses.
+          if (t.children && t.type !== "image") walk(t.children, plain || links > 0, line);
           continue;
         }
         const meta = (t.meta ?? {}) as {

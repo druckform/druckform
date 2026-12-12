@@ -74,13 +74,14 @@ describe("collectTermUses", () => {
 
   it("reports the file relative to the root for includes", () => {
     const doc = parseDocument(
-      path.resolve(import.meta.dirname, "../fixtures/documents/glossary-lint/index.md"),
+      path.resolve(import.meta.dirname, "../fixtures/documents/glossary-include/index.md"),
     );
     const r = collectTermUses(visible(doc, CLIENT), CLIENT);
-    expect(r.map((u) => [u.key, u.file])).toEqual([
-      ["API", "index.md"],
-      ["SLA", "index.md"],
-    ]);
+    expect(r.map((u) => [u.key, u.file, u.line])).toEqual([["API", "chapters/one.md", 3]]);
+  });
+
+  it("does not collect terms that only appear in image alt text", () => {
+    expect(uses("![the :term[API]](x.png)\n\n:term[SLA]\n").map((u) => u.key)).toEqual(["SLA"]);
   });
 });
 
