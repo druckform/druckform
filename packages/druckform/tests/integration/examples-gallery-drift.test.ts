@@ -25,6 +25,8 @@ const HEADINGS: Record<string, string> = {
   pullquote: "## pullquote",
   deflist: "## deflist",
   changelog: "## changelog",
+  term: "## term",
+  glossary: "## glossary",
   metadata: "## metadata",
   badge: "## badge",
   footnote: "## footnote",
