@@ -1,5 +1,6 @@
 import type { spawnSync } from "node:child_process";
 import { collectMountDirs, defaultImage, relayToDocker, stripEngineFlag } from "./docker-relay.js";
+import { glossaryFiles } from "./glossary-mounts.js";
 import { type ToolStatus, formatReport, probeTools } from "./probe-tools.js";
 import { decideEngine, resolveEngineMode } from "./resolve-engine.js";
 
@@ -39,6 +40,7 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
     const mountDirs = collectMountDirs({
       cwd,
       ...opts.paths,
+      ...(opts.paths.in ? { extraFiles: glossaryFiles(opts.paths.in, cwd) } : {}),
       ...(templatesDir ? { templatesDir } : {}),
     });
     const image = env.DRUCK_DOCKER_IMAGE ?? defaultImage();

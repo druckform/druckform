@@ -47,6 +47,15 @@ describe("collectMountDirs", () => {
     expect(dirs).toContain("/opt/tpl");
     expect(new Set(dirs).size).toBe(dirs.length); // deduped
   });
+
+  it("mounts the parent directory of each extra file", () => {
+    const dirs = collectMountDirs({
+      cwd: "/work/proj",
+      in: "doc.md",
+      extraFiles: ["/x/shared dir/g.yaml"],
+    });
+    expect(dirs).toContain("/x/shared dir");
+  });
 });
 
 describe("buildDockerArgs", () => {
