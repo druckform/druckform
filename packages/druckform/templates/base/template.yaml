@@ -113,6 +113,8 @@ components:
     source: components/deflist.ts
   metadata:
     source: components/metadata.ts
+  changelog:
+    source: components/changelog.ts
   badge:
     source: components/badge.component.yaml
   footnote:

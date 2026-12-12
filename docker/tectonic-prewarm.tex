@@ -15,11 +15,11 @@
 \usepackage{hyperref}
 \usepackage[normalem]{ulem}
 % Component preambles
-\usepackage{tabularx}   % block:table
-\usepackage{booktabs}   % block:table, metadata
+\usepackage{tabularx}   % block:table, changelog
+\usepackage{booktabs}   % block:table, metadata, changelog
 \usepackage{array}      % block:table
 \usepackage{capt-of}     % block:table (captions outside floats)
-\usepackage{xltabular} % block:table (page-breaking tables)
+\usepackage{xltabular} % block:table, changelog (page-breaking tables)
 \usepackage[export]{adjustbox}  % block:image
 \usepackage{listings}   % block:codeblock
 \usepackage{amssymb}    % block:list (task-list checkbox glyphs)
@@ -48,4 +48,28 @@ warm();
 \end{lstlisting}
 \begin{xltabular}{\linewidth}{X}\caption{Warm}\\\toprule A\\\midrule\endfirsthead A\\\endhead\bottomrule\endlastfoot B\\\end{xltabular}
 \begin{landscape}Warm.\end{landscape}
+% A small ::changelog-shaped table: page-breaking (xltabular/longtable) form
+% with repeated head, and the non-breaking tabularx form inside a box.
+\begin{xltabular}{\linewidth}{@{}llX@{}}
+\toprule
+Version & Date & Change \\
+\midrule
+\endfirsthead
+\toprule
+Version & Date & Change \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+1.0 & 2026-12-01 & Warm \\
+\end{xltabular}
+\noindent\begin{minipage}{\linewidth}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Version & Date & Change \\
+\midrule
+1.0 & 2026-12-01 & Warm \\
+\bottomrule
+\end{tabularx}
+\end{minipage}
 \end{document}
