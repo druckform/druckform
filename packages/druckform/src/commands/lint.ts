@@ -3,6 +3,7 @@ import path from "node:path";
 import { documentSettings } from "../latex/document-settings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
+import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { tableFindings } from "../parse/table-findings.js";
@@ -212,6 +213,7 @@ export async function lintCommand(
   findings.push(
     ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
     ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
+    ...landscapeFindings({ ...doc, nodes: visibleNodes }),
   );
 
   // Validate frontmatter against the template's declared schema

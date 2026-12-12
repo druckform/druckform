@@ -8,6 +8,7 @@ import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { tableFindings } from "../parse/table-findings.js";
@@ -266,6 +267,28 @@ export async function renderCommand(
     );
     process.exit(1);
   }
+  const visibleNodes = filterVisible(
+    doc.nodes,
+    { profile: profile.name, includeDrafts: profile.includeDrafts },
+    resolved.components,
+  );
+  const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
+  if (nestedLandscape.length > 0) {
+    emitResult(
+      withWarnings(
+        {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: { summary: nestedLandscape[0]?.message ?? "", findings: nestedLandscape },
+          profile,
+        },
+        doc,
+      ),
+      json,
+    );
+    process.exit(1);
+  }
   // Effective style = template's declared style, with the external --style merged on top.
   const externalStyle = stylePath ? loadStyle(stylePath) : undefined;
   const styleConfig = mergeStyle(resolved.style, externalStyle);
@@ -281,11 +304,6 @@ export async function renderCommand(
     { profile: profile.name, includeDrafts: profile.includeDrafts },
   );
   // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
-  const visibleNodes = filterVisible(
-    doc.nodes,
-    { profile: profile.name, includeDrafts: profile.includeDrafts },
-    resolved.components,
-  );
   const gate = [
     ...visibilityFindings(doc, profile, {
       checkTodos: true,

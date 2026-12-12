@@ -324,6 +324,25 @@ describe("render integration", () => {
       return { out: JSON.parse(writes.join("")), exits };
     }
 
+    it("nested landscape stops render before compile", async () => {
+      vi.mocked(runTectonic).mockClear();
+      const { out, exits } = await renderDoc("nested-landscape.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.summary).toBe(
+        "landscape must be at the top level of the document (it is inside 'callout')",
+      );
+      expect(out.error.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            component: "landscape",
+            message: "landscape must be at the top level of the document (it is inside 'callout')",
+          }),
+        ]),
+      );
+      expect(runTectonic).not.toHaveBeenCalled();
+    });
+
     it("rejects an unknown audience value on a block with file and line", async () => {
       const { out, exits } = await renderDoc("bad-audience.md");
       expect(exits[0]).toBe(1);
