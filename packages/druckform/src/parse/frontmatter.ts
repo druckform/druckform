@@ -55,19 +55,20 @@ export function applyFrontmatterDataDefaults(
   return { ...out, ...values };
 }
 
-const NULLS = new Set(["", "null", "Null", "NULL", "~"]);
-const TRUES = new Set(["true", "True", "TRUE"]);
-const FALSES = new Set(["false", "False", "FALSE"]);
+// FAILSAFE keeps every scalar a string; the null and bool resolvers are added
+// back as implicit types, which js-yaml applies to plain (unquoted) scalars
+// only, so quoted values stay exactly as written.
+// (@types/js-yaml omits the runtime `types` export, hence the cast.)
+const yamlTypes = (yaml as unknown as { types: Record<"null" | "bool", yaml.Type> }).types;
+const SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
+  implicit: [yamlTypes.null, yamlTypes.bool],
+});
 
-// Normalises a FAILSAFE-parsed tree: booleans to "true"/"false", nulls removed
+// Normalises a parsed tree: booleans to "true"/"false", nulls removed
 // (undefined). Everything else stays the string as written.
 function normalise(v: unknown): FrontmatterValue | undefined {
-  if (typeof v === "string") {
-    if (NULLS.has(v)) return undefined;
-    if (TRUES.has(v)) return "true";
-    if (FALSES.has(v)) return "false";
-    return v;
-  }
+  if (typeof v === "string") return v;
+  if (typeof v === "boolean") return v ? "true" : "false";
   if (Array.isArray(v)) {
     return v.map(normalise).filter((x): x is FrontmatterValue => x !== undefined);
   }
@@ -93,7 +94,7 @@ export function extractFrontmatter(lines: string[]): {
   const bodyStart = frontmatterEnd(lines);
   if (bodyStart === 0) return { frontmatter: {}, frontmatterData: {}, bodyStart: 0 };
   const parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), {
-    schema: yaml.FAILSAFE_SCHEMA,
+    schema: SCHEMA,
   });
   const frontmatter: Record<string, string> = {};
   const frontmatterData: Record<string, FrontmatterValue> = {};
@@ -103,7 +104,7 @@ export function extractFrontmatter(lines: string[]): {
       if (v === undefined) continue;
       frontmatterData[k] = v;
       if (typeof v === "string") frontmatter[k] = v;
-      else if (Array.isArray(v) && v.every((x) => typeof x === "string")) {
+      else if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string")) {
         frontmatter[k] = v.join(", ");
       }
     }

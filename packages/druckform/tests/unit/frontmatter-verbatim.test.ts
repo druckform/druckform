@@ -73,6 +73,27 @@ describe("frontmatter values are kept as written", () => {
     expect(applyFrontmatterDataDefaults(spec, { toc: "true" })).toEqual({ toc: "true" });
   });
 
+  it("keeps quoted values exactly as written", () => {
+    const r = extract(
+      ['a: "true"', 'b: "True"', 't: "null"', 'u: "~"', 'v: ""', "w: 'false'"].join("\n"),
+    );
+    const expected = { a: "true", b: "True", t: "null", u: "~", v: "", w: "false" };
+    expect(r.frontmatter).toEqual(expected);
+    expect(r.frontmatterData).toEqual(expected);
+  });
+
+  it("keeps empty lists out of the string map", () => {
+    const r = extract("tags: []");
+    expect("tags" in r.frontmatter).toBe(false);
+    expect(r.frontmatterData.tags).toEqual([]);
+  });
+
+  it("keeps nested lists data-only", () => {
+    const r = extract("x: [a, [b]]");
+    expect("x" in r.frontmatter).toBe(false);
+    expect(r.frontmatterData.x).toEqual(["a", ["b"]]);
+  });
+
   it("parseMarkdownString exposes frontmatterData", () => {
     const doc = parseMarkdownString("---\nversion: 1.10\n---\nBody");
     expect(doc.frontmatter.version).toBe("1.10");
