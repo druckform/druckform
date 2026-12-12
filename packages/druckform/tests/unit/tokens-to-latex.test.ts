@@ -214,6 +214,14 @@ describe("term plain contexts", () => {
     expect(out).toContain("API list");
   });
 
+  it("renders a term inside :todo as plain text (the .tdo entry cannot hold labels or links)", () => {
+    const out = mdToLatex("Fix :todo[check the :term[API] here] now.", withTerms("API"));
+    expect(out).toContain("check the API here");
+    expect(out).not.toContain("\\druckTerm");
+    expect(out).not.toContain("\\label");
+    expect(out).not.toContain("\\hyperlink");
+  });
+
   it("escapes term text inside the macro", () => {
     const out = mdToLatex("Use :term[C++] and :term[R&D].", withTerms("C++", "R&D"));
     expect(out).toContain("\\druckTermFirst{C++}");

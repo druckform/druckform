@@ -72,7 +72,8 @@ export function collectTermUses(
         ) {
           continue;
         }
-        const effective = plain || links > 0;
+        // Mirrors the emitter: todo content is a plain context (it is filed in the .tdo list).
+        const effective = plain || links > 0 || isTodoDirective(name, components);
         if (isTodoDirective(name, components, "term")) {
           uses.push({
             key: glossaryKey(meta.content ?? "", params.key),

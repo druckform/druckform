@@ -636,7 +636,7 @@ Definitions are plain text. Headwords and definitions are trimmed and whitespace
 
 `:term[API]` looks up `API`. When the visible text differs from the headword, give the headword with `key`: `:term[interfaces]{key=API}`. The first use in the document is set in italics and is the target of the page reference; later uses are plain. "First" is decided in source order, not by page position. Inside a visible `::glossary`, every use links to the glossary entry. A term only links when the document has a `::glossary`; without one it is still marked up but is not a link. Only terms that are both used and defined appear in the glossary.
 
-In a few places a term is never "first" and is not styled, because italics or a link would be wrong there. These plain contexts are heading text, table header cells, a table caption written on the table attribute line, and link text (including anything nested inside a link). A use in a plain context does not count as the first use. `:term` is not parsed in component attribute values such as a figure `caption` or a callout `title`; it stays literal text there.
+In a few places a term is never "first" and is not styled, because italics or a link would be wrong there. These plain contexts are heading text, table header cells, a table caption written on the table attribute line, link text (including anything nested inside a link), and the content of a `:todo` (it is copied into the open-items list, which cannot hold labels or links). A use in a plain context does not count as the first use. `:term` is not parsed in component attribute values such as a figure `caption` or a callout `title`; it stays literal text there.
 
 ### Placing the glossary
 

@@ -38,6 +38,15 @@ describe("collectTermUses", () => {
     ]);
   });
 
+  it("treats a term inside :todo as plain (internal profile)", () => {
+    const md = "A :term[X] then :todo[check :term[Y]] then :term[Z].";
+    expect(uses(md, INTERNAL).map((u) => [u.key, u.plain])).toEqual([
+      ["X", false],
+      ["Y", true],
+      ["Z", false],
+    ]);
+  });
+
   it("marks plain contexts", () => {
     const md = [
       "# Head :term[H]",

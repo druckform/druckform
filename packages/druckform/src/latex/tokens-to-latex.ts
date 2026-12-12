@@ -289,7 +289,9 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
             params.format === "latex" ? ((c.meta as { rawContent?: string }).rawContent ?? "") : "";
           break;
         }
-        const plain = opts.plainTerms === true || linkDepth > 0;
+        // Todo content is copied into the .tdo file, which cannot hold labels or links.
+        const plain =
+          opts.plainTerms === true || linkDepth > 0 || isTodoDirective(name, components);
         const inner = c.children
           ? renderInlineChildren(c.children, { ...opts, plainTerms: plain })
           : "";
