@@ -96,9 +96,10 @@ export const render: Component<typeof schema> = (params, _children, ctx: RenderC
     })
     .join("\n");
 
-  // Non-breaking form: usable inside boxes.
+  // Non-breaking form: usable inside boxes. \noindent: inner contexts such as
+  // floats and parboxes keep \parindent, which would indent the table and overfill it.
   const fallback = [
-    `\\begin{tabularx}{\\linewidth}{${cols}}`,
+    `\\noindent\\begin{tabularx}{\\linewidth}{${cols}}`,
     "\\toprule",
     header,
     "\\midrule",
@@ -125,5 +126,7 @@ export const render: Component<typeof schema> = (params, _children, ctx: RenderC
     "\\end{xltabular}}",
   ].join("\n");
 
+  // Cells must stay escapeTeX'd plain text: TeX skips the unused branch with its
+  // conditional scanner, and raw TeX holding \if… tokens would unbalance it.
   return `\\par\\druckChangelogCheck\\ifdruckChangelogNoBreak\n${fallback}\n\\else\n${breaking}\n\\fi`;
 };

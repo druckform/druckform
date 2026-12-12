@@ -110,6 +110,9 @@ describe("::changelog", () => {
     // Header appears in the first head and the repeated head.
     expect(breaking.split("Version & Date & Change \\\\").length - 1).toBe(2);
     expect(out).not.toContain("\\caption");
+    // Unindented in inner contexts that keep \parindent (floats, parboxes).
+    const fallback = out.slice(0, out.indexOf("\\else"));
+    expect(fallback).toContain("\\noindent\\begin{tabularx}");
   });
 
   it("has a self-contained preamble with its own box check", async () => {
