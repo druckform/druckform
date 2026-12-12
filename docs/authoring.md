@@ -535,7 +535,7 @@ Frontmatter `table-numeric-align: "true"` applies `.numeric` to every table in t
 
 Base tables break across pages. The header row repeats on every page, and the caption appears once, above the first page; the table is listed once in the list of tables. Widths, `.compact` and `.numeric` work as before. The space around a table is `\medskipamount`, and tables are no longer indented.
 
-Inside a box (pull quote, figure, minipage) a table does not break across pages. A footnote in a header cell repeats on every page, so avoid footnotes in header cells. To put a wide table on landscape pages, wrap it in [`:::landscape`](#landscape).
+Inside a box (pull quote, figure, minipage) a table does not break across pages, and neither does a table that starts a list item (`- | A | B |`), so the bullet or number stays beside it; put a line of text before the table to let it break. A table directly after a heading moves to the next page together with the heading when its first rows do not fit. A footnote in a header cell repeats on every page, so avoid footnotes in header cells. A footnote in a body cell of a table that breaks across pages prints at the foot of the table's last page. To put a wide table on landscape pages, wrap it in [`:::landscape`](#landscape).
 
 ## Document language and numbering
 

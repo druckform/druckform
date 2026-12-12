@@ -10,15 +10,63 @@ export const preamble = [
   "\\usepackage{capt-of}",
   "\\usepackage{xltabular}",
   // Page-breaking tables (see render()). Spacing and caption width match the
-  // non-breaking form; \\LTleft keeps a table in a list aligned with its item.
+  // non-breaking form; \LTleft keeps a table in a list aligned with its item.
   "\\makeatletter",
+  // \druckTableCheck picks the form: non-breaking inside boxes (\ifinner:
+  // minipage, pull quote, float) and on a list item's label line (\if@inlabel:
+  // the label only appears once a paragraph starts, and longtable starts none).
+  "\\newif\\ifdruckTableNoBreak",
+  "\\newcommand{\\druckTableCheck}{%",
+  "  \\druckTableNoBreakfalse%",
+  "  \\ifinner\\druckTableNoBreaktrue\\fi%",
+  "  \\if@inlabel\\druckTableNoBreaktrue\\fi%",
+  "}",
+  // Keep a table with the heading right above it. longtable's \LT@start ends
+  // the page after the heading when the first head and one row do not fit,
+  // ignoring \if@nobreak. So: the setup notes \if@nobreak (the table's own
+  // processing resets it), and just before \LT@start (the token after
+  // \LT@echunk; the head and foot calls are followed by something else) a
+  // guard as tall as \LTpre + first head + foot + first row is put after the
+  // heading, followed by a legal break. If the guard does not fit, the page
+  // builder breaks at the best earlier point, before the heading, while the
+  // normal output routine is still active. The guard's shrink cancels the
+  // page's shrink, matching \LT@start's own fit test. Then it is taken back.
+  "\\newif\\ifdruck@LTkeep",
+  "\\newdimen\\druck@LTneed",
+  "\\newdimen\\druck@LTshrink",
   "\\newcommand{\\druckLongTableSetup}{%",
+  "  \\if@nobreak\\global\\druck@LTkeeptrue\\else\\global\\druck@LTkeepfalse\\fi%",
   "  \\setlength{\\LTpre}{\\medskipamount}%",
   "  \\setlength{\\LTpost}{\\medskipamount}%",
   "  \\setlength{\\LTcapwidth}{\\linewidth}%",
   "  \\setlength{\\LTleft}{\\@totalleftmargin}%",
   "  \\setlength{\\LTright}{\\fill}%",
   "}",
+  "\\let\\druck@LTechunk\\LT@echunk",
+  "\\def\\LT@echunk{\\druck@LTechunk\\futurelet\\druck@LTnext\\druck@LTkeepcheck}",
+  "\\def\\druck@LTkeepcheck{%",
+  "  \\ifx\\druck@LTnext\\LT@start",
+  "    \\ifx\\LT@start\\endgraf\\else",
+  "      \\ifdruck@LTkeep\\global\\druck@LTkeepfalse\\druck@LTkeep\\fi",
+  "    \\fi",
+  "  \\fi}",
+  "\\def\\druck@LTkeep{%",
+  "  \\global\\druck@LTneed\\LTpre",
+  "  \\global\\advance\\druck@LTneed\\ht\\ifvoid\\LT@firsthead\\LT@head\\else\\LT@firsthead\\fi",
+  "  \\global\\advance\\druck@LTneed\\dp\\ifvoid\\LT@firsthead\\LT@head\\else\\LT@firsthead\\fi",
+  "  \\global\\advance\\druck@LTneed\\ht\\LT@foot",
+  "  \\dimen@ii\\vfuzz\\vfuzz\\maxdimen",
+  "  \\setbox\\tw@\\copy\\z@",
+  "  \\setbox\\tw@\\vsplit\\tw@ to \\ht\\@arstrutbox",
+  "  \\setbox\\tw@\\vbox{\\unvbox\\tw@}%",
+  "  \\vfuzz\\dimen@ii",
+  "  \\global\\advance\\druck@LTneed\\ht\\ifdim\\ht\\@arstrutbox>\\ht\\tw@\\@arstrutbox\\else\\tw@\\fi",
+  "  \\global\\advance\\druck@LTneed\\dp\\ifdim\\dp\\@arstrutbox>\\dp\\tw@\\@arstrutbox\\else\\tw@\\fi",
+  "  \\endgraf\\nobreak",
+  "  \\global\\druck@LTshrink\\pageshrink",
+  "  \\vskip\\druck@LTneed minus -\\druck@LTshrink",
+  "  \\penalty9999",
+  "  \\vskip-\\druck@LTneed minus \\druck@LTshrink}",
   "\\makeatother",
 ].join("\n");
 
@@ -90,7 +138,7 @@ function fallbackTable(element: TableElement, { cols, header, body }: Parts): st
   if (hasCaption) {
     const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
     lines.push(`\\captionof{table}{${attrs.caption}}${label}`);
-    // capt-of leaves the caption nearly touching \\toprule; add a little air.
+    // capt-of leaves the caption nearly touching \toprule; add a little air.
     lines.push("\\vspace{4pt}");
   }
   lines.push(tabular);
@@ -135,7 +183,7 @@ export function render(
 ): string {
   if (!element || element.kind !== "table") return "";
   const parts = tableParts(element, ctx);
-  // \\ifinner is true inside boxes (minipage, pull quote, float), where a
-  // page-breaking table cannot work.
-  return `\\par\\ifinner\n${fallbackTable(element, parts)}\n\\else\n${longTable(element, parts)}\n\\fi`;
+  // \druckTableCheck (preamble) picks the non-breaking form where a
+  // page-breaking table cannot work: inside boxes and on a list item's label line.
+  return `\\par\\druckTableCheck\\ifdruckTableNoBreak\n${fallbackTable(element, parts)}\n\\else\n${longTable(element, parts)}\n\\fi`;
 }

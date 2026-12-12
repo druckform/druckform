@@ -28,7 +28,7 @@ describe("landscapeFindings", () => {
     expect(f[0]).toMatchObject({ severity: "error", component: "landscape", line: 2 });
     expect(f[0]?.message).toContain("'callout'");
     expect(f[0]?.message).toBe(
-      "landscape must be at the top level of the document (it is inside 'callout')",
+      "landscape must be at the top level of the document (it is inside 'callout'); move it to the top level",
     );
   });
 

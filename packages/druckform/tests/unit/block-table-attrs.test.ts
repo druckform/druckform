@@ -35,13 +35,15 @@ const PLAIN = [
   "\\end{tabularx}",
 ].join("\n");
 
-// Splits the `\par\ifinner <fallback> \else <xltabular> \fi` wrapper.
+// Splits the `\par\druckTableCheck\ifdruckTableNoBreak <fallback> \else <xltabular> \fi`
+// wrapper.
+const OPEN = "\\par\\druckTableCheck\\ifdruckTableNoBreak\n";
 const split = (out: string) => {
-  expect(out.startsWith("\\par\\ifinner\n")).toBe(true);
+  expect(out.startsWith(OPEN)).toBe(true);
   expect(out.endsWith("\\fi")).toBe(true);
   const i = out.indexOf("\n\\else\n");
   return {
-    fallback: out.slice("\\par\\ifinner\n".length, i),
+    fallback: out.slice(OPEN.length, i),
     long: out.slice(i + "\n\\else\n".length, -"\n\\fi".length),
   };
 };
@@ -170,10 +172,39 @@ describe("block:table attributes", () => {
     expect(pre.indexOf("\\makeatother")).toBeGreaterThan(pre.indexOf("\\LTright"));
   });
 
+  it("preamble: boxes and a list item's label line take the non-breaking table", async () => {
+    const def = await loadComponent(path.join(DIR, "block-table.ts"), "");
+    const pre = def.preamble as string;
+    expect(pre).toContain("\\newif\\ifdruckTableNoBreak");
+    const check = pre.slice(pre.indexOf("\\newcommand{\\druckTableCheck}"));
+    expect(check).toContain("\\druckTableNoBreakfalse");
+    expect(check).toContain("\\ifinner\\druckTableNoBreaktrue\\fi");
+    expect(check).toContain("\\if@inlabel\\druckTableNoBreaktrue\\fi");
+    expect(pre.indexOf("\\makeatother")).toBeGreaterThan(pre.indexOf("\\if@inlabel"));
+  });
+
+  it("preamble: a table right after a heading is kept with it", async () => {
+    const def = await loadComponent(path.join(DIR, "block-table.ts"), "");
+    const pre = def.preamble as string;
+    // The setup notes \if@nobreak (true right after a heading) ...
+    const setup = pre.slice(pre.indexOf("\\newcommand{\\druckLongTableSetup}"));
+    expect(setup).toContain(
+      "\\if@nobreak\\global\\druck@LTkeeptrue\\else\\global\\druck@LTkeepfalse\\fi",
+    );
+    // ... and just before longtable starts, a guard as tall as the first head
+    // plus one row lets the page builder break before the heading.
+    expect(pre).toContain(
+      "\\def\\LT@echunk{\\druck@LTechunk\\futurelet\\druck@LTnext\\druck@LTkeepcheck}",
+    );
+    expect(pre).toContain("\\ifx\\druck@LTnext\\LT@start");
+    expect(pre).toContain("\\penalty9999");
+    expect(pre.indexOf("\\makeatother")).toBeGreaterThan(pre.indexOf("\\penalty9999"));
+  });
+
   it("plain table: fallback branch is today's tabularx", async () => {
     const out = await run(table());
-    expect(out.startsWith("\\par\\ifinner\n")).toBe(true);
-    expect(out).toContain(`\\ifinner\n${PLAIN}\n\\else`);
+    expect(out.startsWith(OPEN)).toBe(true);
+    expect(out).toContain(`${OPEN}${PLAIN}\n\\else`);
     expect(out.endsWith("\\fi")).toBe(true);
   });
 

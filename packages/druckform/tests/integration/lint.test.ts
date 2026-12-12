@@ -546,7 +546,8 @@ describe("lint nested landscape", () => {
         expect.objectContaining({
           severity: "error",
           component: "landscape",
-          message: "landscape must be at the top level of the document (it is inside 'callout')",
+          message:
+            "landscape must be at the top level of the document (it is inside 'callout'); move it to the top level",
           file: "nested-landscape.md",
           line: 4,
         }),

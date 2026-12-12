@@ -31,7 +31,7 @@ describe("structured block components", () => {
       }),
     );
     expect(out).toContain(
-      `\\ifinner\n${[
+      `\\par\\druckTableCheck\\ifdruckTableNoBreak\n${[
         "\\begin{tabularx}{\\linewidth}{>{\\raggedright\\arraybackslash}X>{\\centering\\arraybackslash}X}",
         "\\toprule",
         "\\textbf{A} & \\textbf{B} \\\\",

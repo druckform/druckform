@@ -13,7 +13,8 @@ across pages.
   captioned table is no longer kept on one page: its caption stays with the
   first rows, and the header row repeats.
 - **Inside a box (pull quote, figure, minipage) a table keeps the previous
-  non-breaking output.**
+  non-breaking output, and so does a table that starts a list item, which keeps
+  its bullet or number beside it.**
 - **Templates that override `block:table` are unaffected.**
 
 **New**

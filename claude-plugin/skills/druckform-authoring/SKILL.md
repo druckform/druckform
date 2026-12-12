@@ -177,8 +177,7 @@ return raw(`\\includegraphics[height=8mm]{${ctx.asset("logo.svg")}}`);
 
 Only populated for:
 - **`block:*` components** — receives a typed `BlockElement` (`kind: "heading" | "table" | "list" | "codeblock" | "blockquote" | "image" | "hr"`).
-  - **Page breaking:** base `block:table` uses `xltabular` and breaks across pages (a box such as a pull quote or figure gets the non-breaking variant). A `block:table` override decides page breaking itself.
-  - **Landscape:** `\druckLandscapeHook` (empty in the engine core) runs after `\begin{landscape}` of every `:::landscape` block; redefine it with `\renewcommand`, e.g. `\renewcommand{\druckLandscapeHook}{\thispagestyle{empty}}`.
+  - **Page breaking:** base `block:table` uses `xltabular` and breaks across pages (a box such as a pull quote or figure, and a list item that opens with a table, get the non-breaking variant). A `block:table` override decides page breaking itself.
   - **Table element:** besides `alignments`, `header` and `rows`, it carries `attrs: { caption?: string; id?: string; widths?: number[]; classes: string[] }`, always present. `caption` is pre-rendered inline LaTeX, `id` is raw (label it `tab:` + `sanitizeLabelId(id)`), `widths` is present only when valid, `classes` keeps every class. An override that ignores `attrs` renders no caption.
   - Frontmatter `lang:` is applied by the engine (babel in the composer), so a template that loads babel/polyglossia itself conflicts with it; `figure-numbering: section` adds `\counterwithin` after the engine core.
 - **`document` shell** — receives `DocumentLayout` (`kind: "document"`, `documentclass`, `stylePreamble`, `componentPreamble`, `frontmatter`). The body marker is **not** a payload field — a TS shell emits the literal string `DRUCKFORM_BODY`; a declarative (YAML) shell writes `{{body}}` in its `emits:`.
@@ -214,6 +213,9 @@ Guard on `kind` and fall back gracefully for `:::` components (element is undefi
   cap for diagrams/images; a single graphic can override its own cap from
   Markdown with `maxheight=<n>` (fence info-string for diagrams, image title for
   `block:image`). See `docs/extending-druckform.md` §3.3.
+- The engine core also defines `\druckLandscapeHook` (empty), which runs after
+  `\begin{landscape}` of every `:::landscape` block; redefine it with
+  `\renewcommand`, e.g. `\renewcommand{\druckLandscapeHook}{\thispagestyle{empty}}`.
 
 ## Mermaid Diagrams
 

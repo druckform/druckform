@@ -330,13 +330,14 @@ describe("render integration", () => {
       expect(exits[0]).toBe(1);
       expect(out.status).toBe("error");
       expect(out.error.summary).toBe(
-        "landscape must be at the top level of the document (it is inside 'callout')",
+        "landscape must be at the top level of the document (it is inside 'callout'); move it to the top level",
       );
       expect(out.error.findings).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             component: "landscape",
-            message: "landscape must be at the top level of the document (it is inside 'callout')",
+            message:
+              "landscape must be at the top level of the document (it is inside 'callout'); move it to the top level",
           }),
         ]),
       );

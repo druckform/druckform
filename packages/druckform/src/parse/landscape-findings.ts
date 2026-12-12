@@ -24,7 +24,7 @@ export function landscapeFindings(visibleDoc: ParsedDocument): Finding[] {
         findings.push({
           severity: "error",
           component: "landscape",
-          message: `landscape must be at the top level of the document (it is inside '${parent}')`,
+          message: `landscape must be at the top level of the document (it is inside '${parent}'); move it to the top level`,
           ...fileOf(block),
           line: block.sourceLine,
         });

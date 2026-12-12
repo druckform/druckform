@@ -88,6 +88,14 @@ Dieser Abschnitt steht im Hochformat. Die lange Tabelle unten bricht über mehre
 
 - Der dritte Punkt schließt die Liste.
 
+Ein Listenpunkt, der mit einer Tabelle beginnt, behält seine Nummer neben der Tabelle.
+
+1. | Schritt | Dauer |
+   |---|---|
+   | Planung | 2 Wochen |
+   | Umsetzung | 6 Wochen |
+2. Der zweite Schritt ist reiner Text.
+
 :::pullquote
 | Kennzahl | Wert |
 |---|---|
@@ -174,3 +182,113 @@ See :ref[landscape-long]{kind=tab}.
 # Abschluss
 
 Nach dem Querformat geht das Dokument im Hochformat weiter.
+
+Fülltext 1: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 2: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 3: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 4: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 5: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 6: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 7: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 8: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 9: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 10: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 11: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 12: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 13: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 14: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 15: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 16: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 17: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 18: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 19: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 20: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 21: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 22: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 23: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 24: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 25: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 26: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 27: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 28: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 29: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 30: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 31: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 32: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 33: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 34: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 35: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 36: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 37: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 38: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 39: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 40: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 41: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 42: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 43: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 44: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 45: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 46: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 47: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 48: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+Fülltext 49: Dieser Absatz schiebt die nächste Überschrift an das Seitenende.
+
+# Überschrift am Seitenende
+
+| Prüfpunkt | Ergebnis |
+|---|---|
+| Kopf | mit der Tabelle |
+| Zeilen | fünf |
+| Umbruch | keiner |
+| Stand | geprüft |
+| Ende | erreicht |
+
+{caption="Nach Überschrift" #after-heading}
