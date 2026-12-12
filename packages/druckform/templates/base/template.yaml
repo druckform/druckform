@@ -118,6 +118,8 @@ components:
     source: components/changelog.ts
   term:
     source: components/term.ts
+  glossary:
+    source: components/glossary.ts
   badge:
     source: components/badge.component.yaml
   footnote:
