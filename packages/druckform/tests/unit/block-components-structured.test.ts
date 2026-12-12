@@ -30,8 +30,8 @@ describe("structured block components", () => {
         ],
       }),
     );
-    expect(out).toBe(
-      [
+    expect(out).toContain(
+      `\\ifinner\n${[
         "\\begin{tabularx}{\\linewidth}{>{\\raggedright\\arraybackslash}X>{\\centering\\arraybackslash}X}",
         "\\toprule",
         "\\textbf{A} & \\textbf{B} \\\\",
@@ -40,8 +40,9 @@ describe("structured block components", () => {
         "3 & 4 \\\\",
         "\\bottomrule",
         "\\end{tabularx}",
-      ].join("\n"),
+      ].join("\n")}\n\\else`,
     );
+    expect(out).toContain("\\begin{xltabular}");
   });
 
   it("unordered list emits itemize", async () => {

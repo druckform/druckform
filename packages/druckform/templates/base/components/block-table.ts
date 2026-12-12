@@ -8,6 +8,18 @@ export const preamble = [
   "\\usepackage{booktabs}",
   "\\usepackage{array}",
   "\\usepackage{capt-of}",
+  "\\usepackage{xltabular}",
+  // Page-breaking tables (see render()). Spacing and caption width match the
+  // non-breaking form; \\LTleft keeps a table in a list aligned with its item.
+  "\\makeatletter",
+  "\\newcommand{\\druckLongTableSetup}{%",
+  "  \\setlength{\\LTpre}{\\medskipamount}%",
+  "  \\setlength{\\LTpost}{\\medskipamount}%",
+  "  \\setlength{\\LTcapwidth}{\\linewidth}%",
+  "  \\setlength{\\LTleft}{\\@totalleftmargin}%",
+  "  \\setlength{\\LTright}{\\fill}%",
+  "}",
+  "\\makeatother",
 ].join("\n");
 
 // Inlined copy of `isNumericCell` from src/latex/table-attrs.ts (bundled
@@ -32,13 +44,10 @@ function factor(widths: number[], i: number): number {
   return Number(((widths.length * (widths[i] ?? 0)) / sum).toFixed(4));
 }
 
-export function render(
-  _params: unknown,
-  _children: string,
-  ctx: RenderCtx,
-  element?: BlockElement,
-): string {
-  if (!element || element.kind !== "table") return "";
+type TableElement = Extract<BlockElement, { kind: "table" }>;
+type Parts = { cols: string; header: string; body: string };
+
+function tableParts(element: TableElement, ctx: RenderCtx): Parts {
   const attrs = element.attrs;
   const numericOn =
     attrs.classes.includes("numeric") || ctx.frontmatter?.["table-numeric-align"] === "true";
@@ -55,6 +64,14 @@ export function render(
     .join("");
   const header = `${element.header.map((c) => `\\textbf{${c}}`).join(" & ")} \\\\`;
   const body = element.rows.map((r) => `${r.join(" & ")} \\\\`).join("\n");
+  return { cols, header, body };
+}
+
+const COMPACT = "\\small\\renewcommand{\\arraystretch}{0.85}";
+
+// Non-breaking form: usable inside boxes (minipage, pull quote, float).
+function fallbackTable(element: TableElement, { cols, header, body }: Parts): string {
+  const attrs = element.attrs;
   const tabular = [
     `\\begin{tabularx}{\\linewidth}{${cols}}`,
     "\\toprule",
@@ -69,16 +86,56 @@ export function render(
   if (!compact && !hasCaption) return tabular;
   const lines: string[] = [];
   if (hasCaption) lines.push("\\par\\medskip\\noindent", "\\begin{minipage}{\\linewidth}");
-  if (compact)
-    lines.push(`${hasCaption ? "" : "\\noindent"}{\\small\\renewcommand{\\arraystretch}{0.85}`);
+  if (compact) lines.push(`${hasCaption ? "" : "\\noindent"}{${COMPACT}`);
   if (hasCaption) {
     const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
     lines.push(`\\captionof{table}{${attrs.caption}}${label}`);
-    // capt-of leaves the caption nearly touching \toprule; add a little air.
+    // capt-of leaves the caption nearly touching \\toprule; add a little air.
     lines.push("\\vspace{4pt}");
   }
   lines.push(tabular);
   if (compact) lines.push("}");
   if (hasCaption) lines.push("\\end{minipage}\\par\\medskip");
   return lines.join("\n");
+}
+
+// Page-breaking form: caption and label only in the first head, header row
+// repeated on every page, no rule where a page break falls.
+function longTable(element: TableElement, { cols, header, body }: Parts): string {
+  const attrs = element.attrs;
+  const compact = attrs.classes.includes("compact") ? COMPACT : "";
+  let caption = "";
+  if (attrs.caption !== undefined) {
+    const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
+    caption = `\\caption{${attrs.caption}}${label}\\\\\n`;
+  }
+  return [
+    `{${compact}\\druckLongTableSetup`,
+    `\\begin{xltabular}{\\linewidth}{${cols}}`,
+    `${caption}\\toprule`,
+    header,
+    "\\midrule",
+    "\\endfirsthead",
+    "\\toprule",
+    header,
+    "\\midrule",
+    "\\endhead",
+    "\\bottomrule",
+    "\\endlastfoot",
+    body,
+    "\\end{xltabular}}",
+  ].join("\n");
+}
+
+export function render(
+  _params: unknown,
+  _children: string,
+  ctx: RenderCtx,
+  element?: BlockElement,
+): string {
+  if (!element || element.kind !== "table") return "";
+  const parts = tableParts(element, ctx);
+  // \\ifinner is true inside boxes (minipage, pull quote, float), where a
+  // page-breaking table cannot work.
+  return `\\par\\ifinner\n${fallbackTable(element, parts)}\n\\else\n${longTable(element, parts)}\n\\fi`;
 }

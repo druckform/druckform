@@ -35,9 +35,22 @@ const PLAIN = [
   "\\end{tabularx}",
 ].join("\n");
 
+// Splits the `\par\ifinner <fallback> \else <xltabular> \fi` wrapper.
+const split = (out: string) => {
+  expect(out.startsWith("\\par\\ifinner\n")).toBe(true);
+  expect(out.endsWith("\\fi")).toBe(true);
+  const i = out.indexOf("\n\\else\n");
+  return {
+    fallback: out.slice("\\par\\ifinner\n".length, i),
+    long: out.slice(i + "\n\\else\n".length, -"\n\\fi".length),
+  };
+};
+const fallbackOf = async (el: BlockElement, ctx = baseCtx) => split(await run(el, ctx)).fallback;
+const count = (s: string, sub: string) => s.split(sub).length - 1;
+
 describe("block:table attributes", () => {
   it("uncaptioned, unclassed table renders exactly as before", async () => {
-    expect(await run(table())).toBe(PLAIN);
+    expect(await fallbackOf(table())).toBe(PLAIN);
   });
 
   it("widths become hsize factors", async () => {
@@ -66,7 +79,7 @@ describe("block:table attributes", () => {
   });
 
   it("caption and id produce a captionof + label in one minipage before the table", async () => {
-    const out = await run(table({ attrs: { classes: [], caption: "C", id: "a_b" } }));
+    const out = await fallbackOf(table({ attrs: { classes: [], caption: "C", id: "a_b" } }));
     const cap = `\\captionof{table}{C}\\label{tab:${sanitizeLabelId("a_b")}}`;
     expect(out).toContain(cap);
     expect(out.indexOf(cap)).toBeLessThan(out.indexOf("\\begin{tabularx}"));
@@ -75,20 +88,20 @@ describe("block:table attributes", () => {
   });
 
   it("caption without id has no label", async () => {
-    const out = await run(table({ attrs: { classes: [], caption: "C" } }));
+    const out = await fallbackOf(table({ attrs: { classes: [], caption: "C" } }));
     expect(out).toContain("\\captionof{table}{C}");
     expect(out).not.toContain("\\label");
   });
 
   it("leaves a gap between the caption and the table", async () => {
-    const out = await run(table({ attrs: { caption: "Cap", classes: [] } }));
+    const out = await fallbackOf(table({ attrs: { caption: "Cap", classes: [] } }));
     const i = out.indexOf("\\captionof{table}{Cap}");
     expect(out.slice(i).split("\n")[1]).toBe("\\vspace{4pt}");
     expect(out.indexOf("\\vspace{4pt}")).toBeLessThan(out.indexOf("\\begin{tabularx}"));
   });
 
   it("compact scopes \\small and a smaller arraystretch", async () => {
-    const out = await run(table({ attrs: { classes: ["compact"] } }));
+    const out = await fallbackOf(table({ attrs: { classes: ["compact"] } }));
     expect(out).toContain("\\small");
     expect(out).toMatch(/\\renewcommand\{\\arraystretch\}\{0\.\d+\}/);
     // \noindent keeps the paragraph start from adding \parindent (overflow).
@@ -141,6 +154,81 @@ describe("block:table attributes", () => {
   it("preamble loads capt-of", async () => {
     const def = await loadComponent(path.join(DIR, "block-table.ts"), "");
     expect(def.preamble).toContain("\\usepackage{capt-of}");
+  });
+
+  it("preamble loads xltabular and defines the long-table setup", async () => {
+    const def = await loadComponent(path.join(DIR, "block-table.ts"), "");
+    const pre = def.preamble as string;
+    expect(pre).toContain("\\usepackage{xltabular}");
+    expect(pre).toContain("\\makeatletter");
+    expect(pre).toContain("\\newcommand{\\druckLongTableSetup}");
+    expect(pre).toContain("\\setlength{\\LTpre}{\\medskipamount}");
+    expect(pre).toContain("\\setlength{\\LTpost}{\\medskipamount}");
+    expect(pre).toContain("\\setlength{\\LTcapwidth}{\\linewidth}");
+    expect(pre).toContain("\\setlength{\\LTleft}{\\@totalleftmargin}");
+    expect(pre).toContain("\\setlength{\\LTright}{\\fill}");
+    expect(pre.indexOf("\\makeatother")).toBeGreaterThan(pre.indexOf("\\LTright"));
+  });
+
+  it("plain table: fallback branch is today's tabularx", async () => {
+    const out = await run(table());
+    expect(out.startsWith("\\par\\ifinner\n")).toBe(true);
+    expect(out).toContain(`\\ifinner\n${PLAIN}\n\\else`);
+    expect(out.endsWith("\\fi")).toBe(true);
+  });
+
+  it("plain table: xltabular branch has first head, repeated head and last foot", async () => {
+    const { long } = split(await run(table()));
+    const order = [
+      "\\begin{xltabular}{\\linewidth}{",
+      "\\endfirsthead",
+      "\\endhead",
+      "\\bottomrule\n\\endlastfoot",
+      "1 & 2 \\\\",
+      "\\end{xltabular}",
+    ].map((m) => long.indexOf(m));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(count(long, "\\textbf{A} & \\textbf{B} \\\\")).toBe(2);
+    expect(long.startsWith("{\\druckLongTableSetup\n\\begin{xltabular}")).toBe(true);
+    expect(long.endsWith("\\end{xltabular}}")).toBe(true);
+  });
+
+  it("captioned table: caption and label only in first head", async () => {
+    const { fallback, long } = split(
+      await run(table({ attrs: { classes: [], caption: "Costs", id: "costs" } })),
+    );
+    const cap = "\\caption{Costs}\\label{tab:costs}\\\\";
+    expect(count(long, cap)).toBe(1);
+    expect(long.indexOf(cap)).toBeLessThan(long.indexOf("\\endfirsthead"));
+    expect(long).not.toContain("\\captionof");
+    expect(fallback).toContain("\\captionof{table}{Costs}\\label{tab:costs}");
+  });
+
+  it("compact and widths apply in both branches", async () => {
+    const { fallback, long } = split(
+      await run(
+        table({
+          attrs: { classes: ["compact"], widths: [1, 3] },
+          alignments: ["left", "left"],
+        }),
+      ),
+    );
+    for (const b of [fallback, long]) {
+      expect(b).toContain("\\renewcommand{\\arraystretch}{0.85}");
+      expect(b).toContain("\\hsize=0.5\\hsize");
+      expect(b).toContain("\\hsize=1.5\\hsize");
+    }
+    expect(long).toContain("{\\small\\renewcommand{\\arraystretch}{0.85}\\druckLongTableSetup");
+  });
+
+  it("header cell with ref and code is emitted in both heads", async () => {
+    const { fallback, long } = split(
+      await run(table({ header: ["\\ref{tab:x} \\texttt{a}", "B"] })),
+    );
+    const cell = "\\textbf{\\ref{tab:x} \\texttt{a}}";
+    expect(count(long, cell)).toBe(2);
+    expect(count(fallback, cell)).toBe(1);
   });
 });
 
