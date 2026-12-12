@@ -8,12 +8,17 @@ const NAME = /^:([A-Za-z][\w-]*)/;
 
 /**
  * Index of the `]` closing the `[` at `open`: balanced, so nested `[...]` (an inner
- * directive's content) stays inside. Unbalanced content falls back to the first `]`.
+ * directive's content) stays inside. Backslash-escaped brackets are skipped. Unbalanced
+ * content falls back to the first `]`.
  */
 function matchingBracket(src: string, open: number): number {
   let depth = 0;
   for (let i = open; i < src.length; i++) {
     const c = src.charCodeAt(i);
+    if (c === 0x5c /* \\ */) {
+      i++; // an escaped bracket neither opens nor closes
+      continue;
+    }
     if (c === 0x5b) depth++;
     else if (c === 0x5d && --depth === 0) return i;
   }

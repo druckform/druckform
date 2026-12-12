@@ -27,6 +27,12 @@ describe("inline directives", () => {
     // badge emits \fbox{<children>}; content **bold** must become \textbf
     expect(render(":badge[**hi**]{tone=warn}")).toContain("\\fbox{\\textbf{hi}}");
   });
+  it("does not count an escaped \\[ as an opening bracket", () => {
+    expect(render(":badge[a\\[b] and c]")).toContain("\\fbox{a[b} and c]");
+  });
+  it("does not treat an escaped \\] as the closing bracket", () => {
+    expect(render(":badge[a\\]b] tail")).toContain("\\fbox{a]b} tail");
+  });
   it("does NOT fire on prose colons (colon not followed by a letter+bracket)", () => {
     expect(render("at 10:30 and localhost:8080")).toContain("10:30");
     expect(render("at 10:30 and localhost:8080")).toContain("localhost:8080");
