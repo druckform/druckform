@@ -555,7 +555,7 @@ figure-numbering: section
 
 Frontmatter values arrive exactly as written: `version: 1.0` is `"1.0"`, `version: 1.10` is `"1.10"`, and an unquoted `date: 2026-12-11` stays `"2026-12-11"`. Quote a value to be sure of that. Only plain (unquoted) `true`/`True`/`TRUE` and `false`/`False`/`FALSE` become `"true"`/`"false"`. A plain empty value, `null`, `Null`, `NULL` or `~` means the key is absent. A quoted value is always kept verbatim, so `"true"` and `"null"` stay text.
 
-A list of plain values is joined with `, ` (`keywords: [a, b]` reads as `a, b`). Lists of maps, and maps, are available to components only through `ctx.frontmatterData` (see `docs/extending-druckform.md`).
+A list of plain values is joined with `, ` (`keywords: [a, b]` reads as `a, b`). An empty list, a list containing maps or nested lists, and maps are not in that string value; they are available to components only through `ctx.frontmatterData` (see `docs/extending-druckform.md`).
 
 ### PDF metadata
 
