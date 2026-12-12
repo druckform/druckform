@@ -1,5 +1,6 @@
 import yaml from "js-yaml";
 import type { Finding, FrontmatterSpec, FrontmatterValue } from "../sdk/types.js";
+import { DocumentError } from "./document-error.js";
 
 /** Returns an error finding for each required frontmatter key that is missing. */
 export function validateFrontmatter(
@@ -86,16 +87,28 @@ function normalise(v: unknown): FrontmatterValue | undefined {
 // Body source-line numbers are preserved because the body is parsed from
 // `bodyStart` against the same array. Values are read with the FAILSAFE schema
 // so numbers and dates stay exactly as written (`1.10` is not `1.1`).
-export function extractFrontmatter(lines: string[]): {
+// Malformed YAML becomes a DocumentError (file and source line), which lint and
+// render already report as a finding; a raw YAMLException would crash the CLI.
+export function extractFrontmatter(
+  lines: string[],
+  where: { file?: string; srcLine?: (idx: number) => number } = {},
+): {
   frontmatter: Record<string, string>;
   frontmatterData: Record<string, FrontmatterValue>;
   bodyStart: number;
 } {
   const bodyStart = frontmatterEnd(lines);
   if (bodyStart === 0) return { frontmatter: {}, frontmatterData: {}, bodyStart: 0 };
-  const parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), {
-    schema: SCHEMA,
-  });
+  let parsed: unknown;
+  try {
+    parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), { schema: SCHEMA });
+  } catch (e) {
+    if (!(e instanceof yaml.YAMLException)) throw e;
+    // The YAML text starts at index 1 (after the opening `---`).
+    const idx = (e.mark?.line ?? 0) + 1;
+    const line = where.srcLine ? where.srcLine(idx) : idx + 1;
+    throw new DocumentError(`frontmatter is not valid YAML: ${e.reason}`, where.file, line);
+  }
   const frontmatter: Record<string, string> = {};
   const frontmatterData: Record<string, FrontmatterValue> = {};
   if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {

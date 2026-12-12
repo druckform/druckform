@@ -583,3 +583,38 @@ describe("lintCommand changelog", () => {
     );
   });
 });
+
+describe("lintCommand malformed frontmatter", () => {
+  it("reports a document error instead of crashing", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand(
+        "base",
+        path.join(FIXTURES, "documents/bad-frontmatter-yaml.md"),
+        undefined,
+        true,
+      ),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(out.ok).toBe(false);
+    expect(out.findings).toEqual([
+      expect.objectContaining({
+        severity: "error",
+        component: "document",
+        file: "bad-frontmatter-yaml.md",
+        message: expect.stringMatching(/^frontmatter is not valid YAML: /),
+      }),
+    ]);
+    expect(exits).toEqual([1]);
+  });
+});

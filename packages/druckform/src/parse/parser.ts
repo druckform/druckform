@@ -52,7 +52,10 @@ export function parseDocument(filePath: string): ParsedDocument {
   const { text, lineMap, unterminated } = stripHtmlComments(fs.readFileSync(rootFile, "utf8"));
   warnUnterminated(ctx, rootFile, unterminated);
   const lines = text.split("\n");
-  const { frontmatter, frontmatterData, bodyStart } = extractFrontmatter(lines);
+  const { frontmatter, frontmatterData, bodyStart } = extractFrontmatter(lines, {
+    file: path.basename(rootFile),
+    srcLine: (idx) => lineMap[idx] ?? idx + 1,
+  });
   const [nodes] = parseLines(lines, bodyStart, lineMap, rootFile, { ctx, shift: 0 });
   return {
     nodes,
@@ -67,7 +70,9 @@ export function parseDocument(filePath: string): ParsedDocument {
 export function parseMarkdownString(content: string): ParsedDocument {
   const { text, lineMap, unterminated } = stripHtmlComments(content);
   const lines = text.split("\n");
-  const { frontmatter, frontmatterData, bodyStart } = extractFrontmatter(lines);
+  const { frontmatter, frontmatterData, bodyStart } = extractFrontmatter(lines, {
+    srcLine: (idx) => lineMap[idx] ?? idx + 1,
+  });
   const findings: Finding[] = unterminated.map((line) => ({
     severity: "warning",
     component: "document",

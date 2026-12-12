@@ -580,3 +580,41 @@ describe("renderCommand changelog", () => {
     expect(runTectonic).not.toHaveBeenCalled();
   });
 });
+
+describe("renderCommand malformed frontmatter", () => {
+  it("fails with an error contract naming the file and line", async () => {
+    vi.mocked(runTectonic).mockClear();
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents/bad-frontmatter-yaml.md"),
+        FIXTURES,
+        path.join(os.tmpdir(), "bad-frontmatter-yaml.pdf"),
+        true,
+      ),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(out.status).toBe("error");
+    expect(out.error.findings[0]).toMatchObject({
+      severity: "error",
+      component: "document",
+      file: "bad-frontmatter-yaml.md",
+    });
+    expect(out.error.findings[0].message).toMatch(/^frontmatter is not valid YAML: /);
+    expect(typeof out.error.findings[0].line).toBe("number");
+    expect(exits).toEqual([1]);
+    expect(runTectonic).not.toHaveBeenCalled();
+  });
+});
