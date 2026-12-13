@@ -1,5 +1,7 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseMarkdownString } from "../../src/parse/parser.js";
+import { DocumentError } from "../../src/parse/document-error.js";
+import { parseDocument, parseMarkdownString } from "../../src/parse/parser.js";
 
 describe("frontmatter parsing", () => {
   it("extracts leading --- frontmatter and keeps the body", () => {
@@ -22,5 +24,53 @@ describe("frontmatter parsing", () => {
 
   it("returns empty frontmatter when absent", () => {
     expect(parseMarkdownString("# Heading").frontmatter).toEqual({});
+  });
+});
+
+describe("malformed frontmatter YAML", () => {
+  it("throws a DocumentError with the line, not a raw YAMLException", () => {
+    let err: unknown;
+    try {
+      parseMarkdownString("---\ntitle: X\nauthor: [a, b\n---\n# Heading\n");
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(DocumentError);
+    expect((err as DocumentError).message).toMatch(/^frontmatter is not valid YAML: /);
+    expect((err as DocumentError).line).toBeGreaterThanOrEqual(3);
+  });
+
+  it("reports a duplicate key on its own line", () => {
+    let err: unknown;
+    try {
+      parseMarkdownString("---\ntitle: X\ntitle: Y\n---\nbody\n");
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(DocumentError);
+    expect((err as DocumentError).message).toContain("duplicated mapping key");
+    expect((err as DocumentError).line).toBe(3);
+  });
+
+  it("maps the line through an HTML comment inside the frontmatter", () => {
+    let err: unknown;
+    try {
+      parseMarkdownString("---\n<!-- x\ny -->\ntitle: X\ntitle: Y\n---\nbody\n");
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(DocumentError);
+    expect((err as DocumentError).line).toBe(5);
+  });
+
+  it("names the root file when parsing from disk", () => {
+    let err: unknown;
+    try {
+      parseDocument(path.join(__dirname, "../fixtures/documents/bad-frontmatter-yaml.md"));
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(DocumentError);
+    expect((err as DocumentError).file).toBe("bad-frontmatter-yaml.md");
   });
 });
