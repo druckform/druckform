@@ -143,7 +143,7 @@ Nested.
 :::
 ```
 
-Attribute values live in the `{...}` block on the fence line. Run `druck components -t <template>` (or `list_components`) to see each component's exact params, whether it `acceptsChildren`, and a working `example`.
+Attribute values live in the `{...}` block on the fence line. Run `druck components -t <template>` to see each component's exact params, whether it `acceptsChildren`, and a working `example`.
 
 ### 2.2 Directive components (inline / leaf / container)
 

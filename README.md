@@ -115,11 +115,14 @@ To try your local build with Claude Code instead of the published packages:
    pnpm turbo build
    ```
 
-2. **Put the built CLI on your `PATH`** (it has a shebang and is executable):
+2. **Put the built CLI on your `PATH`** (it has a shebang and is executable; any directory on your `PATH` works):
 
    ```bash
+   mkdir -p ~/.local/bin
    ln -sf /ABS/PATH/druckform/packages/druckform/dist/cli.js ~/.local/bin/druck
    ```
+
+   With the default `--engine auto`, a machine without the LaTeX toolchain relays `render` to the published Docker image, so the render runs the released code, not your checkout. To render with your local build, either install the [system dependencies](#system-dependencies) and set `DRUCK_ENGINE=local`, or build the image (`docker build -t druckform:dev .`) and set `DRUCK_DOCKER_IMAGE=druckform:dev`.
 
    A Claude instance started from the macOS GUI app may not inherit your shell `PATH`; launch `claude` from a terminal.
 
@@ -153,7 +156,6 @@ Rendering shells out to external tools, so a local (non-Docker) setup needs thes
 | Graphviz                  | PlantUML layout             | `dot`            |
 | mermaid-cli               | Mermaid diagrams            | `mmdc`           |
 | librsvg                   | SVG to PDF conversion       | `rsvg-convert`   |
-| curl, zip                 | upload the document bundle  | `curl`, `zip`    |
 
 On macOS with Homebrew:
 
@@ -165,7 +167,7 @@ brew install plantuml   # or grab plantuml.jar manually
 export PLANTUML_JAR="$(brew --prefix)/opt/plantuml/libexec/plantuml.jar"
 ```
 
-`PLANTUML_JAR` defaults to `/usr/local/lib/plantuml.jar`; set it to wherever your jar lives. `curl` and `zip` ship with macOS. mermaid-cli needs Chromium: if `mmdc` can't find one, set `PUPPETEER_EXECUTABLE_PATH` to a Chromium/Chrome binary.
+`PLANTUML_JAR` defaults to `/usr/local/lib/plantuml.jar`; set it to wherever your jar lives. mermaid-cli needs Chromium: if `mmdc` can't find one, set `PUPPETEER_EXECUTABLE_PATH` to a Chromium/Chrome binary.
 
 If installing all of this locally is impractical, use the Docker image instead. It bundles every dependency.
 

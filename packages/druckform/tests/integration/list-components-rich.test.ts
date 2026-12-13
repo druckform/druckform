@@ -2,7 +2,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { componentsCommand } from "../../src/commands/components.js";
 
-describe("rich list_components", () => {
+describe("rich druck components --json", () => {
   it("includes source, acceptsElement, and contractVersion", async () => {
     const writes: string[] = [];
     vi.spyOn(process.stdout, "write").mockImplementation((s) => {

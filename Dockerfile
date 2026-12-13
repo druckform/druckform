@@ -43,7 +43,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # Fonts
     fonts-liberation \
     fonts-noto \
-    # curl + zip for developer convenience (agent sandbox may need these)
+    # curl + zip for developer convenience inside the container
     curl \
     zip \
     unzip \
@@ -96,7 +96,7 @@ COPY packages/druckform/schemas/   /app/packages/druckform/schemas/
 COPY --from=builder /build/packages/druckform/dist/     /app/packages/druckform/dist/
 COPY --from=builder /build/packages/druckform/package.json /app/packages/druckform/
 
-# Install production node_modules for both packages inside the image
+# Install production node_modules inside the image
 WORKDIR /app
 COPY --from=builder /build/node_modules/ ./node_modules/
 COPY --from=builder /build/packages/druckform/node_modules/     ./packages/druckform/node_modules/
@@ -112,7 +112,7 @@ ENV PLANTUML_JAR=/usr/local/lib/plantuml.jar
 ENV DRUCKFORM_TEMPLATES_DIR=/work/templates
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
-# Working directory for user mounts and job files
+# Working directory for user mounts
 WORKDIR /work
 RUN mkdir -p /work/templates /work/components /work/styles
 

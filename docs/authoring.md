@@ -20,7 +20,7 @@ Children content — also Markdown.
 :::
 ```
 
-See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md` at the root of your ZIP bundle.
+See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md`.
 
 ## Multi-file documents
 
@@ -729,7 +729,7 @@ The `report` template inherits all components from `base` and adds or overrides 
 
 ## Style file
 
-Every document needs a style YAML file included in the ZIP bundle. Create `style.yaml`:
+Every document needs a style YAML file. Create `style.yaml` next to your document:
 
 ```yaml
 $schema: "style-v1"

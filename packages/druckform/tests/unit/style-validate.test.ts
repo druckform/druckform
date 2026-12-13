@@ -44,7 +44,7 @@ describe("style schema: mermaid.themeVariables", () => {
 
 // FontSpec is `string | { name, options? }` (sdk/types.ts), the compiler emits
 // \setmainfont{name}[options] for the object form, and extending-druckform.md
-// §4.1 documents it — but the schema only allowed a bare string, so a style file
+// §3.1 documents it — but the schema only allowed a bare string, so a style file
 // using the documented form failed to load with "/tokens/fonts/main must be
 // string".
 describe("style schema: fonts accept the FontSpec object form", () => {

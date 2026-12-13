@@ -96,4 +96,4 @@ If a render error names an "Unknown component", the name was mistyped or the `::
 
 ## Reference
 
-Full syntax + attribute model: `docs/extending-druckform.md` §3.2 "Directive components". Design rationale: `docs/superpowers/specs/2026-07-01-inline-leaf-components-design.md`.
+Full syntax + attribute model: `docs/extending-druckform.md` §2.2 "Directive components". Design rationale: `docs/superpowers/specs/2026-07-01-inline-leaf-components-design.md`.
