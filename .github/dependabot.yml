@@ -7,8 +7,6 @@ updates:
     groups:
       dev-tooling:
         patterns: ["turbo", "@biomejs/*", "@changesets/*", "typescript", "tsup", "vitest", "*vitest*"]
-      mcp-sdk:
-        patterns: ["@modelcontextprotocol/*"]
 
   - package-ecosystem: github-actions
     directory: /

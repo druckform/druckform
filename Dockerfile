@@ -9,7 +9,6 @@ RUN corepack enable && corepack prepare pnpm@9.13.2 --activate
 # Copy workspace manifest files first for layer caching
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/druckform/package.json     ./packages/druckform/
-COPY packages/druckform-mcp/package.json ./packages/druckform-mcp/
 COPY tsconfig.base.json ./
 
 # Install all dependencies
@@ -96,32 +95,26 @@ COPY packages/druckform/schemas/   /app/packages/druckform/schemas/
 # Layer 5: Built npm packages (change on every release)
 COPY --from=builder /build/packages/druckform/dist/     /app/packages/druckform/dist/
 COPY --from=builder /build/packages/druckform/package.json /app/packages/druckform/
-COPY --from=builder /build/packages/druckform-mcp/dist/     /app/packages/druckform-mcp/dist/
-COPY --from=builder /build/packages/druckform-mcp/package.json /app/packages/druckform-mcp/
 
 # Install production node_modules for both packages inside the image
 WORKDIR /app
 COPY --from=builder /build/node_modules/ ./node_modules/
 COPY --from=builder /build/packages/druckform/node_modules/     ./packages/druckform/node_modules/
-COPY --from=builder /build/packages/druckform-mcp/node_modules/ ./packages/druckform-mcp/node_modules/
 
 # Symlink binaries into PATH
 RUN ln -s /app/packages/druckform/dist/cli.js /usr/local/bin/druck \
     && chmod +x /usr/local/bin/druck \
     && ln -s /app/packages/druckform/dist/cli.js /usr/local/bin/druckform \
-    && chmod +x /usr/local/bin/druckform \
-    && ln -s /app/packages/druckform-mcp/dist/index.js /usr/local/bin/druckform-mcp \
-    && chmod +x /usr/local/bin/druckform-mcp
+    && chmod +x /usr/local/bin/druckform
 
 # Runtime environment
 ENV PLANTUML_JAR=/usr/local/lib/plantuml.jar
 ENV DRUCKFORM_TEMPLATES_DIR=/work/templates
-ENV DRUCKFORM_JOBS_DIR=/work/jobs
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Working directory for user mounts and job files
 WORKDIR /work
-RUN mkdir -p /work/templates /work/components /work/styles /work/jobs
+RUN mkdir -p /work/templates /work/components /work/styles
 
 ENTRYPOINT ["druck"]
 CMD ["--help"]
