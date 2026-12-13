@@ -611,6 +611,64 @@ In YAML an unquoted ` #` starts a comment and silently cuts the text. Quote chan
 
 `druck lint` and render report these problems. Errors (render stops before LaTeX): `changelog` is not a list, an entry is not a map, an entry has no `version` or no `change` (or it is not text). Warnings: an unknown entry key, a `date` or `author` that is not text or a list of text, and `::changelog` used without any entries.
 
+## Glossary
+
+Define terms once in a YAML file and mark their uses in the text. The terms are listed, sorted, wherever you place `::glossary`.
+
+Name the files in the frontmatter, as one path or a list (paths are relative to the document):
+
+```yaml
+glossary: glossary.yaml
+# or
+glossary: [glossary.yaml, project-terms.yaml]
+```
+
+Each file is a YAML map from headword to definition (read with the same rules as the frontmatter: scalars stay as written):
+
+```yaml
+API: Application programming interface, the contract between two systems.
+SLA: Service level agreement.
+```
+
+Definitions are plain text. Headwords and definitions are trimmed and whitespace is collapsed. Headwords match exactly and case-sensitively. With several files, later files override earlier ones; each override is a warning.
+
+### Marking terms
+
+`:term[API]` looks up `API`. When the visible text differs from the headword, give the headword with `key`: `:term[interfaces]{key=API}`. The first use in the document is set in italics and is the target of the page reference; later uses are plain. "First" is decided in source order, not by page position. Inside a visible `::glossary`, every use links to the glossary entry. A term only links when the document has a `::glossary`; without one it is still marked up but is not a link. Only terms that are both used and defined appear in the glossary.
+
+In a few places a term is never "first" and is not styled, because italics or a link would be wrong there. These plain contexts are heading text, table header cells, a table caption written on the table attribute line, link text (including anything nested inside a link), and the content of a `:todo` (it is copied into the open-items list, which cannot hold labels or links). A use in a plain context does not count as the first use. `:term` is not parsed in component attribute values such as a figure `caption` or a callout `title`; it stays literal text there.
+
+### Placing the glossary
+
+```markdown
+## Glossary
+
+::glossary
+```
+
+`::glossary` emits the list only; it writes no heading, so add your own. `::glossary{pages=true}` adds the page of each term's first use (omitted when the first use did not reach the output). Use one `::glossary`; if there are several, terms link to the first.
+
+### Findings
+
+`druck lint` and render report these. Errors (render stops before LaTeX), all from the `glossary` component:
+
+- `glossary must be a file path or a list of file paths`
+- `glossary file not found: <path>` or `glossary file cannot be read: <path>`
+- `glossary file <path> is not valid YAML: <reason>`
+- `glossary file <path> must map each term to its definition`
+- `glossary term '<term>' in <path> must have a text definition`
+
+Warnings:
+
+- `glossary term '<term>' in <path> overrides <earlier path>`
+- `term has an empty key` (from `term`)
+- `term '<key>' has no glossary definition (used once)` or `(used N times)` (from `term`; the term renders as plain text)
+- `::glossary is used but the frontmatter names no glossary files`
+- `::glossary is used but no defined terms are used`
+- `::glossary is used more than once; terms link to the first`
+
+`glossary` is a reserved frontmatter key in every template.
+
 ## Cover page, title block and TOC
 
 `base`'s `document` shell reads these optional `base` frontmatter fields (all strings; the parser coerces `toc: true` etc. to `"true"`):

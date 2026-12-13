@@ -2,6 +2,8 @@ import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
+import { collectTermUses, countGlossaries, glossaryKey } from "../parse/glossary-usage.js";
+import { loadGlossary } from "../parse/glossary.js";
 import {
   isHidden,
   isTodoDirective,
@@ -28,6 +30,7 @@ import {
   numberingPreamble,
   pdfMetadata,
 } from "./document-settings.js";
+import { buildGlossaryView, emptyGlossaryView } from "./glossary-view.js";
 import { buildHeadingIndex } from "./heading-index.js";
 import { mdToLatex } from "./md-to-latex.js";
 
@@ -86,6 +89,19 @@ export function composeDocument(
     doc.frontmatterData ?? {},
   );
 
+  // One view per render: first-use state is shared by every term. Loader
+  // findings are ignored here; render already stopped on glossary errors.
+  const glossary =
+    rootDir !== undefined
+      ? buildGlossaryView({
+          definitions: loadGlossary(frontmatterData, rootDir).definitions,
+          uses: collectTermUses(doc, visibility, template.components),
+          hasGlossary: countGlossaries(doc.nodes, template.components) > 0,
+          keyOf: glossaryKey,
+          ...(frontmatter.lang !== undefined && { lang: frontmatter.lang }),
+        })
+      : emptyGlossaryView();
+
   const baseCtx = {
     token: (name: string) => tokenMacro(name),
     color: (name: string) => colorName(name, styleConfig.tokens.colors ?? {}),
@@ -99,6 +115,7 @@ export function composeDocument(
     frontmatterData,
     profile: visibility.profile,
     includeDrafts: visibility.includeDrafts,
+    glossary,
   };
 
   // Converted-SVG memo cache, shared across every component in this render.

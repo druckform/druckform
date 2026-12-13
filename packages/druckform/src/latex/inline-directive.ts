@@ -7,6 +7,25 @@ import { parseDirectiveAttributes } from "../parse/directive-attrs.js";
 const NAME = /^:([A-Za-z][\w-]*)/;
 
 /**
+ * Index of the `]` closing the `[` at `open`: balanced, so nested `[...]` (an inner
+ * directive's content) stays inside. Backslash-escaped brackets are skipped. Unbalanced
+ * content falls back to the first `]`.
+ */
+function matchingBracket(src: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    const c = src.charCodeAt(i);
+    if (c === 0x5c /* \\ */) {
+      i++; // an escaped bracket neither opens nor closes
+      continue;
+    }
+    if (c === 0x5b) depth++;
+    else if (c === 0x5d && --depth === 0) return i;
+  }
+  return src.indexOf("]", open + 1);
+}
+
+/**
  * markdown-it inline rule for generic-directive inline spans `:name[content]{attrs}`.
  * Emits a `directive_inline` token whose `.children` are the parsed inline tokens of
  * `[content]` and whose `.meta` carries `{ name, params }`. Rendering/registry lookup
@@ -25,7 +44,7 @@ export function inlineDirectivePlugin(md: MarkdownIt): void {
     // Optional [content]
     let content: string | null = null;
     if (src.charCodeAt(cur) === 0x5b /* [ */) {
-      const close = src.indexOf("]", cur + 1);
+      const close = matchingBracket(src, cur);
       if (close === -1) return false;
       content = src.slice(cur + 1, close);
       cur = close + 1;
@@ -40,7 +59,10 @@ export function inlineDirectivePlugin(md: MarkdownIt): void {
     }
     // Firing rule: require at least one of [content] / {attrs}.
     if (content === null && attrStr === "") return false;
-    if (silent) return true;
+    if (silent) {
+      state.pos = cur; // markdown-it requires a matching rule to advance, also when silent
+      return true;
+    }
 
     const token = state.push("directive_inline", "", 0);
     if (name === "raw") {

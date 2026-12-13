@@ -485,6 +485,25 @@ if (Array.isArray(entries)) {
 
 The engine writes the PDF Title, Author, Subject, Keywords and language from the frontmatter with a `\hypersetup{...}` in the document head, before the style and component preambles. A template overrides any of them with its own `\hypersetup` in its style or a preamble.
 
+#### Glossary terms: `ctx.glossary` and `ctx.plainContext`
+
+`ctx.glossary` is a `GlossaryView` (exported with `GlossaryEntry` from `@druckform/core`). It holds only terms that are both used in the visible document and defined in the `glossary` files:
+
+- `hasGlossary`: a visible `::glossary` exists.
+- `entries`: sorted `GlossaryEntry` list (`key`, `definition`, `target` for `\hyperlink`, and `useLabel` for `\pageref`, when set).
+- `keyOf(content, key?)`: the headword for a term: `key` when given, otherwise the plain text of the Markdown `content` (`ctx.directiveContent`), trimmed and whitespace-collapsed.
+- `lookup(key)`: the entry for a headword, or `undefined`.
+- `use(key, plain)`: records one use; returns `{ first, label? }`. `first` is true for the first non-plain use, in source order; `label` is set on that use when the entry has a `useLabel`.
+- `claimTargets()`: true on the first call only; the first `::glossary` owns the link targets.
+
+`emptyGlossaryView()`, exported from `@druckform/core`, gives an inert view. `RenderCtx.glossary` is required, so a hand-built `RenderCtx` (for example in a component test) needs `glossary: emptyGlossaryView()`.
+
+`ctx.plainContext` is `true` while the component renders in heading text, table header cells, a table caption from the attribute line, or link text. `:term` returns its children unstyled there. A component that nests other inline content can use it the same way.
+
+Restyle terms with the macros `base` defines via `\providecommand`: `\druckTermFirst{...}` (first use, italic by default) and `\druckTerm{...}` (later uses, plain). Redefine them in a template style or preamble with `\renewcommand`. The page in `::glossary{pages=true}` is guarded with `\ifcsname`, so a missing label prints no page.
+
+Only `render` relays to Docker, and it mounts the directories of the `glossary` files so they resolve at the same path in the container.
+
 #### Reading frontmatter in the document shell
 
 The document shell receives frontmatter twice: on the `DocumentLayout` payload

@@ -618,3 +618,36 @@ describe("renderCommand malformed frontmatter", () => {
     expect(runTectonic).not.toHaveBeenCalled();
   });
 });
+
+describe("renderCommand glossary", () => {
+  it("fails with an error contract before running tectonic", async () => {
+    vi.mocked(runTectonic).mockClear();
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      renderCommand(
+        "base",
+        STYLES,
+        path.join(FIXTURES, "documents/glossary-lint/index.md"),
+        FIXTURES,
+        path.join(os.tmpdir(), "glossary-lint.pdf"),
+        true,
+      ),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(out.status).toBe("error");
+    expect(out.error.summary).toBe("glossary file not found: missing.yaml");
+    expect(out.error.findings[0].component).toBe("glossary");
+    expect(exits).toEqual([1]);
+    expect(runTectonic).not.toHaveBeenCalled();
+  });
+});

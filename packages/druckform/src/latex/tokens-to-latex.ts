@@ -32,6 +32,8 @@ export interface EmitOpts {
   xrefPage?: boolean;
   /** @internal set while rendering heading text, where a page reference would leak into the TOC and running heads */
   inHeading?: boolean;
+  /** @internal set in heading text, table header cells and table captions: inline directives get `plainContext` */
+  plainTerms?: boolean;
   /** @internal per-call cursor into headingLabels */
   _headingCursor?: { next: number };
 }
@@ -104,7 +106,7 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
         const level = Number(t.tag.slice(1));
         const inline = tokens[i + 1];
         if (inline) takeExplicitId(inline);
-        const children = renderInline(inline, { ...opts, inHeading: true });
+        const children = renderInline(inline, { ...opts, inHeading: true, plainTerms: true });
         const cursor = opts._headingCursor ?? { next: 0 };
         opts._headingCursor = cursor;
         const id = opts.headingLabels?.[cursor.next];
@@ -228,7 +230,7 @@ function renderTable(
       }
       current = null;
     } else if (t.type === "th_open" || t.type === "td_open") {
-      const cell = renderInline(tokens[i + 1], opts);
+      const cell = renderInline(tokens[i + 1], inHead ? { ...opts, plainTerms: true } : opts);
       current?.push(cell);
       if (inHead) {
         const style = t.attrGet?.("style") ?? "";
@@ -242,7 +244,7 @@ function renderTable(
     attrs = readTableAttrs(rawAttrs, alignments.length).attrs;
     if (attrs.caption !== undefined) {
       const inline = markdown.parseInline(attrs.caption, {})[0];
-      attrs.caption = renderInline(inline, opts);
+      attrs.caption = renderInline(inline, { ...opts, plainTerms: true });
     }
   }
   return block(opts, "block:table", "", { kind: "table", alignments, header, rows, attrs });
@@ -256,6 +258,8 @@ function renderInline(token: Token | undefined, opts: EmitOpts): string {
 function renderInlineChildren(children: Token[], opts: EmitOpts): string {
   let out = "";
   const closers: string[] = [];
+  // Link text is a plain context: a term there is neither marked nor linked.
+  let linkDepth = 0;
   for (const c of children) {
     switch (c.type) {
       case "directive_inline": {
@@ -285,7 +289,12 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
             params.format === "latex" ? ((c.meta as { rawContent?: string }).rawContent ?? "") : "";
           break;
         }
-        const inner = c.children ? renderInlineChildren(c.children, opts) : "";
+        // Todo content is copied into the .tdo file, which cannot hold labels or links.
+        const plain =
+          opts.plainTerms === true || linkDepth > 0 || isTodoDirective(name, components);
+        const inner = c.children
+          ? renderInlineChildren(c.children, { ...opts, plainTerms: plain })
+          : "";
         const entry = opts.template.components[name];
         if (!entry || entry.def.meta.form !== "inline") {
           throw new Error(
@@ -297,7 +306,11 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         // badge/footnote/ref) must honour its own defaults too.
         const mergedParams = stripEngineAttrs({ ...entry.defaults, ...params });
         const content = (c.meta as { content?: string } | undefined)?.content ?? "";
-        out += entry.def.render(mergedParams, inner, { ...opts.ctx, directiveContent: content });
+        out += entry.def.render(mergedParams, inner, {
+          ...opts.ctx,
+          directiveContent: content,
+          ...(plain && { plainContext: true }),
+        });
         break;
       }
       case "text":
@@ -331,6 +344,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         out += "}";
         break;
       case "link_open": {
+        linkDepth++;
         const href = c.attrGet?.("href") ?? "";
         if (classifyLink(href) === "external") {
           out += `\\href{${escapeUrl(href)}}{`;
@@ -351,6 +365,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         break;
       }
       case "link_close":
+        linkDepth = Math.max(0, linkDepth - 1);
         out += closers.pop() ?? "";
         break;
       case "image": {

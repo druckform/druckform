@@ -69,6 +69,8 @@ Components are invoked via generic directives, one syntax with three forms by co
 
 **Structured frontmatter and PDF metadata:** `ctx.frontmatter` stays a flat string map (values as written; a list of plain values joined with `, `). Lists of maps and nested maps are in `ctx.frontmatterData` (`FrontmatterValue`, exported from `@druckform/core`); `base`'s `::changelog` reads `ctx.frontmatterData.changelog`. The engine sets the PDF Title/Author/Subject/Keywords/language from the frontmatter with `\hypersetup` before style and component preambles, so a template overrides it with its own `\hypersetup`.
 
+**Glossary terms:** `ctx.glossary` (`GlossaryView`: `hasGlossary`, `keyOf`, sorted `entries`, `lookup`, `use`, `claimTargets`) and `ctx.plainContext` (true in headings, table headers, attribute-line captions and link text) drive `base`'s `:term` and `::glossary`. `RenderCtx.glossary` is required: a hand-built `RenderCtx` needs `glossary: emptyGlossaryView()` (exported from `@druckform/core`). Restyle with `\druckTermFirst` / `\druckTerm` (`\providecommand` in `base`). `glossary` is a reserved frontmatter key. Inline directive content matches brackets by balance (`:badge[a [b] c]`).
+
 ## TypeScript Component Contract
 
 A `.ts` component **must** export three names (four if it needs a preamble):

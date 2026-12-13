@@ -1,5 +1,6 @@
 import path from "node:path";
 import { loadComponent } from "../../src/component/loader.js";
+import { emptyGlossaryView } from "../../src/latex/glossary-view.js";
 import type { BlockElement, DocumentLayout, RenderCtx } from "../../src/sdk/types.js";
 
 /** A default RenderCtx for component tests; override any field via `over`. */
@@ -16,6 +17,7 @@ export function testCtx(over: Partial<RenderCtx> = {}): RenderCtx {
     templateDir,
     asset: (ref) => path.resolve(templateDir, ref),
     resolveSection: () => undefined,
+    glossary: emptyGlossaryView(),
     ...over,
   };
 }

@@ -4,6 +4,7 @@ import { documentSettings } from "../latex/document-settings.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
+import { glossaryFindings } from "../parse/glossary-usage.js";
 import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
@@ -216,6 +217,11 @@ export async function lintCommand(
     ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
     ...landscapeFindings({ ...doc, nodes: visibleNodes }),
     ...changelogFindings({ ...doc, nodes: visibleNodes }),
+    ...glossaryFindings(
+      { ...doc, nodes: visibleNodes },
+      { profile: profile.name, includeDrafts: profile.includeDrafts },
+      resolved.components,
+    ),
   );
 
   // Validate frontmatter against the template's declared schema

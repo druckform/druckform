@@ -61,7 +61,7 @@ export function applyFrontmatterDataDefaults(
 // only, so quoted values stay exactly as written.
 // (@types/js-yaml omits the runtime `types` export, hence the cast.)
 const yamlTypes = (yaml as unknown as { types: Record<"null" | "bool", yaml.Type> }).types;
-const SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
+export const FRONTMATTER_SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
   implicit: [yamlTypes.null, yamlTypes.bool],
 });
 
@@ -101,7 +101,7 @@ export function extractFrontmatter(
   if (bodyStart === 0) return { frontmatter: {}, frontmatterData: {}, bodyStart: 0 };
   let parsed: unknown;
   try {
-    parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), { schema: SCHEMA });
+    parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), { schema: FRONTMATTER_SCHEMA });
   } catch (e) {
     if (!(e instanceof yaml.YAMLException)) throw e;
     // The YAML text starts at index 1 (after the opening `---`).

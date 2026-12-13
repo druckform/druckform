@@ -152,6 +152,26 @@ From `base`'s `components/changelog.ts` (`meta.example`):
 
 The table comes from the frontmatter `changelog:` list (see `docs/authoring.md`).
 
+## term
+
+From `base`'s `components/term.ts` (`meta.example`):
+
+```
+The :term[API] is documented.
+```
+
+The definition comes from a file named in the frontmatter `glossary:` (see `docs/authoring.md`).
+
+## glossary
+
+From `base`'s `components/glossary.ts` (`meta.example`):
+
+```
+::glossary{pages=true}
+```
+
+Lists the terms marked with `:term`; it emits no heading.
+
 ## badge
 
 From `base`'s `components/badge.component.yaml` (`example`):

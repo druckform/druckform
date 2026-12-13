@@ -618,3 +618,38 @@ describe("lintCommand malformed frontmatter", () => {
     expect(exits).toEqual([1]);
   });
 });
+
+describe("lintCommand glossary", () => {
+  it("reports a missing glossary file and an undefined term", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/glossary-lint/index.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(out.ok).toBe(false);
+    expect(out.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: "error",
+          component: "glossary",
+          message: "glossary file not found: missing.yaml",
+        }),
+        expect.objectContaining({
+          severity: "warning",
+          component: "term",
+          message: "term 'SLA' has no glossary definition (used once)",
+          file: "index.md",
+          line: 8,
+        }),
+      ]),
+    );
+  });
+});
