@@ -12,7 +12,6 @@
      - Repository: `druckform`
      - Workflow filename: `release.yml` (filename only — not the full path)
      - Environment: *(leave blank)*
-   - Repeat for **@druckform/mcp**.
 4. `package.json` `repository.url` must match the publishing repo (`github.com/druckform/druckform`) — it does. The GitHub OIDC token, the npm trusted-publisher config, and `repository.url` must all agree, or npm returns a misleading `E404`.
 
 Provenance attestations are generated automatically under OIDC (no `--provenance` flag needed).

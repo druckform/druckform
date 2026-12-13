@@ -73,11 +73,7 @@ Paths are mounted identically inside the container, so `--in`/`--out`/`--style`/
 ## Documentation
 
 - [Authoring guide](https://github.com/druckform/druckform/blob/main/docs/authoring.md): document format, components, styles, templates
-- [Extending guide](https://github.com/druckform/druckform/blob/main/docs/extending-druckform.md): the full developer surface: CLI, MCP, authoring and overriding components/templates/styles
+- [Extending guide](https://github.com/druckform/druckform/blob/main/docs/extending-druckform.md): the full developer surface: CLI, authoring and overriding components/templates/styles
 - [Examples gallery](https://github.com/druckform/druckform/blob/main/docs/examples-gallery.md)
-
-## Related packages
-
-- **[@druckform/mcp](https://www.npmjs.com/package/@druckform/mcp)**: a Model Context Protocol server that exposes this engine to MCP-capable agents (experimental; the Claude Code plugin uses the skill and CLI, not this server).
 
 MIT © druckform · [github.com/druckform/druckform](https://github.com/druckform/druckform)

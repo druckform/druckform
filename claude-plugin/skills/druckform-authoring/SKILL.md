@@ -192,7 +192,7 @@ Only populated for:
   const fm = (el as DocumentLayout).frontmatter;
   const title = escapeTeX(fm.title ?? "");
   ```
-  See `docs/extending-druckform.md` §3.4 for the full worked example.
+  See `docs/extending-druckform.md` §2.5 for the full worked example.
 
 Guard on `kind` and fall back gracefully for `:::` components (element is undefined).
 
@@ -216,7 +216,7 @@ Guard on `kind` and fall back gracefully for `:::` components (element is undefi
   (both default `0.82\textheight`) — `\renewcommand` either to retune the default
   cap for diagrams/images; a single graphic can override its own cap from
   Markdown with `maxheight=<n>` (fence info-string for diagrams, image title for
-  `block:image`). See `docs/extending-druckform.md` §3.3.
+  `block:image`). See `docs/extending-druckform.md` §2.4.
 - The engine core also defines `\druckLandscapeHook` (empty), which runs after
   `\begin{landscape}` of every `:::landscape` block; redefine it with
   `\renewcommand`, e.g. `\renewcommand{\druckLandscapeHook}{\thispagestyle{empty}}`.
@@ -264,5 +264,5 @@ User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold
 
 ## References
 
-- Full contract and worked example: `docs/extending-druckform.md` (§5 component authoring, §6 templates, §7 block elements)
+- Full contract and worked example: `docs/extending-druckform.md` (§4 component authoring, §5 templates, §6 block elements)
 - Canonical copy-paste starting points: `docs/examples-gallery.md`
