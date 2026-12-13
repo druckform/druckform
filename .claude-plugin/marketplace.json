@@ -14,7 +14,7 @@
       "name": "druckform",
       "source": "./claude-plugin",
       "displayName": "Druckform",
-      "description": "MCP server + reference skill for rendering Markdown to PDF via LaTeX.",
+      "description": "Reference skill for rendering Markdown to PDF via LaTeX with the druck CLI.",
       "homepage": "https://github.com/druckform/druckform",
       "repository": "https://github.com/druckform/druckform",
       "license": "MIT",

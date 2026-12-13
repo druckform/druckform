@@ -20,7 +20,7 @@ Children content — also Markdown.
 :::
 ```
 
-See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md` at the root of your ZIP bundle.
+See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md`.
 
 ## Multi-file documents
 
@@ -197,7 +197,7 @@ The body of the info box supports **Markdown** and nested components.
 
 **Parameter rules:**
 - Attributes live in `{...}`: `key="value"` (quoted), `key=value` (bare, no spaces), plus the shorthands `#id` and `.class`. See [Directive components](#directive-components).
-- Required params: the CLI/MCP will report an error if missing.
+- Required params: the CLI will report an error if missing.
 - Optional params with defaults: omitting them uses the default from the template.
 
 **Nesting:** components can be nested to any depth:
@@ -216,8 +216,6 @@ To discover all components available for a template, run:
 ```bash
 druck components --template base --json
 ```
-
-or call the `list_components` MCP tool.
 
 ## Directive components
 
@@ -440,7 +438,7 @@ Credentials are recoverable by anyone with read access.
 | Param | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `severity` | `critical` \| `high` \| `medium` \| `low` | yes | none | Severity, each mapped to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`) |
-| `id` | string | yes | none | Author-assigned identity, e.g. `F-01`. Findings keep the id the author assigns — inserting or removing a finding never renumbers the others, unlike a LaTeX counter. Referenced as `:ref[F-01]{kind=finding}` (see [`extending-druckform.md`](extending-druckform.md#36-cross-references-figure--ref)); it renders the finding's id, not a page number |
+| `id` | string | yes | none | Author-assigned identity, e.g. `F-01`. Findings keep the id the author assigns — inserting or removing a finding never renumbers the others, unlike a LaTeX counter. Referenced as `:ref[F-01]{kind=finding}` (see [`extending-druckform.md`](extending-druckform.md#26-cross-references-figure--ref)); it renders the finding's id, not a page number |
 | `title` | string | yes | none | Finding title |
 
 The `impact`/`evidence`/`recommendation` sub-components below are meant to go inside a `:::finding` block, but nothing enforces that — each also renders standalone.
@@ -731,7 +729,7 @@ The `report` template inherits all components from `base` and adds or overrides 
 
 ## Style file
 
-Every document needs a style YAML file included in the ZIP bundle. Create `style.yaml`:
+Every document needs a style YAML file. Create `style.yaml` next to your document:
 
 ```yaml
 $schema: "style-v1"
@@ -766,35 +764,8 @@ diagrams:
 - Additional token names (e.g. `infoboxBg`) are only meaningful if a component reads them via the style schema.
 - The `diagrams` block is entirely optional.
 - There is no `fonts.sans` / `\setsansfont`: only `fonts.main` (→ `\setmainfont`) and `fonts.mono` (→ `\setmonofont`) are supported.
-- A font can also be `{ name, options }` instead of a bare string, e.g. `main: { name: "Noto Sans", options: "AutoFakeBold=2.2" }`, useful for variable fonts where `\bfseries` would otherwise render as Regular weight. See `docs/extending-druckform.md` §4.1 for details.
+- A font can also be `{ name, options }` instead of a bare string, e.g. `main: { name: "Noto Sans", options: "AutoFakeBold=2.2" }`, useful for variable fonts where `\bfseries` would otherwise render as Regular weight. See `docs/extending-druckform.md` §3.1 for details.
 - `page.size` is `a4` or `letter`, default **a4**. `page.margin` sets all four margins at once; the per-side `page.top`/`page.bottom`/`page.left`/`page.right` override it individually. All `page` fields are optional. This compiles to `\geometry{…}`, applied after the engine loads `geometry` bare — a custom document shell must call `\geometry{...}` too, never `\usepackage[...]{geometry}` (that raises LaTeX's "Option clash").
-
-## Bundle layout
-
-The ZIP you upload (via `PUT <upload_url>` or `druck render`) must follow this structure:
-
-```
-bundle.zip
-├── document.md       # required
-├── style.yaml        # required (or whatever path you pass as `style`)
-└── assets/           # optional — images, PlantUML skins, etc.
-    ├── logo.png
-    └── skin.puml
-```
-
-The `style` argument to `render_document` (MCP) or `--style` flag (CLI) is the path to the YAML file within the bundle, relative to the ZIP root.
-
-**Assemble and upload the bundle:**
-
-```bash
-mkdir /tmp/df-bundle
-cp document.md style.yaml /tmp/df-bundle/
-cp -r assets/ /tmp/df-bundle/assets/ 2>/dev/null || true
-cd /tmp/df-bundle && zip -r /tmp/bundle.zip .
-curl -X PUT -H "Content-Type: application/octet-stream" \
-  --data-binary @/tmp/bundle.zip \
-  "<upload_url from render_document>"
-```
 
 ## Validate before rendering
 
@@ -805,5 +776,3 @@ druck lint --template base --in document.md --style style.yaml --json
 ```
 
 A `findings` array with `severity: "error"` means the document will fail to render, and `druck lint` exits non-zero. Warnings are informational and do not change the exit code unless you pass `--strict`. In multi-file documents each finding carries a `file` (relative to the root document's directory) next to `line`.
-
-Via MCP: call `validate_document(job_id)` after uploading the bundle and before calling `finalize_job`.

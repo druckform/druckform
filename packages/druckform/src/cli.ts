@@ -3,7 +3,6 @@ import { hideBin } from "yargs/helpers";
 import { componentsCommand } from "./commands/components.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { lintCommand } from "./commands/lint.js";
-import { mcpCommand } from "./commands/mcp.js";
 import { previewComponentCommand } from "./commands/preview-component.js";
 import { renderCommand } from "./commands/render.js";
 import { newComponent, newTemplate } from "./commands/scaffold.js";
@@ -148,14 +147,6 @@ yargs(hideBin(process.argv))
             argv.watch,
           ),
       });
-    },
-  )
-  .command(
-    "mcp",
-    "Start the MCP server (requires druckform-mcp installed)",
-    () => {},
-    () => {
-      mcpCommand();
     },
   )
   .command(

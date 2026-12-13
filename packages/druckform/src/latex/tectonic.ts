@@ -38,7 +38,7 @@ export function runTectonic(texPath: string, outputPdf: string): TectonicResult 
 
   // Tectonic names its output after the input stem (e.g. document.tex -> document.pdf)
   // and ignores the requested --out filename. Rename to the requested path so callers
-  // (and the MCP finalize/download step) find the PDF where they expect it.
+  // find the PDF where they expect it.
   if (ok) {
     const produced = path.join(
       path.dirname(outputPdf),

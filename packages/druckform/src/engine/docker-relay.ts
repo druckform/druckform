@@ -85,8 +85,7 @@ export function buildDockerArgs(s: DockerArgsSpec): string[] {
   // Pin the container to the local engine. Without this the CLI inside the image
   // re-runs engine resolution in `auto` mode; if any probed tool is missing there
   // it decides to relay again, finds no `docker` binary, and exits 127 — masking
-  // the real "tool X is missing from the image" error. (druckform-mcp's
-  // cli-runner.ts pins DRUCK_ENGINE for the same reason.)
+  // the real "tool X is missing from the image" error.
   args.push("-e", "DRUCK_ENGINE=local");
   for (const d of s.mountDirs) args.push("-v", `${d}:${d}`);
   if (s.templatesDir) {

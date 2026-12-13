@@ -12,7 +12,7 @@ import { STYLE_SCHEMA } from "../../src/style/validate.js";
 // When they diverge, authors get red squiggles on keys that render fine, or no
 // warning on keys the CLI will reject. Both happened: the JSON copy sat two
 // features behind (mermaid `themeVariables`, and the `{ name, options }` font
-// form documented in extending-druckform.md §4.1).
+// form documented in extending-druckform.md §3.1).
 describe("style schema copies stay in sync", () => {
   const jsonPath = path.resolve(import.meta.dirname, "../../schemas/style-v1.json");
 

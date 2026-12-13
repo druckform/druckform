@@ -81,7 +81,6 @@ Run this to see each component's exact name, params, whether it takes children, 
 
 ```
 druck components --template <template-name> --json
-# or the MCP tool: list_components({ template: "<template-name>" })
 ```
 
 ## Verify after migrating
@@ -89,7 +88,6 @@ druck components --template <template-name> --json
 1. Render the document and confirm it succeeds with no parse/render errors:
    ```
    druck render --template <t> --in <doc>.md --assets <dir> --out /tmp/out.pdf
-   # or MCP: render_markdown({ document, template })
    ```
 2. Open the PDF and confirm each component renders as before (title blocks, callouts, boxes, etc.).
 3. Optionally run `druck lint --template <t> --in <doc>.md` for a machine-readable check.
@@ -98,4 +96,4 @@ If a render error names an "Unknown component", the name was mistyped or the `::
 
 ## Reference
 
-Full syntax + attribute model: `docs/extending-druckform.md` §3.2 "Directive components". Design rationale: `docs/superpowers/specs/2026-07-01-inline-leaf-components-design.md`.
+Full syntax + attribute model: `docs/extending-druckform.md` §2.2 "Directive components". Design rationale: `docs/superpowers/specs/2026-07-01-inline-leaf-components-design.md`.

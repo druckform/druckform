@@ -9,10 +9,7 @@ There are two ways to use it:
 - **Through Claude**, which is the common case. The Claude Code plugin adds a skill that drives the `druck` CLI, handling the whole author, lint, render loop. You describe the document, Claude writes the Markdown and renders it.
 - **From the command line**, if you would rather run the render engine yourself or wire it into CI.
 
-Under the hood it is two packages in a TypeScript monorepo, shipped as a Docker image and on npm:
-
-- **`@druckform/core`**: the render engine and CLI (`druck` / `druckform` binaries)
-- **`@druckform/mcp`**: an MCP server adapter for Claude Code (experimental, unstable for now)
+Under the hood it is a TypeScript monorepo, shipped as a Docker image and on npm as **`@druckform/core`**: the render engine and CLI (`druck` / `druckform` binaries).
 
 ## Contents
 
@@ -36,18 +33,16 @@ This is the intended way to use Druckform day to day. Install the Druckform Clau
 
 This adds the `/druckform:druckform` skill, which gives Claude the authoring workflow and shells out to the `druck` CLI to do the actual rendering. From there you can just ask Claude to produce a document and it handles the render.
 
-There is also an `@druckform/mcp` server, but it is an experimental test for now. The skill plus CLI is the path to use.
-
 **Requirements:** the `druck` CLI on your `PATH` (see [Install and run with npm](#install-and-run-with-npm)). The CLI uses Docker as its rendering backend automatically, so you do not need to install the LaTeX toolchain yourself.
 
-See [docs/authoring.md](docs/authoring.md) for the document format and [the skill](claude-plugin/skills/druckform/SKILL.md) for the MCP workflow.
+See [docs/authoring.md](docs/authoring.md) for the document format and [the skill](claude-plugin/skills/druckform/SKILL.md) for the authoring workflow.
 
 ## Install and run with npm
 
-To get the CLI on its own, install both packages globally:
+To get the CLI on its own, install the package globally:
 
 ```bash
-npm install -g @druckform/core @druckform/mcp
+npm install -g @druckform/core
 ```
 
 That puts the `druck` (and `druckform`) binary on your `PATH`. Render a document with:
@@ -56,7 +51,7 @@ That puts the `druck` (and `druckform`) binary on your `PATH`. Render a document
 druck render --template base --style style.yaml --in document.md --out out.pdf
 ```
 
-The `--template` flag is optional; it falls back to the `template:` value in the document's frontmatter. To start the MCP server for a Claude Code instance instead, run `druck mcp`.
+The `--template` flag is optional; it falls back to the `template:` value in the document's frontmatter.
 
 This route requires Node.js ≥ 22. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
 
@@ -90,7 +85,6 @@ druck render            --in <file> --out <file> [--template <name>] [--style <f
 druck preview-component --template <name> --name <component> --out <file> [--params <json>] [--children <text>] [--style <file>] [--watch] [--json]
 druck new component     --name <name> --template <name> [--format ts|yaml] [--accepts-children]
 druck new template      --name <name> [--extends <parent>]
-druck mcp      # start MCP + HTTP server on stdio
 ```
 
 Use `--json` to get machine-readable output on stdout.
@@ -112,44 +106,27 @@ Requires pnpm ≥ 9, Node.js ≥ 22.
 
 ## Testing the CLI locally with Claude Code
 
-This section covers the experimental MCP server, not the skill plus CLI path that the shipped plugin uses. To try your local build's MCP server against a separate Claude Code instance, instead of the published Docker image, point Claude at the freshly built CLI's MCP server.
+To try your local build with Claude Code instead of the published packages:
 
-1. **Build the packages** so the CLI binary exists:
+1. **Build the packages:**
 
    ```bash
    pnpm install
    pnpm turbo build
    ```
 
-   This produces two files you'll need: `packages/druckform-mcp/dist/index.js` (the MCP + HTTP server entry point) and `packages/druckform/dist/cli.js` (the render engine). (The published Docker image runs `druck mcp`, which just spawns the globally-installed `druckform-mcp` binary. In a local checkout that binary isn't on your `PATH`, so point Claude at the built file directly.)
-
-2. **Register the local server** in the Claude Code instance you want to test with. The MCP server shells out to the `druck` CLI, which isn't on your `PATH` in a checkout, so set `DRUCK_BIN` to the built CLI. From the directory you're testing in:
+2. **Put the built CLI on your `PATH`** (it has a shebang and is executable; any directory on your `PATH` works):
 
    ```bash
-   claude mcp add druckform-local \
-     -e DRUCK_BIN="node /ABS/PATH/druckform/packages/druckform/dist/cli.js" \
-     -e DRUCKFORM_JOBS_DIR="$HOME/.druckform/jobs" \
-     -- node /ABS/PATH/druckform/packages/druckform-mcp/dist/index.js
+   mkdir -p ~/.local/bin
+   ln -sf /ABS/PATH/druckform/packages/druckform/dist/cli.js ~/.local/bin/druck
    ```
 
-   `DRUCKFORM_JOBS_DIR` overrides the server's job working directory. It defaults to `/work/jobs`, which only exists inside the Docker container, so locally you must point it at a writable path (create it first: `mkdir -p ~/.druckform/jobs`). Use the absolute path to your checkout. Alternatively, add a `.mcp.json` to the test project:
+   With the default `--engine auto`, a machine without the LaTeX toolchain relays `render` to the published Docker image, so the render runs the released code, not your checkout. To render with your local build, either install the [system dependencies](#system-dependencies) and set `DRUCK_ENGINE=local`, or build the image (`docker build -t druckform:dev .`) and set `DRUCK_DOCKER_IMAGE=druckform:dev`.
 
-   ```json
-   {
-     "mcpServers": {
-       "druckform": {
-         "command": "node",
-         "args": ["/ABS/PATH/druckform/packages/druckform-mcp/dist/index.js"],
-         "env": {
-           "DRUCK_BIN": "node /ABS/PATH/druckform/packages/druckform/dist/cli.js",
-           "DRUCKFORM_JOBS_DIR": "/ABS/PATH/home/.druckform/jobs"
-         }
-       }
-     }
-   }
-   ```
+   A Claude instance started from the macOS GUI app may not inherit your shell `PATH`; launch `claude` from a terminal.
 
-3. **Symlink the skill** so Claude gets the authoring workflow alongside the MCP tools (otherwise only the raw tools are available). Claude Code discovers skills under `.claude/skills/`, so link the skill directory into the test project (or `~/.claude/skills/` to make it available everywhere):
+3. **Symlink the skill.** Claude Code discovers skills under `.claude/skills/`, so link the skill directory into the test project (or `~/.claude/skills/` to make it available everywhere):
 
    ```bash
    # project-level (just this test project)
@@ -163,28 +140,9 @@ This section covers the experimental MCP server, not the skill plus CLI path tha
 
    A symlink means edits to `SKILL.md` in your checkout show up immediately, with no copy to keep in sync.
 
-4. **Start Claude Code** in that project and confirm the `druckform` MCP tools are listed (`/mcp`) and the skill is picked up (`/druckform` or `/help`). Ask it to render a document; the tool calls now hit your local build instead of `ghcr.io/druckform/druckform`.
-
-Rebuild (`pnpm turbo build`) and restart the MCP server after code changes.
+4. **Start Claude Code** in that project, confirm the skill is picked up (`/druckform` or `/help`), and ask it to render a document. Rebuild (`pnpm turbo build`) after code changes.
 
 > Tip: to exercise the CLI directly without Claude, call the built binary, e.g. `node packages/druckform/dist/cli.js templates --json` or `... render --template base --style style.yaml --in document.md --out out.pdf`.
-
-**Troubleshooting `Failed to reconnect … -32000`:** the server crashed on startup. The two common causes:
-
-- **Port already in use.** By default (`DRUCKFORM_HTTP_PORT=0`) the server binds an OS-assigned ephemeral port on launch, so concurrent instances don't clash and `EADDRINUSE` should not occur. If you pin a fixed port via `DRUCKFORM_HTTP_PORT` and another instance already holds it, startup fails with `EADDRINUSE`. Free the port or choose another (and use `DRUCKFORM_HTTP_BIND` to change the bind host). With `claude mcp add`, pass it via `-e DRUCKFORM_HTTP_PORT=7332`.
-- **Wrong entry point.** Make sure you registered `packages/druckform-mcp/dist/index.js`, not `cli.js mcp`: the latter needs `druckform-mcp` on your `PATH`.
-
-To see the actual error, run the entry point by hand: `node packages/druckform-mcp/dist/index.js`. It logs the listening URL or the crash.
-
-**Troubleshooting `druck … failed: spawnSync druck ENOENT`:** the MCP server couldn't find the `druck` CLI. Either set `DRUCK_BIN` as shown in step 2, or put `druck` on your `PATH` by symlinking the built binary (it has a shebang and is executable):
-
-```bash
-ln -sf /ABS/PATH/druckform/packages/druckform/dist/cli.js ~/.local/bin/druck
-```
-
-**Troubleshooting `ENOENT … mkdir '/work/jobs/...'`:** the server is using its container default job directory. Set `DRUCKFORM_JOBS_DIR` to a writable local path (`mkdir -p ~/.druckform/jobs` first), as shown in step 2.
-
-> **The MCP server only reads its env/PATH when it launches.** After changing the config (`DRUCK_BIN`, port) or the PATH, you must reconnect the server: open `/mcp` and reconnect, or restart the Claude session. Retrying a failed tool call reuses the same already-running server and will keep failing. Note that a Claude instance started from the macOS GUI app may not inherit your shell `PATH` (so `~/.local/bin` won't be visible). Launch `claude` from a terminal, or rely on the absolute `DRUCK_BIN`.
 
 ### System dependencies
 
@@ -198,7 +156,6 @@ Rendering shells out to external tools, so a local (non-Docker) setup needs thes
 | Graphviz                  | PlantUML layout             | `dot`            |
 | mermaid-cli               | Mermaid diagrams            | `mmdc`           |
 | librsvg                   | SVG to PDF conversion       | `rsvg-convert`   |
-| curl, zip                 | upload the document bundle  | `curl`, `zip`    |
 
 On macOS with Homebrew:
 
@@ -210,7 +167,7 @@ brew install plantuml   # or grab plantuml.jar manually
 export PLANTUML_JAR="$(brew --prefix)/opt/plantuml/libexec/plantuml.jar"
 ```
 
-`PLANTUML_JAR` defaults to `/usr/local/lib/plantuml.jar`; set it to wherever your jar lives. `curl` and `zip` ship with macOS. mermaid-cli needs Chromium: if `mmdc` can't find one, set `PUPPETEER_EXECUTABLE_PATH` to a Chromium/Chrome binary.
+`PLANTUML_JAR` defaults to `/usr/local/lib/plantuml.jar`; set it to wherever your jar lives. mermaid-cli needs Chromium: if `mmdc` can't find one, set `PUPPETEER_EXECUTABLE_PATH` to a Chromium/Chrome binary.
 
 If installing all of this locally is impractical, use the Docker image instead. It bundles every dependency.
 

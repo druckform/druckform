@@ -1,7 +1,7 @@
 # Druckform: Developer & Extension Guide
 
 > Convert Markdown (+ composable components) into styled PDFs via LaTeX.
-> This guide covers the full developer surface: the MCP workflow, the CLI, and how to author **styles**, **components**, and **templates**, including how to override built-in behavior.
+> This guide covers the full developer surface: the CLI, and how to author **styles**, **components**, and **templates**, including how to override built-in behavior.
 
 ---
 
@@ -14,14 +14,9 @@ document.md ──► parse ──► AST ──► compose ──► document.t
                                      └────── template    → components that render AST nodes
 ```
 
-Two distribution surfaces, same core engine:
+The `druck` CLI is the interface for local rendering, scripting, CI, and authoring/debugging templates; the Claude Code skill shells out to it.
 
-| Surface | Binary | Use it when |
-|---------|--------|-------------|
-| **CLI** | `druck` | Local rendering, scripting, CI, authoring/debugging templates |
-| **MCP server** | `druckform-mcp` (via `druck mcp`) | Claude Code / agents render through a job + upload/download HTTP flow |
-
-The render pipeline (CLI `render` and MCP `finalize_job` both call the same `renderDocument`):
+The render pipeline (`druck render` calls `renderDocument`):
 1. Resolve template (walk the `extends` chain, merge components).
 2. Load `style.yaml`, **check token coverage** (fails fast, before LaTeX).
 3. Parse `document.md` into an AST.
@@ -63,17 +58,16 @@ druck render \
 | `druck preview-component` | `--template/-t`, `--name`, `--out` | `--params` (JSON), `--children`, `--style`, `--engine local\|docker\|auto` (default `auto`), `--watch`, `--json` | `RenderContract` + PDF on disk |
 | `druck new component` | `--name`, `--template` | `--format ts\|yaml` (default `ts`), `--accepts-children` | emits component boilerplate under the template's `components/` dir |
 | `druck new template` | `--name` | `--extends` | emits `template.yaml` boilerplate in `$DRUCKFORM_TEMPLATES_DIR/<name>/` |
-| `druck mcp` | none | none | starts the MCP server (spawns `druckform-mcp`) |
 
-`--json` makes every command emit a stable machine-readable contract (see [§9](#9-contracts--types)). `render`/`lint`/`preview-component` exit non-zero on findings.
+`--json` makes every command emit a stable machine-readable contract (see [§8](#8-contracts--types)). `render`/`lint`/`preview-component` exit non-zero on findings.
 
 #### Preview a component
 
 `druck preview-component` renders a single component; no full document required. It synthesizes the directive in the component's own `form` (inline `:name[…]{…}`, leaf `::name[…]{…}`, or container `:::name{…} … :::`, from `meta.form`), so the preview exercises the same render path a real document would. It does not target `block:*` built-ins or the `document` shell (renderer-internal). It is the fastest authoring feedback loop for component authors.
 
 It cannot preview the `document` shell or `block:*` overrides in isolation, both
-are renderer-internal and are never invoked as a `:::` block (see [§6.5](#65-overriding-the-document-shell-page-layout)
-and [§7](#7-built-in-block-elements-gfm)). Iterate on those with a full `druck render`
+are renderer-internal and are never invoked as a `:::` block (see [§5.5](#55-overriding-the-document-shell-page-layout)
+and [§6](#6-built-in-block-elements-gfm)). Iterate on those with a full `druck render`
 against a small test document instead.
 
 ```bash
@@ -100,7 +94,7 @@ druck preview-component -t base --name infobox --out /tmp/p.pdf --watch
 
 Note: `--params` values are interpolated into `key="value"` fence attributes, so values containing double-quotes are not supported (matches the parser's attribute regex).
 
-> **Token check happens before LaTeX.** If a component declares `requiredTokens` your style doesn't provide, `render` exits with an error finding and never invokes tectonic. See [§4.4](#44-token-coverage-the-one-gotcha).
+> **Token check happens before LaTeX.** If a component declares `requiredTokens` your style doesn't provide, `render` exits with an error finding and never invokes tectonic. See [§3.4](#34-token-coverage-the-one-gotcha).
 
 ### 1.1 Execution engines
 
@@ -118,131 +112,15 @@ In `auto` mode, a boot report (which of `tectonic`/`rsvg-convert`/`mmdc`/`java` 
 
 **Identity mounts:** when relaying to Docker, druckform bind-mounts the current working directory, the parent directories of the file inputs `--in`/`--out`/`--style`, and the `--assets` directory (and `DRUCKFORM_TEMPLATES_DIR`, if set) itself at the **same absolute path** inside the container as outside, and runs with the current directory as `-w` (working directory). Relative paths you pass on the command line therefore resolve the same way whether the render happens locally or in the container; no path rewriting needed.
 
-This engine selection applies **only** to `render` and `preview-component`. All other commands (`templates`, `components`, `lint`, `doctor`, `new`, `mcp`) always run locally.
+This engine selection applies **only** to `render` and `preview-component`. All other commands (`templates`, `components`, `lint`, `doctor`, `new`) always run locally.
 
 ---
 
-## 2. The MCP workflow
-
-> The CLI (`druck`) is the primary interface for rendering and authoring; the MCP server below is an optional alternative for host integrations (e.g. Claude Code) that prefer a job/upload/download flow over shelling out to a binary.
-
-The MCP server exposes tools for rendering and for component authoring. Rendering is a job: create → upload a ZIP → (validate) → finalize → download.
-
-| Tool | Input | Returns |
-|------|-------|---------|
-| `list_templates` | none | `{ schemaVersion, templates: [{ name, extends, origin, description? }] }` |
-| `list_components` | `template: string` | `{ schemaVersion, template, components: [{ name, description, params, acceptsChildren, example?, source, acceptsElement, form, contractVersion }] }` ¹ |
-| `render_document` | `template: string, style: string` | `{ job_id, upload_url, download_url, expires_at, manifest_spec }` |
-| `render_markdown` | `document: string, template?, style?` | `{ job_id, download_url, expires_at }` **or** `{ status: "error", error }` |
-| `preview_component` | `template: string, name: string, params?, children?` | `{ job_id, download_url, expires_at }` **or** `{ status: "error", error }`: previews any inline/leaf/container component (synthesized in its own `form`); the `document` shell and `block:*` overrides cannot be previewed this way |
-| `validate_document` | `job_id: string` | `{ schemaVersion, ok, findings }` |
-| `finalize_job` | `job_id: string` | `{ status: "ok", download_url }` **or** `{ status: "error", error: { summary, findings } }` |
-| `list_job_files` | `job_id: string` | `{ job_id, files: [{ name, size, checksum }] }` |
-| `refresh_job` | `job_id: string` | `{ job_id, upload_url, download_url, expires_at }` |
-| `delete_job` | `job_id: string` | `{ status: "deleted", job_id }` |
-| `validate_component` | `template: string` | `LintContract`: runs `druck doctor` on a user template; requires `DRUCKFORM_TEMPLATES_DIR` |
-| `scaffold_component` | `template: string, name: string, kind?: "ts"\|"yaml", acceptsChildren?: boolean` | `{ created: string[] }`: runs `druck new component`; requires `DRUCKFORM_TEMPLATES_DIR` |
-
-> ¹ **Enriched `list_components` fields:** each component entry now includes `source` (the resolved file path, `"built-in"` for `block:*` components), `acceptsElement` (true for `block:*` components that receive a typed `BlockElement` payload), `form` (the directive form: `"inline"`, `"leaf"`, or `"container"`; defaults to `"container"`), and `contractVersion` (the component contract semver, currently `"1"`). These fields are useful for authoring agents that need to distinguish user-defined components from built-ins and know how each is invoked.
-
-**Authoring tooling for agents:** for interactive component authoring inside an agent session, use the [`druckform-authoring` skill](../claude-plugin/skills/druckform-authoring/SKILL.md) instead of calling these tools directly. It encodes the full contract, drives the scaffold → doctor → preview loop, and points to the [examples gallery](examples-gallery.md) for working reference components.
-
-`style` (for `render_document`) is the **path of the style file inside the ZIP** (e.g. `"style.yaml"`, or `"styles/corporate.yaml"` if nested).
-
-**No-ZIP shortcut:** for an asset-less document, skip the ZIP/upload dance entirely: call `render_markdown({ document })` with the Markdown text inline (`template`/`style` optional; the template may come from the document's frontmatter, the style from the template). It returns a `download_url` directly. Use the `render_document` + upload + `finalize_job` flow only when the bundle has assets (images, `.puml` skins).
-
-### 2.1 End-to-end
-
-```bash
-# 1) Discover (read each component's `example` to learn its syntax)
-#    MCP: list_templates → list_components({ template: "report" })
-
-# 2) Create the job
-#    MCP: render_document({ template: "report", style: "style.yaml" })
-#    → { job_id, upload_url, download_url, expires_at, manifest_spec }
-
-# 3) Build and upload the ZIP bundle
-mkdir -p /tmp/bundle/assets
-cp document.md style.yaml /tmp/bundle/
-cp -r assets/* /tmp/bundle/assets/ 2>/dev/null || true
-( cd /tmp/bundle && zip -r /tmp/bundle.zip . )
-
-curl -X PUT -H "Content-Type: application/octet-stream" \
-  --data-binary @/tmp/bundle.zip \
-  "<upload_url>"
-
-# 4) Validate (recommended, cheap)
-#    MCP: validate_document({ job_id })  → { ok, findings }
-#    If ok=false: fix the document and start a NEW render_document job.
-
-# 5) Finalize (runs the render pipeline)
-#    MCP: finalize_job({ job_id })  → { status: "ok", download_url }
-
-# 6) Download
-curl -o out.pdf "<download_url>"
-```
-
-### 2.2 ZIP bundle layout
-
-```
-bundle.zip
-├── document.md        # required, at zip root
-├── style.yaml         # required; its path is the `style` arg to render_document
-└── assets/            # optional — images, .puml skins, etc.
-    ├── logo.png
-    └── skin.puml
-```
-
-### 2.3 Limits & lifecycle (defaults)
-
-| Thing | Default | Source of truth |
-|-------|---------|-----------------|
-| `upload_url` / `download_url` TTL | **15 min**, single-use | url tokens |
-| Job TTL | **1 hour** (reaped every 5 min) | job store |
-| Max upload size | **55 MB** | http server |
-| Max uncompressed bundle | **50 MB**, **≤ 1000 entries** | hardened unzip (zip-slip protected) |
-| Jobs dir | `/work/jobs` | `DRUCKFORM_JOBS_DIR` |
-| Max concurrent jobs | `10` | `DRUCKFORM_MAX_JOBS` |
-
-Job states: `pending → uploaded → rendering → done` (or `error`). `validate_document` and `finalize_job` both require the job to be in `uploaded` state (i.e. after a successful upload).
-
-### 2.4 Error handling
-
-`finalize_job` returns `{ status: "error", error: { summary, findings } }`. Each finding is `{ severity, component, message, line? }` where `line` points at `document.md`. Common cases:
-
-- **Missing required param / unknown component** → caught by `validate_document` *before* LaTeX runs.
-- **Missing style token** → caught by the pre-LaTeX token check.
-- **LaTeX compile failure** → `finalize_job` findings, attributed to source lines via the source map.
-
-Always `validate_document` before `finalize_job` to catch authoring errors cheaply.
-
-### 2.5 Edit loop (delta uploads)
-
-A job's files persist (kept alive on each upload/finalize, capped at 24h), so you can re-render after a tweak **without re-uploading unchanged assets**:
-
-```bash
-# After the first render_document → upload → finalize → download cycle:
-# 1) See what's on the job and its checksums
-#    MCP: list_job_files({ job_id })  → [{ name, size, checksum }]
-# 2) Diff locally; build a zip of ONLY the changed files (e.g. just document.md)
-# 3) Get fresh URLs (re-issues tokens + extends TTL)
-#    MCP: refresh_job({ job_id })  → { upload_url, download_url, expires_at }
-# 4) PUT the partial zip to the new upload_url (it MERGES over the job dir —
-#    unchanged assets already on disk are reused)
-curl -X PUT --data-binary @delta.zip "<upload_url>"
-# 5) MCP: finalize_job({ job_id }) → re-render → download
-# When done: MCP: delete_job({ job_id })
-```
-
-`refresh_job` issues new single-use tokens each time; `delete_job` frees the job's working directory.
-
----
-
-## 3. Document format
+## 2. Document format
 
 Standard Markdown, plus component directives via `:::` fences.
 
-### 3.1 Components in the document
+### 2.1 Components in the document
 
 ```markdown
 # Title
@@ -265,9 +143,9 @@ Nested.
 :::
 ```
 
-Attribute values live in the `{...}` block on the fence line. Run `druck components -t <template>` (or `list_components`) to see each component's exact params, whether it `acceptsChildren`, and a working `example`.
+Attribute values live in the `{...}` block on the fence line. Run `druck components -t <template>` to see each component's exact params, whether it `acceptsChildren`, and a working `example`.
 
-### 3.2 Directive components (inline / leaf / container)
+### 2.2 Directive components (inline / leaf / container)
 
 Components are invoked with **generic directives**: one syntax, three forms, distinguished by colon count:
 
@@ -331,9 +209,9 @@ Only `format=latex` is honored by druckform's LaTeX pipeline (the raw body is em
 
 This directive syntax follows the CommonMark "generic directives" convention (the same one implemented by the micromark/remark-directive ecosystem) rather than a druckform-specific dialect. The motivation is forward compatibility: the same `document.md` source should, in principle, be renderable by a future Obsidian plugin implementing the same convention (live preview / reading mode) without any druckform-specific preprocessing. That plugin does not exist as part of this project; the syntax choice simply keeps the door open.
 
-### 3.3 GFM block elements
+### 2.3 GFM block elements
 
-Full GitHub Flavored Markdown is rendered by built-in `block:*` components (see [§7](#7-built-in-block-elements-gfm)): headings, lists (incl. nested + task lists), tables with alignment, blockquotes, fenced code, images, links/autolinks, strikethrough, horizontal rules.
+Full GitHub Flavored Markdown is rendered by built-in `block:*` components (see [§6](#6-built-in-block-elements-gfm)): headings, lists (incl. nested + task lists), tables with alignment, blockquotes, fenced code, images, links/autolinks, strikethrough, horizontal rules.
 
 ```markdown
 ## Heading
@@ -350,7 +228,7 @@ Full GitHub Flavored Markdown is rendered by built-in `block:*` components (see 
 ~~struck~~ and a [link](https://example.com).
 ```
 
-### 3.4 Diagrams
+### 2.4 Diagrams
 
 Mermaid / PlantUML fenced code blocks are **pre-rendered to PDF images** before Markdown conversion (so they never hit `block:codeblock`):
 
@@ -431,7 +309,7 @@ title instead of the fence info-string:
 \renewcommand{\druckImageMaxHeight}{0.5\textheight}
 ```
 
-### 3.5 Frontmatter
+### 2.5 Frontmatter
 
 A document may begin with a `---` YAML frontmatter block (it must be the very first line, with a closing `---`):
 
@@ -530,11 +408,11 @@ export function render(_p: unknown, _c: string, ctx: RenderCtx, el?: BlockElemen
 ```
 
 (This example omits `componentPreamble` and the engine-core packages for brevity;
-a real shell must still emit `el.componentPreamble` per [§6.5](#65-overriding-the-document-shell-page-layout).)
+a real shell must still emit `el.componentPreamble` per [§5.5](#55-overriding-the-document-shell-page-layout).)
 
-### 3.6 Cross-references (`figure` / `ref`)
+### 2.6 Cross-references (`figure` / `ref`)
 
-Markdown links between files and `:ref{kind=section}` are resolved by the engine, not by a component: it assigns every heading a label and passes it to `block:heading` as `element.id` (see [§7.1](#71-the-element-payload)). With frontmatter `xref-page: "true"`, internal links are followed by ` (\druckPageRefText~\pageref{...})`; the engine defines `\druckPageRefText` as `p.` and a template preamble can `\renewcommand` it. Authoring syntax is in `docs/authoring.md`.
+Markdown links between files and `:ref{kind=section}` are resolved by the engine, not by a component: it assigns every heading a label and passes it to `block:heading` as `element.id` (see [§6.1](#61-the-element-payload)). With frontmatter `xref-page: "true"`, internal links are followed by ` (\druckPageRefText~\pageref{...})`; the engine defines `\druckPageRefText` as `p.` and a template preamble can `\renewcommand` it. Authoring syntax is in `docs/authoring.md`.
 
 Inside a component, `ctx.resolveSection(target)` returns the LaTeX label of the heading that `target` (`id`, `file.md#id` or `file.md`) points to, resolved relative to the file being rendered, or `undefined`. For an inline directive, `ctx.directiveContent` holds the raw `[content]` text (the `ref` component uses both). Code that builds its own `RenderCtx` must supply `resolveSection`.
 
@@ -546,11 +424,11 @@ Both sides of a label go through `sanitizeLabelId` (`@druckform/core`) — `figu
 
 ---
 
-## 4. Styles (`style.yaml`)
+## 3. Styles (`style.yaml`)
 
 A style is **pure design tokens**. The compiler turns tokens into a LaTeX preamble; components reference tokens by name; they never hard-code colors.
 
-### 4.1 Anatomy
+### 3.1 Anatomy
 
 ```yaml
 # yaml-language-server: $schema=../../schemas/style-v1.json
@@ -577,7 +455,7 @@ diagrams:                       # optional
 
 `tokens` is required. `diagrams` is optional. Colors must be `#RRGGBB`.
 
-### 4.2 What each token compiles to
+### 3.2 What each token compiles to
 
 `compileStyle()` emits (token name is capitalized and prefixed with `druck`):
 
@@ -624,7 +502,7 @@ which compiles to:
 inherits it (LaTeX's default family is `\rmfamily`, driven by `\setmainfont`); there
 is no separate mechanism to configure `\sffamily` output.
 
-### 4.3 How components reference tokens
+### 3.3 How components reference tokens
 
 At render time components get a `RenderCtx`:
 
@@ -644,8 +522,8 @@ interface RenderCtx {
 
 Reserved names: the directives `raw`, `include`, `internal` and `draft` cannot be component names, and the params `audience` and `draft` cannot be declared in a component schema (the engine removes them before the component sees its params; `druck doctor` reports an error). A registration's `defaults` may set them (for an always-internal alias); the directive's own attributes win, and an invalid `audience` there is an error in `render`, `lint` and `druck doctor`. `todo` and `todo-summary` are engine-managed by identity (`meta.name`): a template's own `todo` or an alias of it renders nothing in `client` and is a lint error there. `filterVisible(nodes, visibility, components?)` takes the resolved components so defaults and todo aliases count. A template with its own `document` shell does not get the base watermark: add the frontmatter `watermark` text yourself, only when `ctx.profile === "internal"`.
 
-(`frontmatter`, `templateDir`, and `asset` are covered in [§3.5](#35-frontmatter)
-and [§5.4](#54-template-bundled-assets-ctxasset-ctxtemplatedir).)
+(`frontmatter`, `templateDir`, and `asset` are covered in [§2.5](#25-frontmatter)
+and [§4.4](#44-template-bundled-assets-ctxasset-ctxtemplatedir).)
 
 `ctx.style` exposes the raw token values as-is from the resolved style:
 `{ colors: Record<string,string>, fonts: { main?: FontSpec, mono?: FontSpec }, spacing: Record<string,string> }`
@@ -708,7 +586,7 @@ emits: |
 a clear message instead of as a LaTeX "undefined color" error. `druck doctor` counts
 `ctx.color("x")` as a use of token `x`, like `ctx.token`.
 
-### 4.4 Token coverage (the one gotcha)
+### 3.4 Token coverage (the one gotcha)
 
 A component can declare which tokens it needs (`requiredTokens`). Before LaTeX runs, druckform checks the style provides them, else it errors.
 
@@ -749,7 +627,7 @@ only in raw LaTeX and never declared this way will silently skip coverage checki
 render succeeds even if the style is missing that color, and you only find out from a
 LaTeX-level "undefined color" failure.
 
-### 4.5 Where style comes from (template style + optional override)
+### 3.5 Where style comes from (template style + optional override)
 
 A template **carries its own style**. Declare it inline in `template.yaml`:
 
@@ -771,7 +649,7 @@ base.style  →  …each template in the extends chain…  →  leaf.style  → 
 
 - Styles **merge down the `extends` chain** (per-token; child wins), exactly like component defaults.
 - The external `--style` file is now **optional**; when given, it merges on top of the template's style. Omit it and you get the template's own style.
-- Token coverage (§4.4) runs against the **fully merged** effective style.
+- Token coverage (§3.4) runs against the **fully merged** effective style.
 
 ```bash
 druck render -t report --in doc.md --out out.pdf            # template's style
@@ -780,7 +658,7 @@ druck render -t report --in doc.md --style brand.yaml --out out.pdf   # brand.ya
 
 ---
 
-## 5. Creating a component
+## 4. Creating a component
 
 Two kinds. **Use declarative YAML** for simple "wrap children in an environment" components; **use TypeScript** when you need logic, enums, computed values, or asset handling.
 
@@ -788,15 +666,15 @@ Two kinds. **Use declarative YAML** for simple "wrap children in an environment"
 
 The recommended inner loop when writing a new component is:
 
-1. **Scaffold**: `druck new component` (or MCP `scaffold_component`) emits boilerplate.
-2. **Doctor**: `druck doctor -t <template>` (or MCP `validate_component`) checks exports, slot/param consistency, and token coverage; no document or style needed.
-3. **Preview**: `druck preview-component` (or MCP `preview_component`) renders the component in isolation.
+1. **Scaffold**: `druck new component` emits boilerplate.
+2. **Doctor**: `druck doctor -t <template>` checks exports, slot/param consistency, and token coverage; no document or style needed.
+3. **Preview**: `druck preview-component` renders the component in isolation.
 
 Refer to the [examples gallery](examples-gallery.md) for a working set of reference components, and use the [`druckform-authoring` skill](../claude-plugin/skills/druckform-authoring/SKILL.md) when authoring inside a Claude Code session; it encodes the full contract and automates the loop above.
 
 ### Scaffold a component
 
-The fastest way to start is `druck new component`. It emits ready-to-edit boilerplate and, because auto-discovery is on (see [§6.3](#63-the-extends-chain)), the new file is **registered automatically**; no `template.yaml` edit required.
+The fastest way to start is `druck new component`. It emits ready-to-edit boilerplate and, because auto-discovery is on (see [§5.3](#53-the-extends-chain)), the new file is **registered automatically**; no `template.yaml` edit required.
 
 ```bash
 # TypeScript component (default):
@@ -808,9 +686,9 @@ druck new component --template acme --name banner --format yaml
 
 The generated file appears at `<templateDir>/components/banner.ts` (or `.component.yaml`). For TS components the filename stem must match `meta.name` for auto-discovery to pick it up (doctor flags a mismatch). Explicit `template.yaml` entries still override auto-discovered ones for `defaults`/partial overrides/tombstones.
 
-A component file lives under a template's directory and is either auto-discovered (see [§6.3](#63-the-extends-chain)) or registered in that template's `template.yaml` `components:` map.
+A component file lives under a template's directory and is either auto-discovered (see [§5.3](#53-the-extends-chain)) or registered in that template's `template.yaml` `components:` map.
 
-### 5.1 Declarative component (`*.component.yaml`)
+### 4.1 Declarative component (`*.component.yaml`)
 
 Anatomy:
 
@@ -855,7 +733,7 @@ Notes:
 - `{{accent}}` in the example resolves to `\druckAccent`; the triple-brace `{{{accent}}}` is just `{` + `{{accent}}` (a literal LaTeX brace around the macro).
 - `string` params are always escaped: safe for arbitrary user input.
 
-### 5.2 TypeScript component (`*.ts`)
+### 4.2 TypeScript component (`*.ts`)
 
 A `.ts` component **must export** `schema`, `meta`, `render` (and optionally `preamble`). It is bundled with esbuild and imported at load time.
 
@@ -908,7 +786,7 @@ type Component<TSchema> = (
   params: TSchema["_output"],   // validated against `schema` before you get it
   children: string,             // pre-rendered child LaTeX (already escaped/processed)
   ctx: RenderCtx,
-  element?: BlockElement,        // only set for built-in block:* components (see §7)
+  element?: BlockElement,        // only set for built-in block:* components (see §6)
 ) => string;                    // return LaTeX
 ```
 
@@ -967,7 +845,7 @@ await renderComponent("templates/base/components/infobox.component.yaml", { titl
 });
 ```
 
-### 5.3 Escaping & safety (read this before writing LaTeX)
+### 4.3 Escaping & safety (read this before writing LaTeX)
 
 `children` arrives **already processed**. Everything else you splice in is your responsibility. Import helpers from `@druckform/core`:
 
@@ -987,7 +865,7 @@ Rules of thumb:
 - **Do** wrap `children` and `ctx.token(...)` in `raw(...)` inside `Tex` (they're trusted/pre-rendered).
 - Images: pass user refs through `resolveAssetPath(assetsRoot, ref)`.
 
-### 5.4 Template-bundled assets (`ctx.asset`, `ctx.templateDir`)
+### 4.4 Template-bundled assets (`ctx.asset`, `ctx.templateDir`)
 
 Components and the document shell can reference files that ship inside the
 template directory:
@@ -1014,11 +892,11 @@ return raw(`\\includegraphics[height=8mm]{${ctx.asset("logo.svg")}}`);
 (`Template asset not found: '<ref>' (looked in <templateDir>)`) and rejects path
 traversal the same way `resolveAssetPath` does for document-relative assets.
 
-### 5.5 Component preambles
+### 4.5 Component preambles
 
 Each component may export a `preamble` (LaTeX) injected **once** before `\begin{document}`. Identical preambles across components are **deduplicated** (set-based, trimmed). Put `\usepackage{...}` and environment/macro definitions here. (`minted` is forbidden; tectonic runs without shell-escape.)
 
-### 5.6 Register the component
+### 4.6 Register the component
 
 **Auto-discovery (recommended):** any file dropped in a template's `components/` directory is registered automatically; no `template.yaml` edit needed:
 
@@ -1042,15 +920,15 @@ The `source` path is **relative to the template's directory**.
 
 ---
 
-## 6. Creating & overriding templates
+## 5. Creating & overriding templates
 
-### 6.1 `template.yaml` structure
+### 5.1 `template.yaml` structure
 
 ```yaml
 name: <string>                 # required — the template id used everywhere
 description: <string>          # optional
 extends: <templateName>        # optional — inherit another template's components
-style:                         # optional — inline default style, merged down the chain (see §4.5)
+style:                         # optional — inline default style, merged down the chain (see §3.5)
   tokens: { colors: { accent: "#2E5AAC" } }
 components:
   <componentName>:
@@ -1061,7 +939,7 @@ components:
       <param>: <value>         # default param values merged down the chain
 ```
 
-### 6.2 Discovery: bundled vs user templates
+### 5.2 Discovery: bundled vs user templates
 
 ```ts
 loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR)
@@ -1091,9 +969,9 @@ Within any template directory, druckform scans the `components/` subdirectory an
 
 Explicit `template.yaml` component entries always take precedence over auto-discovered files, so you can still override `defaults:`, use partial `extends:`, or tombstone (`null`) an auto-discovered component from a parent template.
 
-> **Note for external template directories:** TS components load fine from a standalone external `DRUCKFORM_TEMPLATES_DIR` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the template directory, so no local `node_modules` is needed. See [§5.2](#52-typescript-component-ts) for the two constraints that do apply (other bare imports stay external; the directory must be writable).
+> **Note for external template directories:** TS components load fine from a standalone external `DRUCKFORM_TEMPLATES_DIR` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the template directory, so no local `node_modules` is needed. See [§4.2](#42-typescript-component-ts) for the two constraints that do apply (other bare imports stay external; the directory must be writable).
 
-### 6.3 The `extends` chain
+### 5.3 The `extends` chain
 
 Templates linearize **root → leaf** (cycles are detected and rejected). Components merge as the chain is walked:
 
@@ -1133,7 +1011,7 @@ The target must be declared **earlier in the same file** (or inherited from a pa
 
 **An alias follows its target to the end of the chain.** Aliases are resolved after every template in the chain is merged, so a child template that overrides `callout` (with `source:` or a file in its `components/` directory) gets its own callout behind `note`, `tip`, `warning`, `danger` and `infobox` too, with each alias's `variant` default kept. There is no need to re-declare the aliases. Defaults merge target → alias; re-declaring an alias in a child merges its new defaults over the inherited alias's. A child that gives an alias its own `source:` replaces it outright. Removing the target (`callout: null`) removes only the name `callout`: aliases that point at it keep the implementation they resolved to at that point, so `note`, `warning` and the others keep working. A same-name entry (`infobox: extends base.infobox`) refines whatever `infobox` currently is, so `report`'s `infobox` keeps following `callout` as well.
 
-### 6.4 Two ways to override
+### 5.4 Two ways to override
 
 | Goal | Mechanism | Example |
 |------|-----------|---------|
@@ -1182,7 +1060,7 @@ export function render(_p: unknown, _c: string, _ctx: RenderCtx, element?: Block
 
 Now any document rendered with `--template fancy` uses your table renderer; everything else falls through to `base`.
 
-### 6.5 Overriding the document shell (page layout)
+### 5.5 Overriding the document shell (page layout)
 
 The whole LaTeX wrapper (document class, geometry, headers/footers, title block) is itself an overrideable component named **`document`** (reserved; shipped by `base`; not invocable from the document body). Override it like any component to control page layout.
 
@@ -1225,7 +1103,7 @@ emits: |
 
 **Engine-core split (important):** the composer always emits `\documentclass{…}` and the non-overridable engine packages (`fontspec`, `xcolor`, `graphicx`, `geometry`, `hyperref`, `ulem`) **before** your shell. These are output-correctness requirements (fonts, colors, images, page setup, links, strikethrough), so a custom `document` can't break them by omission. Your shell owns everything after: it **chooses** the documentclass value (via the payload / a param) but does **not** emit the literal `\documentclass` line, and it places the style/component preambles, page setup, title block, and the `DRUCKFORM_BODY` marker. A shell that omits the body marker is rejected at compose time.
 
-`geometry` is loaded **bare** (no options) as part of the engine core; page size and margins are applied afterwards via `\geometry{…}`, compiled from the style's `page` tokens (see [§4.1](#41-anatomy)/[§4.2](#42-what-each-token-compiles-to)). A shell wanting different page setup than the style tokens provide should call `\geometry{...}` itself — never `\usepackage[...]{geometry}` again, which raises LaTeX's "Option clash for package geometry" because the package is already loaded. `druck doctor` flags this (see [§10 Common errors](#common-errors)).
+`geometry` is loaded **bare** (no options) as part of the engine core; page size and margins are applied afterwards via `\geometry{…}`, compiled from the style's `page` tokens (see [§3.1](#31-anatomy)/[§3.2](#32-what-each-token-compiles-to)). A shell wanting different page setup than the style tokens provide should call `\geometry{...}` itself — never `\usepackage[...]{geometry}` again, which raises LaTeX's "Option clash for package geometry" because the package is already loaded. `druck doctor` flags this (see [§9 Common errors](#common-errors)).
 
 #### Landscape hook
 
@@ -1239,7 +1117,7 @@ The engine core defines `\druckLandscapeHook` as empty. It runs right after `\be
 
 Base tables use `xltabular` and break across pages. A template that overrides `block:table` decides page breaking for itself: nothing in the engine forces a table to break or to stay together.
 
-### 6.6 Validate a template with `druck doctor`
+### 5.6 Validate a template with `druck doctor`
 
 Before rendering, run `druck doctor -t <name>` to validate all components and config in a template without needing a document or style file:
 
@@ -1260,9 +1138,9 @@ druck doctor --template acme --json   # machine-readable LintContract
 
 ---
 
-## 7. Built-in block elements (GFM)
+## 6. Built-in block elements (GFM)
 
-GFM block-level Markdown is rendered by built-in components in the **`base`** template under the reserved **`block:`** namespace. Because they're ordinary components, **any template can override them** through the `extends` chain (as in [§6.4](#64-two-ways-to-override)).
+GFM block-level Markdown is rendered by built-in components in the **`base`** template under the reserved **`block:`** namespace. Because they're ordinary components, **any template can override them** through the `extends` chain (as in [§5.4](#54-two-ways-to-override)).
 
 | Component | Renders | Default preamble |
 |-----------|---------|------------------|
@@ -1275,13 +1153,13 @@ GFM block-level Markdown is rendered by built-in components in the **`base`** te
 | `block:hr` | `---` → `\rule` | none |
 
 `block:image` resolves each Markdown image `src` against the document's **assets
-root** (the `--assets <dir>` CLI flag, default `"."`; see the [CLI reference](#cli-reference),
-or the ZIP bundle's `assets/` dir over MCP) to an absolute path via `resolveAssetPath`
+root** (the `--assets <dir>` CLI flag, default `"."`; see the [CLI reference](#cli-reference))
+to an absolute path via `resolveAssetPath`
 before emitting `\includegraphics`. It also caps the image height at
 `\druckImageMaxHeight` (default `0.82\textheight`, overridable per-document or
-per-image via `maxheight=<n>` in the image title; see [§3.4](#34-diagrams)).
+per-image via `maxheight=<n>` in the image title; see [§2.4](#24-diagrams)).
 
-### 7.1 The `element` payload
+### 6.1 The `element` payload
 
 Block components receive the 4th `render` arg, a typed `BlockElement`:
 
@@ -1317,7 +1195,7 @@ export function render(_p, children, _ctx, element?: BlockElement): string {
 
 `element.id` is the heading's LaTeX label (`sec:<n>`). The base `block:heading` emits `\label{id}`; a template that overrides `block:heading` must emit `\label{element.id}` too, or links and `:ref{kind=section}` to those headings break. `druck doctor` warns when a TS/JS override's source never reads `element.id`.
 
-### 7.2 Reserved namespace rules
+### 6.2 Reserved namespace rules
 
 - User templates **may override** the seven known `block:*` names.
 - User templates **may not invent** new `block:*` names; loading throws:
@@ -1326,7 +1204,7 @@ export function render(_p, children, _ctx, element?: BlockElement): string {
 
 ---
 
-## 8. Worked example: a custom template end-to-end
+## 7. Worked example: a custom template end-to-end
 
 ```bash
 mkdir -p ~/druck-templates/acme/components
@@ -1339,7 +1217,7 @@ export DRUCKFORM_TEMPLATES_DIR=~/druck-templates
 name: acme
 description: "ACME house style."
 extends: base
-style:                      # inline house style, merged over base (see §4.5)
+style:                      # inline house style, merged over base (see §3.5)
   tokens:
     colors: { accent: "#0A7" }
 components:
@@ -1377,9 +1255,9 @@ druck render -t acme --in doc.md --style client-brand.yaml --out acme.pdf   # op
 
 ---
 
-## 9. Contracts & types
+## 8. Contracts & types
 
-All `--json` / MCP outputs share `schemaVersion: "1"`.
+All `--json` outputs share `schemaVersion: "1"`.
 
 ```ts
 interface Finding { severity: "error" | "warning"; component: string; message: string; line?: number; }
@@ -1408,7 +1286,7 @@ re-exported from `@druckform/core`; reference it structurally as `{ name: string
 
 ---
 
-## 10. Reference
+## 9. Reference
 
 ### Environment variables
 
@@ -1418,10 +1296,6 @@ re-exported from `@druckform/core`; reference it structurally as `{ name: string
 | `DRUCK_ENGINE` | `auto` | execution engine for `render` and `preview-component`: `local`, `docker`, or `auto` (probes for tools; uses Docker if any are missing) |
 | `DRUCK_DOCKER_IMAGE` | `ghcr.io/druckform/druckform:<version>` | Docker image override (where `<version>` is the installed @druckform/core package version) |
 | `DRUCK_DOCKER_PLATFORM` | none | force the container platform when relaying to Docker (e.g. `linux/amd64`); passed as `docker run --platform` |
-| `DRUCKFORM_JOBS_DIR` | `/work/jobs` | MCP job working dirs |
-| `DRUCKFORM_MAX_JOBS` | `10` | MCP max concurrent jobs |
-| `DRUCKFORM_HTTP_PORT` | `0` (OS-assigned ephemeral) | MCP HTTP port. Default `0` gives each instance its own free port (no clashes between concurrent Claude instances). Set a fixed value only when you need determinism (CI, docker port mapping). |
-| `DRUCKFORM_HTTP_BIND` | `0.0.0.0` | MCP HTTP bind host |
 
 ### Token → LaTeX mapping
 

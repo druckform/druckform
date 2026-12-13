@@ -14,3 +14,11 @@ describe("druck --version", () => {
     expect(res.stdout.trim()).toBe(version);
   });
 });
+
+describe("druck mcp", () => {
+  it("is not a command any more", () => {
+    const res = spawnSync("node", [CLI, "mcp"], { encoding: "utf8" });
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/Unknown argument: mcp/);
+  });
+});

@@ -61,5 +61,4 @@ jobs:
           name: coverage
           path: |
             packages/druckform/coverage/
-            packages/druckform-mcp/coverage/
           retention-days: 7

@@ -4,7 +4,7 @@
 # local toolchain — and asserts on the PDFs that come back out of the container.
 #
 # Inputs (mounted read-only by run-e2e.sh):
-#   /in/*.tgz        packed @druckform/core + @druckform/mcp tarballs
+#   /in/*.tgz        packed @druckform/core tarball
 #   /in/image.tar    `docker save` of the druckform image under test
 #   /fixtures        tests/e2e/fixtures
 # Output:
@@ -140,10 +140,9 @@ for tool in tectonic rsvg-convert mmdc java dot; do
 done
 
 banner "Install the CLI from the packed npm tarballs"
-npm install -g --no-fund --no-audit /in/druckform-core-*.tgz /in/druckform-mcp-*.tgz
+npm install -g --no-fund --no-audit /in/druckform-core-*.tgz
 command -v druck >/dev/null || fail "druck is not on PATH after npm install -g"
 command -v druckform >/dev/null || fail "druckform is not on PATH after npm install -g"
-command -v druckform-mcp >/dev/null || fail "druckform-mcp is not on PATH after npm install -g"
 echo "  ok  druck -> $(command -v druck)"
 
 PACKED_VERSION="$(node -e "

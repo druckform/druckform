@@ -111,7 +111,6 @@ pnpm -w build
 # rewrites the `workspace:*` peer range to a concrete version — npm would leave
 # the literal "workspace:*" in the tarball, which `npm install -g` cannot parse.
 (cd "$REPO_ROOT/packages/druckform" && pnpm pack --pack-destination "$STAGING")
-(cd "$REPO_ROOT/packages/druckform-mcp" && pnpm pack --pack-destination "$STAGING")
 node -p "require('./packages/druckform/package.json').version" > "$STAGING/packed-version.txt"
 ls -la "$STAGING"
 
