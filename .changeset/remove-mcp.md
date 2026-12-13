@@ -2,6 +2,8 @@
 "@druckform/core": minor
 ---
 
+The MCP server is removed; use the `druck` CLI and the Claude Code skill.
+
 **Breaking changes**
 
 - The MCP server is discontinued. `druck mcp` is removed; the `druckform-mcp`
