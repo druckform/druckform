@@ -12,6 +12,8 @@ export function buildGlossaryView(o: {
   definitions: Map<string, GlossaryDefinition>;
   uses: TermUse[];
   hasGlossary: boolean;
+  /** Headword derivation; the composer passes glossaryKey. */
+  keyOf: (content: string, key?: string) => string;
   lang?: string;
 }): GlossaryView {
   const used = new Set<string>();
@@ -32,6 +34,7 @@ export function buildGlossaryView(o: {
   let claimed = false;
   return {
     hasGlossary: o.hasGlossary,
+    keyOf: o.keyOf,
     entries,
     lookup: (key) => byKey.get(key),
     use(key, plain) {
@@ -48,7 +51,16 @@ export function buildGlossaryView(o: {
   };
 }
 
-/** A view with no terms and no glossary, for contexts outside a document render. */
+/**
+ * A view with no terms and no glossary, for contexts outside a document render.
+ * Exported from the SDK entry, so it must not reach markdown-it: with no entries
+ * no key can match, and a whitespace-collapsed key is enough.
+ */
 export function emptyGlossaryView(): GlossaryView {
-  return buildGlossaryView({ definitions: new Map(), uses: [], hasGlossary: false });
+  return buildGlossaryView({
+    definitions: new Map(),
+    uses: [],
+    hasGlossary: false,
+    keyOf: (content, key) => (key ?? content).replace(/\s+/g, " ").trim(),
+  });
 }

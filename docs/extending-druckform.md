@@ -491,11 +491,12 @@ The engine writes the PDF Title, Author, Subject, Keywords and language from the
 
 - `hasGlossary`: a visible `::glossary` exists.
 - `entries`: sorted `GlossaryEntry` list (`key`, `definition`, `target` for `\hyperlink`, and `useLabel` for `\pageref`, when set).
+- `keyOf(content, key?)`: the headword for a term: `key` when given, otherwise the plain text of the Markdown `content` (`ctx.directiveContent`), trimmed and whitespace-collapsed.
 - `lookup(key)`: the entry for a headword, or `undefined`.
 - `use(key, plain)`: records one use; returns `{ first, label? }`. `first` is true for the first non-plain use, in source order; `label` is set on that use when the entry has a `useLabel`.
 - `claimTargets()`: true on the first call only; the first `::glossary` owns the link targets.
 
-`glossaryKey(content, key?)` gives the headword for a term: `key` when given, otherwise the plain text of the Markdown `content` (`ctx.directiveContent`), trimmed and whitespace-collapsed and `emptyGlossaryView()` gives an inert view. Both are exported from `@druckform/core`. `RenderCtx.glossary` is required, so a hand-built `RenderCtx` (for example in a component test) needs `glossary: emptyGlossaryView()`.
+`emptyGlossaryView()`, exported from `@druckform/core`, gives an inert view. `RenderCtx.glossary` is required, so a hand-built `RenderCtx` (for example in a component test) needs `glossary: emptyGlossaryView()`.
 
 `ctx.plainContext` is `true` while the component renders in heading text, table header cells, a table caption from the attribute line, or link text. `:term` returns its children unstyled there. A component that nests other inline content can use it the same way.
 

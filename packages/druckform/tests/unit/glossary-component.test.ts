@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildGlossaryView } from "../../src/latex/glossary-view.js";
+import { glossaryKey } from "../../src/parse/glossary-usage.js";
 import type { GlossaryView } from "../../src/sdk/types.js";
 import { renderComponent } from "../helpers/render-component.js";
 
@@ -17,6 +18,7 @@ function view(): GlossaryView {
       { key: "R&D", plain: true, line: 2 },
     ],
     hasGlossary: true,
+    keyOf: glossaryKey,
   });
 }
 
@@ -25,7 +27,12 @@ const run = (glossary: GlossaryView, params: Record<string, unknown> = {}) =>
 
 describe("glossary component", () => {
   it("renders nothing without entries", async () => {
-    const g = buildGlossaryView({ definitions: new Map(), uses: [], hasGlossary: true });
+    const g = buildGlossaryView({
+      definitions: new Map(),
+      uses: [],
+      hasGlossary: true,
+      keyOf: glossaryKey,
+    });
     expect(await run(g)).toBe("");
   });
 

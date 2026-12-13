@@ -1,4 +1,4 @@
-import { type Component, type RenderCtx, glossaryKey } from "@druckform/core";
+import type { Component, RenderCtx } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({
@@ -25,7 +25,7 @@ export const render: Component<typeof schema> = (
   children: string,
   ctx: RenderCtx,
 ): string => {
-  const key = glossaryKey(ctx.directiveContent ?? "", params.key);
+  const key = ctx.glossary.keyOf(ctx.directiveContent ?? "", params.key);
   const entry = ctx.glossary.lookup(key);
   if (!entry) return children;
   const use = ctx.glossary.use(key, ctx.plainContext === true);

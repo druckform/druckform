@@ -133,6 +133,8 @@ export interface GlossaryEntry {
 export interface GlossaryView {
   /** A visible ::glossary exists. */
   hasGlossary: boolean;
+  /** Headword for a term: `key` when given, else the plain text of the Markdown `content` (ctx.directiveContent), whitespace-collapsed. */
+  keyOf(content: string, key?: string): string;
   /** Used and defined headwords, sorted. */
   entries: GlossaryEntry[];
   /** Used and defined entry for a headword. */

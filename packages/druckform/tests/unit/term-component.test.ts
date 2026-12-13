@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildGlossaryView } from "../../src/latex/glossary-view.js";
+import { glossaryKey } from "../../src/parse/glossary-usage.js";
 import type { GlossaryView } from "../../src/sdk/types.js";
 import { renderComponent } from "../helpers/render-component.js";
 
@@ -11,6 +12,7 @@ function view(hasGlossary = true, plainOnly = false): GlossaryView {
     definitions: new Map([["API", { definition: "Interface.", file: "g.yaml" }]]),
     uses: [{ key: "API", plain: plainOnly, line: 1 }],
     hasGlossary,
+    keyOf: glossaryKey,
   });
 }
 

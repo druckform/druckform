@@ -2,7 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
-import { collectTermUses, countGlossaries } from "../parse/glossary-usage.js";
+import { collectTermUses, countGlossaries, glossaryKey } from "../parse/glossary-usage.js";
 import { loadGlossary } from "../parse/glossary.js";
 import {
   isHidden,
@@ -97,6 +97,7 @@ export function composeDocument(
           definitions: loadGlossary(frontmatterData, rootDir).definitions,
           uses: collectTermUses(doc, visibility, template.components),
           hasGlossary: countGlossaries(doc.nodes, template.components) > 0,
+          keyOf: glossaryKey,
           ...(frontmatter.lang !== undefined && { lang: frontmatter.lang }),
         })
       : emptyGlossaryView();

@@ -26,6 +26,6 @@ generated glossary.
   `druck lint` and render report missing files, bad YAML, overrides and
   undefined terms.
 - `ctx.glossary` (`GlossaryView`, `GlossaryEntry`) and `ctx.plainContext` give
-  components access to the glossary; `emptyGlossaryView()` and `glossaryKey()`
-  are exported from `@druckform/core`.
+  components access to the glossary; `ctx.glossary.keyOf(content, key?)` gives
+  a term's headword, and `emptyGlossaryView()` is exported from `@druckform/core`.
 - The Docker relay mounts the directories of the glossary files.
