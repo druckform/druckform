@@ -1,8 +1,11 @@
 import path from "node:path";
 import type { ASTNode, ComponentBlock, Finding, ParsedDocument } from "../sdk/types.js";
 
-/** Reserved visibility blocks: they do not count as a parent for nesting rules. */
-const TRANSPARENT = new Set(["internal", "draft"]);
+/**
+ * Blocks that do not count as a parent for nesting rules: an `include` only wraps the
+ * included file's nodes, and `internal`/`draft` are visibility markers.
+ */
+const TRANSPARENT = new Set(["include", "internal", "draft"]);
 
 /**
  * Errors for `:::landscape` blocks nested inside another component. `visibleDoc` has its
