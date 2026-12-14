@@ -1,5 +1,14 @@
 # @druckform/core
 
+## 0.5.1
+
+### Patch Changes
+
+- 6ce8c39: A `:::landscape` block at the top level of an included file no longer fails with
+  "landscape must be at the top level of the document (it is inside 'include')". An
+  include now counts as top level for that check, as it already did for rendering;
+  a landscape nested inside a component in the included file is still an error.
+
 ## 0.5.0
 
 ### Minor Changes
