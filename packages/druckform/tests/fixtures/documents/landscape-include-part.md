@@ -1,0 +1,3 @@
+:::landscape
+Wide included table
+:::

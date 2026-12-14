@@ -301,7 +301,11 @@ describe("render integration", () => {
     });
 
     async function renderDoc(file: string) {
-      vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
+      let tex = "";
+      vi.mocked(runTectonic).mockImplementation((texPath: string) => {
+        tex = fs.readFileSync(texPath, "utf8");
+        return { ok: true, log: "" };
+      });
       const writes: string[] = [];
       vi.spyOn(process.stdout, "write").mockImplementation((s) => {
         writes.push(String(s));
@@ -321,7 +325,7 @@ describe("render integration", () => {
         true,
       ).catch(() => {});
       vi.restoreAllMocks();
-      return { out: JSON.parse(writes.join("")), exits };
+      return { out: JSON.parse(writes.join("")), exits, tex };
     }
 
     it("nested landscape stops render before compile", async () => {
@@ -342,6 +346,15 @@ describe("render integration", () => {
         ]),
       );
       expect(runTectonic).not.toHaveBeenCalled();
+    });
+
+    it("renders a top-level landscape from an included file", async () => {
+      const { out, exits, tex } = await renderDoc("landscape-include.md");
+      expect(exits).toEqual([]);
+      expect(out.status).toBe("ok");
+      expect(tex).toMatch(
+        /\\begin\{landscape\}[\s\S]*Wide included table[\s\S]*\\end\{landscape\}/,
+      );
     });
 
     it("rejects an unknown audience value on a block with file and line", async () => {
