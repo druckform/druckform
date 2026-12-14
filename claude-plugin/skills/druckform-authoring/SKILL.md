@@ -57,6 +57,8 @@ Components are invoked via generic directives, one syntax with three forms by co
 | leaf | `::name[content]{attrs}` | `"leaf"` — single line, no nested body |
 | container | `:::name{attrs}` … `:::` | `"container"` (default) — can nest Markdown/components |
 
+A container fence may have three or more colons; the closing line needs at least as many as its opener (`::::outer` … `:::inner` … `:::` … `::::`). An unclosed container is a render warning and a lint error.
+
 **Attributes** `{#id .class key=val}`: `#id` (last wins if repeated), `.class` (repeats combine), `key="value"`/`key=value` (bare value has no whitespace), bare `key` alone → `"true"`.
 
 **Inline firing rule:** a `:` only starts an inline directive when followed by a letter-initial name and immediately by `[content]` and/or `{attrs}` (at least one required) — this is what keeps `10:30`/`localhost:8080` as plain text. Escape a would-be directive colon with `\:` (standard Markdown backslash-escaping — `:` is an escapable punctuation character, so the leading `:` never reaches the directive rule). An unregistered name in any form is an error, not a passthrough.

@@ -66,10 +66,18 @@ export function assertValidAudience(
 /** Message prefix of the finding for a code fence left open at the end of a file. */
 export const UNCLOSED_FENCE_MESSAGE = "unclosed code fence";
 
-/** Lint is the delivery gate: an unclosed fence (a warning at parse time) is an error there. */
+/** Message prefix of the finding for a container directive left open at the end of a file. */
+export const UNCLOSED_CONTAINER_MESSAGE = "unclosed container";
+
+/**
+ * Lint is the delivery gate: an unclosed code fence or container (a warning at parse
+ * time) is an error there.
+ */
 export function escalateUnclosedFences(findings: Finding[]): Finding[] {
   return findings.map((f) =>
-    f.component === "document" && f.message.startsWith(UNCLOSED_FENCE_MESSAGE)
+    f.component === "document" &&
+    (f.message.startsWith(UNCLOSED_FENCE_MESSAGE) ||
+      f.message.startsWith(UNCLOSED_CONTAINER_MESSAGE))
       ? { ...f, severity: "error" }
       : f,
   );

@@ -6,8 +6,25 @@
 // A backtick fence's info string cannot contain a backtick (CommonMark), so
 // "```js``` text" is inline code, not a fence opener.
 export const FENCE_OPEN_RE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
-export const RAW_OPEN_RE = /^:::raw(?:\s|\{|$)/;
-const CONTAINER_CLOSE_RE = /^:::\s*$/;
+// Container directives (generic-directives convention): an opening fence of three or
+// more colons, closed by a line of at least as many colons and nothing else.
+export const CONTAINER_OPEN_RE = /^(:{3,})([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$/;
+const RAW_OPEN_RE = /^(:{3,})raw(?:\s|\{|$)/;
+
+/** Colon count of a line that could close a container, or undefined. */
+export function closingFenceLength(line: string): number | undefined {
+  return /^(:{3,})\s*$/.exec(line)?.[1]?.length;
+}
+
+/** Whether `line` closes a container opened with `openLength` colons. */
+export function closesContainer(line: string, openLength: number): boolean {
+  return (closingFenceLength(line) ?? 0) >= openLength;
+}
+
+/** Colon count of a `:::raw` opener (three or more colons), or undefined. */
+export function rawOpenLength(line: string): number | undefined {
+  return RAW_OPEN_RE.exec(line)?.[1]?.length;
+}
 
 export function closesFence(line: string, fence: string): boolean {
   const m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
@@ -51,7 +68,8 @@ export function stripHtmlComments(src: string): {
   const out: string[] = [];
   const lineMap: number[] = [];
   let fence: string | null = null;
-  let raw = false;
+  // Colon count of the open `:::raw` block's fence, or 0 outside one.
+  let raw = 0;
   let i = 0;
 
   const emit = (text: string, origLine: number) => {
@@ -69,7 +87,7 @@ export function stripHtmlComments(src: string): {
       continue;
     }
     if (raw) {
-      if (CONTAINER_CLOSE_RE.test(line)) raw = false;
+      if (closesContainer(line, raw)) raw = 0;
       emit(line, i + 1);
       i++;
       continue;
@@ -81,8 +99,9 @@ export function stripHtmlComments(src: string): {
       i++;
       continue;
     }
-    if (RAW_OPEN_RE.test(line)) {
-      raw = true;
+    const rawOpen = rawOpenLength(line);
+    if (rawOpen !== undefined) {
+      raw = rawOpen;
       emit(line, i + 1);
       i++;
       continue;
