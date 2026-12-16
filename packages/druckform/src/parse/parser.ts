@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ASTNode, Finding, ParsedDocument } from "../sdk/types.js";
-import { FENCE_OPEN_RE, closesFence, stripHtmlComments } from "./comments.js";
+import {
+  CONTAINER_OPEN_RE,
+  FENCE_OPEN_RE,
+  closesContainer,
+  closesFence,
+  closingFenceLength,
+  stripHtmlComments,
+} from "./comments.js";
 import { parseDirectiveAttributes } from "./directive-attrs.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import {
@@ -10,13 +17,16 @@ import {
   expandInclude,
   warnUnterminated,
 } from "./include.js";
-import { UNCLOSED_FENCE_MESSAGE, assertValidAudience } from "./visibility.js";
+import {
+  UNCLOSED_CONTAINER_MESSAGE,
+  UNCLOSED_FENCE_MESSAGE,
+  assertValidAudience,
+} from "./visibility.js";
 
 export { RESERVED_DIRECTIVES } from "./visibility.js";
 
-// Container: three colons, tight name, optional {attrs}. Closed by a `:::` line.
-const CONTAINER_OPEN_RE = /^:::([A-Za-z][\w-]*)\s*(?:\{([^}]*)\})?\s*$/;
-const CONTAINER_CLOSE_RE = /^:::\s*$/;
+// Container: three or more colons, tight name, optional {attrs} (CONTAINER_OPEN_RE).
+// Closed by a line of at least as many colons.
 // Leaf: two colons, tight name, optional [content], optional {attrs}, own line.
 const LEAF_RE = /^::([A-Za-z][\w-]*)(?:\[([^\]]*)\])?\s*(?:\{([^}]*)\})?\s*$/;
 
@@ -33,6 +43,27 @@ function embedTarget(line: string): string | undefined {
     return ext === ".md" ? wiki : undefined;
   }
   return IMAGE_EMBED_RE.exec(line)?.[1];
+}
+
+/** Warning for a container directive still open at the end of its file. */
+function unclosedContainerFinding(open: OpenContainer, file: string | undefined): Finding {
+  const fence = ":".repeat(open.fenceLength);
+  return {
+    severity: "warning",
+    component: "document",
+    message: `${UNCLOSED_CONTAINER_MESSAGE} '${open.name}' (opened at line ${open.line}): close it with a '${fence}' line`,
+    ...(file !== undefined && { file }),
+    line: open.line,
+  };
+}
+
+/** The container whose body `parseLines` is reading. */
+interface OpenContainer {
+  name: string;
+  /** 1-based source line of the opening fence. */
+  line: number;
+  /** Colons in the opening fence: a closing line needs at least this many. */
+  fenceLength: number;
 }
 
 /** Warning for a fenced code block still open at the end of its file. */
@@ -101,6 +132,7 @@ function parseLines(
   file?: string,
   scope?: IncludeScope,
   sink: Finding[] | undefined = scope?.ctx.findings,
+  open?: OpenContainer,
 ): [ASTNode[], number] {
   // Original 1-based source line of output line index `idx`.
   const srcLine = (idx: number) => lineMap[idx] ?? idx + 1;
@@ -141,27 +173,42 @@ function parseLines(
     // Inside fenced code no line opens or closes a container or is a leaf directive,
     // so a `:::` in a code sample can neither end a hidden block nor start one.
     const containerOpen = inFence ? null : CONTAINER_OPEN_RE.exec(line);
-    const isClose = !inFence && !containerOpen && CONTAINER_CLOSE_RE.test(line);
+    const closeLength = inFence || containerOpen ? undefined : closingFenceLength(line);
 
-    if (isClose) {
+    if (closeLength !== undefined && open !== undefined && closeLength >= open.fenceLength) {
       flushText();
-      return [nodes, i]; // caller consumes the closing :::
+      return [nodes, i]; // caller consumes the closing fence
+    }
+    // With no container open, a closing fence is plain text (generic-directives convention).
+    if (closeLength !== undefined && open === undefined) {
+      const strayFile = relFile();
+      sink?.push({
+        severity: "warning",
+        component: "document",
+        message: `closing fence '${":".repeat(closeLength)}' without an open container`,
+        ...(strayFile !== undefined && { file: strayFile }),
+        line: srcLine(i),
+      });
     }
 
     if (containerOpen) {
       flushText();
-      const name = containerOpen[1] ?? "";
-      const params = parseDirectiveAttributes(containerOpen[2] ?? "");
+      const fenceLength = containerOpen[1]?.length ?? 3;
+      const name = containerOpen[2] ?? "";
+      const params = parseDirectiveAttributes(containerOpen[3] ?? "");
       const sourceLine = srcLine(i);
       assertValidAudience(params, relFile(), sourceLine);
       i++;
       if (name === "raw") {
         const rawLines: string[] = [];
-        while (i < lines.length && !CONTAINER_CLOSE_RE.test(lines[i] ?? "")) {
+        while (i < lines.length && !closesContainer(lines[i] ?? "", fenceLength)) {
           rawLines.push(lines[i] ?? "");
           i++;
         }
-        i++; // skip closing :::
+        if (i >= lines.length) {
+          sink?.push(unclosedContainerFinding({ name, line: sourceLine, fenceLength }, relFile()));
+        }
+        i++; // skip the closing fence
         nodes.push({
           type: "component",
           block: {
@@ -177,8 +224,12 @@ function parseLines(
         textStartLine = srcLine(i);
         continue;
       }
-      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope, sink);
-      i = closedAt + 1; // skip the closing :::
+      const [children, closedAt] = parseLines(lines, i, lineMap, file, scope, sink, {
+        name,
+        line: sourceLine,
+        fenceLength,
+      });
+      i = closedAt + 1; // skip the closing fence
       nodes.push({
         type: "component",
         block: { name, params, children, sourceLine, ...sf, form: "container" },
@@ -196,7 +247,7 @@ function parseLines(
       if (
         target !== undefined &&
         (prev.trim() === "" || CONTAINER_OPEN_RE.test(prev)) &&
-        (next.trim() === "" || CONTAINER_CLOSE_RE.test(next))
+        (next.trim() === "" || closingFenceLength(next) !== undefined)
       ) {
         leaf = ["", "include", target, undefined] as unknown as RegExpExecArray;
       }
@@ -246,5 +297,8 @@ function parseLines(
   flushText();
   // A fence that runs to the end of the file swallows every directive after it as literal code.
   if (fence !== null) sink?.push(unclosedFenceFinding(fenceLine, relFile()));
+  // Otherwise a container still open here was never closed (an unclosed code fence already
+  // explains a swallowed closing line).
+  else if (open !== undefined) sink?.push(unclosedContainerFinding(open, relFile()));
   return [nodes, i];
 }

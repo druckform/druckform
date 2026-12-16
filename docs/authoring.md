@@ -211,6 +211,18 @@ Inner body.
 :::
 ```
 
+A container fence may also use more than three colons. A closing line needs at least as many colons as its opener, so a longer outer fence makes the nesting visible (the remark-directive and Obsidian style):
+
+```markdown
+::::landscape
+:::figure{caption="Architecture"}
+![](diagram.pdf)
+:::
+::::
+```
+
+A container still open at the end of its file is a warning in `druck render` and an error in `druck lint`. A closing line with no open container stays as text and is a warning.
+
 To discover all components available for a template, run:
 
 ```bash
@@ -225,7 +237,7 @@ druckform components are invoked with **generic directives**, a Markdown convent
 |------|--------|---------|
 | inline | `:name[content]{attrs}` | mid-sentence content (e.g. a badge); must emit inline LaTeX |
 | leaf | `::name[content]{attrs}` | a single line, attributes-only, no nested body |
-| container | `:::name{attrs}` … `:::` | a fenced block that can contain further Markdown/components |
+| container | `:::name{attrs}` … `:::` | a fenced block that can contain further Markdown/components; the fence may be longer (`::::name` … `::::`) |
 
 A component declares which form it is via `meta.form: "inline" | "leaf" | "container"` (default `"container"` when omitted).
 

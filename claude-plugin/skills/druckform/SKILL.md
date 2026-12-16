@@ -142,6 +142,8 @@ Nested content.
 :::
 ```
 
+A container fence may have more than three colons; its closing line needs at least as many (`::::landscape` … `:::figure{…}` … `:::` … `::::`). An unclosed container is a render warning and a lint error.
+
 ## Multi-file documents
 
 A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:

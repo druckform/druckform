@@ -383,6 +383,16 @@ describe("render integration", () => {
       expect(runTectonic).not.toHaveBeenCalled();
     });
 
+    it("renders a four-colon landscape around a three-colon container", async () => {
+      const { out, exits, tex } = await renderDoc("fence-length.md");
+      expect(exits).toEqual([]);
+      expect(out.status).toBe("ok");
+      expect(out.warnings ?? []).toEqual([]);
+      expect(tex).toMatch(/\\begin\{landscape\}[\s\S]*Inner box[\s\S]*\\end\{landscape\}/);
+      expect(tex).not.toContain("::");
+      expect(tex).toContain("After.");
+    });
+
     it("rejects an unknown audience value on a block with file and line", async () => {
       const { out, exits } = await renderDoc("bad-audience.md");
       expect(exits[0]).toBe(1);

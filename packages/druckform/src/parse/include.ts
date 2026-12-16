@@ -5,7 +5,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ASTNode, Finding } from "../sdk/types.js";
-import { FENCE_OPEN_RE, RAW_OPEN_RE, closesFence, stripHtmlComments } from "./comments.js";
+import {
+  FENCE_OPEN_RE,
+  closesContainer,
+  closesFence,
+  rawOpenLength,
+  stripHtmlComments,
+} from "./comments.js";
 import { DocumentError } from "./document-error.js";
 import { frontmatterEnd } from "./frontmatter.js";
 
@@ -85,7 +91,7 @@ function shiftHeadings(
 ): void {
   if (shift === 0) return;
   let fence: string | null = null;
-  let raw = false;
+  let raw = 0; // colon count of the open :::raw fence, 0 outside one
   for (let i = bodyStart; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (fence !== null) {
@@ -93,7 +99,7 @@ function shiftHeadings(
       continue;
     }
     if (raw) {
-      if (/^:::\s*$/.test(line)) raw = false;
+      if (closesContainer(line, raw)) raw = 0;
       continue;
     }
     const open = FENCE_OPEN_RE.exec(line);
@@ -101,8 +107,9 @@ function shiftHeadings(
       fence = open[1] ?? "```";
       continue;
     }
-    if (RAW_OPEN_RE.test(line)) {
-      raw = true;
+    const rawOpen = rawOpenLength(line);
+    if (rawOpen !== undefined) {
+      raw = rawOpen;
       continue;
     }
     const atx = ATX_RE.exec(line);
