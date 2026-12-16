@@ -1,6 +1,8 @@
 import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
 import type { ChartData, RenderCtx } from "../sdk/types.js";
 import { drawAxisChart } from "./draw/axis.js";
+import { drawPie } from "./draw/pie.js";
+import { drawWaterfall } from "./draw/waterfall.js";
 
 /** A chart's attributes after defaults: every value is the string written. */
 export type ChartParams = Record<string, string | undefined>;
@@ -12,6 +14,10 @@ function plot(params: ChartParams, data: ChartData, ctx: RenderCtx): string {
     case "line":
     case "scatter":
       return drawAxisChart(params, data, ctx);
+    case "pie":
+      return drawPie(params, data, ctx);
+    case "waterfall":
+      return drawWaterfall(params, data, ctx);
     default:
       return "\\fbox{chart}";
   }
