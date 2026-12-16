@@ -29,7 +29,11 @@ export function parseFenceInfo(info: string): {
   if (s === "") return { language: null, attrs: {} };
   if (s.startsWith("{")) {
     const inner = attrLineContent(s);
-    return { language: null, attrs: inner === undefined ? {} : parseDirectiveAttributes(inner) };
+    const attrs = inner === undefined ? {} : parseDirectiveAttributes(inner);
+    // Without a language, a group is ours only when every key is a fence attribute:
+    // `{r}` and `{python echo=false}` are R Markdown / Quarto chunk headers, not attributes.
+    const ours = Object.keys(attrs).every((k) => (FENCE_ATTRS as readonly string[]).includes(k));
+    return { language: null, attrs: ours ? attrs : {} };
   }
   const space = s.search(/\s/);
   const language = space < 0 ? s : s.slice(0, space);

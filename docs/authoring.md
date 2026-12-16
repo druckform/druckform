@@ -745,6 +745,7 @@ The first word after the fence is the language, matched case-insensitively again
 - A marked line gets a light band across the block and a bold line number.
 - No language, `text`, `plain` or `plaintext` print the block plain. An unknown language prints it plain too, with a lint warning.
 - A group with no language (```` ``` {numbers} ````) is fine: the block is plain, with the attributes applied.
+- Only a `{…}` group is read as attributes: Docusaurus' ```` ```js title="app.js" ```` is a `js` block, and an R Markdown or Quarto header such as ```` ```{r} ```` (a group with no language and keys that are not attributes) is a plain block.
 - Long lines wrap with a small continuation mark, also when they have no spaces (URLs, base64). Tabs are kept, 4 wide. Blocks break across pages and work inside callouts and list items.
 - `mermaid` and `plantuml` fences stay diagrams (see [Diagrams](#diagrams)).
 

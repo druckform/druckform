@@ -14,7 +14,15 @@ describe("parseFenceInfo", () => {
 
   it("ignores attributes without braces, as other tools write them", () => {
     expect(parseFenceInfo('js title="app.js"')).toEqual({ language: "js", attrs: {} });
-    expect(parseFenceInfo("{r}")).toEqual({ language: null, attrs: { r: "true" } });
+  });
+
+  it("leaves a language-less group with unknown keys alone (R Markdown, Quarto chunks)", () => {
+    expect(parseFenceInfo("{r}")).toEqual({ language: null, attrs: {} });
+    expect(parseFenceInfo("{python echo=false}")).toEqual({ language: null, attrs: {} });
+    expect(parseFenceInfo("{numbers start=3}")).toEqual({
+      language: null,
+      attrs: { numbers: "true", start: "3" },
+    });
   });
 });
 

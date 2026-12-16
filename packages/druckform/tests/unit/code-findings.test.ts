@@ -64,6 +64,10 @@ describe("codeFindings", () => {
     ]);
   });
 
+  it("accepts R Markdown and Quarto chunk headers as plain blocks", () => {
+    expect(messages("```{r}\nx <- 1\n```\n")).toEqual([]);
+  });
+
   it("checks ::code files", () => {
     expect(messages('::code{src="nope.py"}\n')).toEqual(["cannot read 'nope.py'"]);
     expect(messages('::code{src="a.py" highlight="5"}\n', { "a.py": "x\n" })).toEqual([
