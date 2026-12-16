@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCodeFile } from "../../src/code/source.js";
@@ -26,7 +28,15 @@ describe("readCodeFile", () => {
   });
 
   it("drops the BOM, CRLF and trailing newlines", () => {
-    expect(read({ src: "crlf.py" })).toMatchObject({ code: "a\nb", lineCount: 2 });
+    // Written here, not as a fixture: git (autocrlf=input) would store it with LF.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "code-crlf-"));
+    fs.writeFileSync(path.join(dir, "crlf.py"), "\uFEFFa\r\nb\r\n\r\n");
+    const params = { src: "crlf.py" };
+    expect(readCodeFile(blockIn(undefined, params), params, dir)).toMatchObject({
+      code: "a\nb",
+      lineCount: 2,
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it("reads an empty file", () => {

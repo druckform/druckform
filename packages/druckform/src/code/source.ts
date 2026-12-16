@@ -39,7 +39,7 @@ export function readCodeFile(
   } catch {
     return { error: `cannot read '${src}'` };
   }
-  text = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/\n+$/, "");
   const all = text === "" ? [] : text.split("\n");
 
   let firstLine = 1;
