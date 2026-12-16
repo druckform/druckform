@@ -1,0 +1,5 @@
+name: codeoverride
+extends: base
+components:
+  "block:codeblock":
+    source: components/codeblock.ts

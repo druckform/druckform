@@ -343,6 +343,13 @@ assert_pdf "$OUT/consulting.pdf" 2 \
   "E2E radar chart" "E2E risk matrix" "E2E waterfall chart" "RISK1" "15.5" \
   -- "${UNIVERSAL_FORBIDDEN[@]}"
 
+# Code: a highlighted fence, a ::code file and an inline span with a language, each
+# with a mark that appears nowhere else. They prove fvextra compiled in the image
+# (it is prewarmed) and that the file was read relative to the document.
+assert_pdf "$OUT/consulting.pdf" 2 \
+  "E2E_CODE_MARK" "E2E_FILE_MARK" "E2E_INLINE_MARK" \
+  -- "${UNIVERSAL_FORBIDDEN[@]}"
+
 # The id/severity/title strings above are NOT safe evidence for the *index*:
 # finding.ts prints its own id, severity label and title in the finding's own
 # header line, so if \@starttoc silently read the wrong aux extension, or

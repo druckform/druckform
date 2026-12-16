@@ -45,9 +45,10 @@ describe("simple block components", () => {
     );
   });
 
-  it("codeblock emits lstlisting with raw code", async () => {
+  it("codeblock emits Verbatim with the raw code when no highlighted body is given", async () => {
     const def = await load("block-codeblock.ts");
-    const out = def.render({}, "", ctx, el({ kind: "codeblock", language: "ts", code: "a & b" }));
-    expect(out).toBe("\\begin{lstlisting}\na & b\n\\end{lstlisting}");
+    const out = def.render({}, "", ctx, el({ kind: "codeblock", language: "ts", code: "a & {b}" }));
+    expect(out).toMatch(/^\\begin\{Verbatim\}\[/);
+    expect(out).toContain("]\na & \\druckCodeLB{}b\\druckCodeRB{}\n\\end{Verbatim}");
   });
 });

@@ -24,7 +24,7 @@ beforeAll(async () => {
 describe("mdToLatex (GFM)", () => {
   it("escapes plain inline text and bold/italic/code", () => {
     expect(mdToLatex("a **b** *c* `d&e`", opts)).toContain(
-      "a \\textbf{b} \\textit{c} \\texttt{d\\&e}",
+      "a \\textbf{b} \\textit{c} \\druckInlineCode{d\\&e}",
     );
   });
 
@@ -62,9 +62,7 @@ describe("mdToLatex (GFM)", () => {
   });
 
   it("renders a fenced code block verbatim (no escaping of body)", () => {
-    expect(mdToLatex("```\na & b\n```", opts)).toContain(
-      "\\begin{lstlisting}\na & b\n\\end{lstlisting}",
-    );
+    expect(mdToLatex("```\na & b\n```", opts)).toContain("]\na & b\n\\end{Verbatim}");
   });
 
   it("renders a link with hyperref", () => {

@@ -370,6 +370,19 @@ describe("render integration", () => {
       expect(runTectonic).not.toHaveBeenCalled();
     });
 
+    it("a bad code attribute stops render before compile", async () => {
+      vi.mocked(runTectonic).mockClear();
+      const { out, exits } = await renderDoc("code/bad-highlight.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ component: "code", file: "bad-highlight.md", line: 5 }),
+        ]),
+      );
+      expect(runTectonic).not.toHaveBeenCalled();
+    });
+
     it("rejects an unknown audience value on a block with file and line", async () => {
       const { out, exits } = await renderDoc("bad-audience.md");
       expect(exits[0]).toBe(1);

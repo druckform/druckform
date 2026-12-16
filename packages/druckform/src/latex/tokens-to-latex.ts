@@ -1,5 +1,8 @@
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
+import { INLINE_LANG_RE, codeOptions, parseFenceInfo } from "../code/attrs.js";
+import { highlightBlock, highlightInline } from "../code/highlight.js";
+import { resolveLanguage } from "../code/languages.js";
 import {
   assertValidAudience,
   isHidden,
@@ -78,6 +81,33 @@ function block(opts: EmitOpts, name: string, children: string, element: BlockEle
     );
   }
   return entry.def.render({}, children, opts.ctx, element);
+}
+
+/**
+ * The codeblock element for a fence: language and attributes from the info string, the
+ * code highlighted when the language is known. Bad attributes fall back to defaults;
+ * findings stop a render with errors before it gets here.
+ */
+export function codeBlockElement(info: string, content: string): BlockElement {
+  const { language, attrs } = parseFenceInfo(info);
+  const code = content.replace(/\n$/, "");
+  const lineCount = code === "" ? 0 : code.split("\n").length;
+  const { options } = codeOptions(attrs, {
+    kind: "fence",
+    lineCount,
+    firstLine: 1,
+    hasLines: false,
+  });
+  const resolved = language === null ? undefined : resolveLanguage(language);
+  const lang = resolved === "plain" ? undefined : resolved;
+  return {
+    kind: "codeblock",
+    language,
+    code,
+    highlighted: highlightBlock(code, lang),
+    ...(lang !== undefined && { lang }),
+    attrs: options,
+  };
 }
 
 // Index of the token whose nesting closes the container opened at `start`.
@@ -181,14 +211,7 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
       }
       case "fence":
       case "code_block": {
-        const info = t.info?.trim().split(/\s+/)[0] || null;
-        out.push(
-          block(opts, "block:codeblock", "", {
-            kind: "codeblock",
-            language: info,
-            code: t.content.replace(/\n$/, ""),
-          }),
-        );
+        out.push(block(opts, "block:codeblock", "", codeBlockElement(t.info ?? "", t.content)));
         i += 1;
         break;
       }
@@ -261,7 +284,12 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
   const closers: string[] = [];
   // Link text is a plain context: a term there is neither marked nor linked.
   let linkDepth = 0;
-  for (const c of children) {
+  // Characters of the next text token already consumed as a `{.lang}` group.
+  let consumed = 0;
+  for (let k = 0; k < children.length; k++) {
+    const c = children[k] as Token;
+    const skip = consumed;
+    consumed = 0;
     switch (c.type) {
       case "directive_inline": {
         const name = (c.meta as { name?: string } | undefined)?.name ?? "";
@@ -315,7 +343,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         break;
       }
       case "text":
-        out += escapeTeX(c.content);
+        out += escapeTeX(c.content.slice(skip));
         break;
       case "softbreak":
         out += " ";
@@ -323,9 +351,21 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
       case "hardbreak":
         out += "\\\\\n";
         break;
-      case "code_inline":
-        out += `\\texttt{${escapeTeX(c.content)}}`;
+      case "code_inline": {
+        const next = children[k + 1];
+        const group = next?.type === "text" ? INLINE_LANG_RE.exec(next.content) : null;
+        if (group) consumed = group[0].length;
+        if (opts.inHeading || opts.plainTerms) {
+          // Plain contexts (headings, captions, header cells): no colour commands, which
+          // would also reach bookmarks and running heads.
+          out += `\\texttt{${escapeTeX(c.content)}}`;
+          break;
+        }
+        const resolved = group ? resolveLanguage(group[1] ?? "") : undefined;
+        const lang = resolved === "plain" ? undefined : resolved;
+        out += `\\druckInlineCode{${highlightInline(c.content, lang)}}`;
         break;
+      }
       case "strong_open":
         out += "\\textbf{";
         break;
