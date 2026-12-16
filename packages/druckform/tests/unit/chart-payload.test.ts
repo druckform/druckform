@@ -39,7 +39,7 @@ describe("chart payload", () => {
     expect(tex).toContain("\\begin{figure}");
     expect(tex).toContain("\\caption{C}");
     expect(tex).toContain("\\label{fig:c}");
-    expect(tex).not.toContain("\\textbf{Net}");
+    expect(tex).not.toContain("tabularx");
   });
 
   it("centres an uncaptioned chart without a float", () => {
@@ -63,6 +63,6 @@ describe("chart payload", () => {
   it("gives an alias of chart the payload, with its defaults", () => {
     const tex = body(`:::kpi{caption="K"}\n${TABLE}:::\n`, withAlias);
     expect(tex).toContain("\\caption{K}");
-    expect(tex).not.toContain("\\textbf{Net}");
+    expect(tex).not.toContain("tabularx");
   });
 });
