@@ -179,8 +179,9 @@ then it is a numeric axis. Empty cells are gaps in the line. `markers` (default
 true) draws point markers; `values` labels points.
 
 **pie**: exactly one value column (or `y=` naming one). `donut` draws a ring.
-Labels show the category and percentage by default; `values` shows the raw value
-instead. Negative values are a lint error. Slices in table order, clockwise from
+Labels show the percentage while the legend names the categories, and category
+and percentage with `legend=none` (changed during implementation, so names are not
+printed twice); `values` shows the raw value instead. Negative values are a lint error. Slices in table order, clockwise from
 12 o'clock.
 
 **scatter**: `x` is the x column, `y` one or more y columns (one marker style per
@@ -248,6 +249,10 @@ as a total-style bar. A `total` in the first row is a lint error (nothing to tot
   `comma` for `de`, `fr`, `es`, `it`, `nl`; `point` for `en` and when `lang` is
   not set. The other separator is never a decimal point. `numberformat` governs
   both reading the data and printing numbers (axes, value labels, percentages).
+- A chart's own `numberformat=comma|point` attribute changes only how that chart's
+  data is read; printing keeps the document's format. For data exported with the
+  other separator (a point-decimal CSV in a German document) without editing it or
+  changing every chart's axes (user decision after the first implementation).
 - `numberformat` becomes a reserved frontmatter key, checked in every template:
   a value other than `comma` or `point` is an error in lint and stops render.
 - Thousands separators are not accepted, and the wrong separator is never guessed
@@ -352,7 +357,8 @@ way `changelog` picks its headings.
 - `chart` is a base component with an engine-supplied payload, not engine-managed.
 - Default height 0.35 of the text height; legend shown only when useful.
 - Numbers (user decision): frontmatter `numberformat` (`comma`/`point`), default
-  from `lang`; the other separator is an error, never a thousands separator.
+  from `lang`; the other separator is an error, never a thousands separator. A
+  per-chart `numberformat` attribute for reading only (added later).
 - CSV in the block (user decision) as a ` ```csv ` code block in the chart body.
 - Language (user decision): generated and recognised words follow `lang`;
   English always recognised; attributes override generated words.

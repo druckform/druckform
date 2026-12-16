@@ -227,3 +227,99 @@ describe("validateChart", () => {
     ]);
   });
 });
+
+describe("validateChart: data that would draw an empty or wrong chart", () => {
+  it("rejects negative radar values", () => {
+    const radar = src(
+      ["S", "V"],
+      [
+        ["a", "-3"],
+        ["b", "2"],
+        ["c", "4"],
+      ],
+    );
+    expect(messages(validateChart({ type: "radar" }, radar, EN))).toEqual([
+      "V: a radar chart cannot show negative values ('-3')",
+    ]);
+  });
+
+  it("requires a value column", () => {
+    const one = src(["C"], [["a"]]);
+    for (const type of ["bar", "line", "scatter", "radar", "waterfall"]) {
+      expect(messages(validateChart({ type }, one, EN))).toContain(
+        `a ${type} chart needs at least one value column`,
+      );
+    }
+  });
+
+  it("requires data rows", () => {
+    expect(messages(validateChart({ type: "bar" }, src(["A", "V"], []), EN))).toEqual([
+      "chart has no data rows",
+    ]);
+  });
+
+  it("rejects a pie whose values sum to 0", () => {
+    const pie = src(
+      ["A", "V"],
+      [
+        ["a", "0"],
+        ["b", "0"],
+      ],
+    );
+    expect(messages(validateChart({ type: "pie" }, pie, EN))).toEqual([
+      "V: the pie values add up to 0",
+    ]);
+  });
+
+  it("rejects a series without any value", () => {
+    const line = src(
+      ["M", "A", "B"],
+      [
+        ["a", "1", ""],
+        ["b", "2", ""],
+      ],
+    );
+    expect(messages(validateChart({ type: "line" }, line, EN))).toEqual([
+      "B: the series has no values",
+    ]);
+  });
+
+  it("requires a caption for an id, so :ref can point to the chart", () => {
+    expect(messages(validateChart({ type: "bar", id: "sev" }, BAR, EN))).toEqual([
+      "id needs a caption: only a captioned chart is numbered, so :ref[sev] has nothing to point to",
+    ]);
+  });
+});
+
+describe("validateChart: per-chart numberformat", () => {
+  const POINT_DATA = src(["A", "V"], [["a", "1.5"]]);
+
+  it("reads this chart's data with the chart's numberformat", () => {
+    expect(validateChart({ type: "bar", numberformat: "point" }, POINT_DATA, DE)).toEqual([]);
+    expect(messages(validateChart({ type: "bar" }, POINT_DATA, DE))).toHaveLength(1);
+  });
+
+  it("names the chart's format in the hint", () => {
+    const comma = src(["A", "V"], [["a", "1,5"]]);
+    const [m] = messages(validateChart({ type: "bar", numberformat: "point" }, comma, DE));
+    expect(m).toContain("numberformat: point");
+  });
+
+  it("rejects other values", () => {
+    expect(messages(validateChart({ type: "bar", numberformat: "de" }, BAR, EN))).toEqual([
+      "numberformat must be 'comma' or 'point'",
+    ]);
+  });
+});
+
+describe("resolveChartColumns: scatter labels", () => {
+  it("does not take the label column as the default x", () => {
+    const s = src(["Name", "X", "Y"], [["a", "1", "2"]]);
+    expect(resolveChartColumns({ type: "scatter", label: "Name" }, s, chartWords())).toEqual({
+      x: 1,
+      y: [2],
+      label: 0,
+    });
+    expect(validateChart({ type: "scatter", label: "Name" }, s, EN)).toEqual([]);
+  });
+});

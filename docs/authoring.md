@@ -755,7 +755,7 @@ With a `caption` the chart is a numbered figure: it floats like `:::figure`, app
 | Attribute | Default | Meaning |
 |---|---|---|
 | `type` | required | `bar`, `line`, `pie`, `scatter`, `radar`, `risk-matrix`, `waterfall` |
-| `caption`, `id` | none | Numbered figure and its `:ref` anchor |
+| `caption`, `id` | none | Numbered figure and its `:ref` anchor (`id` needs a `caption`) |
 | `src` | none | CSV file instead of a body |
 | `x` | first column | Categories (or x values for scatter) |
 | `y` | all other columns | Comma-separated value columns, in this order |
@@ -767,14 +767,15 @@ With a `caption` the chart is a numbered figure: it floats like `:::figure`, app
 | `width` | `1` | Plot width as a fraction of the line width |
 | `show-data` | off | Also print the data as a table under the chart (inside the figure; lint warns above 25 rows, as it cannot break across pages) |
 | `colors` | style palette | Comma-separated colour tokens for the series |
+| `numberformat` | document's | `comma` or `point`: how this chart's data is written. Only reading changes; printed numbers keep the document's format |
 
 ### Chart types
 
 - **`bar`**: one group per row, one bar per value column. `stacked`, `horizontal` (good for long names), `values` (print each value). The value axis starts at 0 unless a value is negative.
 - **`line`**: categories in table order, or a numeric axis when every x cell is a number. An empty cell is a gap. `markers=false` hides the points; `values` labels them.
 - **`pie`**: exactly one value column (`y=` picks one). `donut` draws a ring. Labels show percentages; `values` shows the values with `unit` instead. With `legend=none` the labels also name the category. Negative values are an error.
-- **`scatter`**: `x` and `y` numeric columns; `label=<column>` prints that column next to each point.
-- **`radar`**: one spoke per row, one polygon per value column (e.g. `Current` and `Target`). `max` sets the outer ring. At least 3 rows.
+- **`scatter`**: `x` and `y` numeric columns; `label=<column>` prints that column next to each point (the default `x` is then the first other column).
+- **`radar`**: one spoke per row, one polygon per value column (e.g. `Current` and `Target`). `max` sets the outer ring. At least 3 rows; no negative values.
 - **`waterfall`**: one value column. The first row is the start value; each later row is a change (up and down in different colours); a row whose value is `total` (in German also `Summe`) shows the running total.
 - **`risk-matrix`**: one row per risk, with a likelihood and an impact column (1 to `levels`, default 5) and an optional `ID` column. Impact runs left to right and likelihood bottom to top; `x-axis=likelihood` swaps them. Cells are coloured by likelihood × impact from green through yellow to red. With an `ID` column the cells show the IDs and a key under the matrix lists ID and name; without one the cells show the names. `likelihood-labels`/`impact-labels` name the levels, `likelihood-title`/`impact-title`/`key-title` override the generated titles. Other column names: `likelihood=`, `impact=`, `id-column=`.
 
@@ -800,6 +801,7 @@ With a `caption` the chart is a numbered figure: it floats like `:::figure`, app
 
 - A data cell is a number with an optional sign and a trailing `%` (ignored). The decimal separator follows `numberformat` (see [Document language and numbering](#document-language-and-numbering)). The other separator is an error, never a thousands separator: write `1000`, not `1,000` or `1.000`. Lint names the file, line and column.
 - Printed numbers (axes, labels, percentages) use the same separator.
+- Data exported with the other separator (for example a CSV with `1.5` in a German document) needs no editing: `numberformat=point` on that chart reads it, and its axes still print `1,5`.
 - Generated words follow `lang`: the risk-matrix axis titles and the key title (German "Eintrittswahrscheinlichkeit", "Auswirkung", "Legende"). Recognised words too: the waterfall total keyword and the default likelihood/impact column names (German `Summe`; `Eintrittswahrscheinlichkeit` or `Wahrscheinlichkeit`; `Auswirkung`). English words are always recognised; case does not matter.
 
 ### Colours

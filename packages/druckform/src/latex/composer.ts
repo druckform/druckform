@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { readChartSource } from "../chart/source.js";
-import { resolveChartColumns } from "../chart/validate.js";
+import { chartDataFormat, resolveChartColumns } from "../chart/validate.js";
 import { chartWords } from "../chart/words.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
@@ -410,6 +410,7 @@ export function composeDocument(
       headerLatex,
       cellLatex,
       numberFormat: settings.numberFormat,
+      dataFormat: chartDataFormat(params, settings.numberFormat),
       ...(lang !== undefined && { lang }),
       tableLatex,
       cols,

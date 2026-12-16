@@ -1216,14 +1216,15 @@ interface ChartData {
   rows: string[][];           // data cells as written
   headerLatex: string[];      // typeset: inline Markdown for a table, escaped text for CSV
   cellLatex: string[][];
-  numberFormat: "comma" | "point";
+  numberFormat: "comma" | "point";  // how numbers are printed (the document's)
+  dataFormat: "comma" | "point";    // how the cells are written (chart attribute, else document)
   lang?: string;
   tableLatex: string;         // the data as block:table output (for show-data)
   cols: { x: number; y: number[]; label?: number; id?: number; likelihood?: number; impact?: number };
 }
 ```
 
-The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, numberFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. This payload is why the component contract version is `2`.
+The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, dataFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. This payload is why the component contract version is `2`.
 
 ## 7. Worked example: a custom template end-to-end
 

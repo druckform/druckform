@@ -245,13 +245,16 @@ export interface ChartData {
   kind: "chart-data";
   /** Header cells as written. */
   columns: string[];
-  /** Data cells as written (parse numbers with `parseChartNumber(cell, numberFormat)`). */
+  /** Data cells as written (parse numbers with `parseChartNumber(cell, dataFormat)`). */
   rows: string[][];
   /** Typeset header cells: inline Markdown for a table body, escaped text for CSV. */
   headerLatex: string[];
   /** Typeset data cells, same rule as `headerLatex`. */
   cellLatex: string[][];
+  /** How printed numbers look (axes, labels): the document's `numberformat`. */
   numberFormat: NumberFormat;
+  /** How the data cells are written: the chart's `numberformat` attribute, else the document's. */
+  dataFormat: NumberFormat;
   /** Document language (frontmatter `lang`), when set. */
   lang?: string;
   /** The data rendered by `block:table`, for `show-data`. */

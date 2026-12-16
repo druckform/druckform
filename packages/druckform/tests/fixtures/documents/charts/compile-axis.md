@@ -46,3 +46,26 @@ Mär;15,5;14
 | A, [b] | 1     | 2      |
 | C    | 3       | 1,5    |
 :::
+
+# Legenden
+
+:::chart{type=bar legend=right xlabel="Bereich" caption="Legende rechts"}
+| Bereich  | Hoch | Niedrig |
+|----------|------|---------|
+| Netz     | 3    | 2       |
+| Identität | 1   | 6       |
+:::
+
+:::chart{type=line xlabel="Monat" caption="Legende unten mit Achsentitel, Punkt-Daten" numberformat=point}
+| Monat | Offen | Geschlossen |
+|-------|-------|-------------|
+| Jan   | 1.5   | 2           |
+| Feb   | 2.5   | 3.25        |
+:::
+
+:::chart{type=scatter label=Name caption="Beschriftung in der ersten Spalte"}
+| Name | Aufwand | Nutzen |
+|------|---------|--------|
+| A    | 1       | 2      |
+| B    | 3       | 1,5    |
+:::

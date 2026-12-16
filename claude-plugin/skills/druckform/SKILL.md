@@ -272,7 +272,7 @@ Place any `.puml` skin files in `assets/` and reference them in `style.yaml` via
 :::
 ````
 
-Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. Generated words (risk-matrix titles, key) follow `lang`. Colours: style tokens `chart1`…`chart8`, `chartUp/Down/Total`, `riskLow/Mid/High`, all optional. Details in `docs/authoring.md` (Charts).
+Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. For data written with the other separator, `numberformat=point|comma` on the chart changes how that chart's data is read (printing keeps the document's format). `id` needs a `caption`. Generated words (risk-matrix titles, key) follow `lang`. Colours: style tokens `chart1`…`chart8`, `chartUp/Down/Total`, `riskLow/Mid/High`, all optional. Details in `docs/authoring.md` (Charts).
 
 ## Directory Layout
 

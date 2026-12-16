@@ -12,7 +12,8 @@ and name the file, line and column of a value that is not a number.
 
 New frontmatter `numberformat: comma|point` sets the decimal separator of chart data
 and printed chart numbers; without it the document language decides (`comma` for
-`de`, `fr`, `es`, `it`, `nl`). Words the charts write or recognise (risk-matrix axis
+`de`, `fr`, `es`, `it`, `nl`). A chart's own `numberformat` attribute changes only
+how that chart's data is read, for data exported with the other separator. Words the charts write or recognise (risk-matrix axis
 titles and key, the waterfall `total` row) follow the document language.
 
 Series colours come from the optional style tokens `chart1`…`chart8` (waterfall:

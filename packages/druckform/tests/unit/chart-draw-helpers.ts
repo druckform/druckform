@@ -19,6 +19,7 @@ export function data(
   rows: string[][],
   numberFormat: NumberFormat = "point",
   lang?: string,
+  dataFormat: NumberFormat = numberFormat,
 ): ChartData {
   const src = { origin: "table" as const, columns, rows, rowLines: rows.map(() => 1), line: 1 };
   const cols = resolveChartColumns(params, src, chartWords(lang));
@@ -30,6 +31,7 @@ export function data(
     headerLatex: columns,
     cellLatex: rows,
     numberFormat,
+    dataFormat,
     ...(lang !== undefined && { lang }),
     tableLatex: "TABLE",
     cols,

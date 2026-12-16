@@ -36,6 +36,19 @@ const GAPS_ALLOWED = new Set<string>(["bar", "line", "scatter"]);
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+const NUMBER_FORMATS: readonly string[] = ["comma", "point"];
+/** Types that draw one series per value column and need at least one. */
+const NEEDS_VALUE_COLUMN = new Set<string>(["bar", "line", "scatter", "radar", "waterfall"]);
+
+/** How a chart's data cells are written: its `numberformat` attribute, else the document's. */
+export function chartDataFormat(
+  params: Record<string, string | undefined>,
+  documentFormat: NumberFormat,
+): NumberFormat {
+  const v = params.numberformat;
+  return v === "comma" || v === "point" ? v : documentFormat;
+}
+
 /** Attribute number: either decimal separator, since attributes are not data. */
 export function attrNumber(text: string): number | undefined {
   for (const fmt of ["point", "comma"] as const) {
@@ -90,14 +103,15 @@ export function resolveChartColumns(
     return { x, y: [], ...(id !== undefined && { id }), likelihood, impact };
   }
 
-  const x = params.x ? find(params.x) : 0;
-  if (typeof x === "object") return x;
   let label: number | undefined;
   if (params.type === "scatter" && params.label) {
     const l = find(params.label);
     if (typeof l === "object") return l;
     label = l;
   }
+  // The default x is the first column that is not the label column.
+  const x = params.x ? find(params.x) : label === 0 ? 1 : 0;
+  if (typeof x === "object") return x;
   let y: number[];
   if (params.y) {
     y = [];
@@ -152,6 +166,19 @@ export function validateChart(
     const v = params[key];
     if (v !== undefined && attrNumber(v) === undefined) at(`${key} must be a number (got '${v}')`);
   }
+  if (params.numberformat !== undefined && !NUMBER_FORMATS.includes(params.numberformat)) {
+    at("numberformat must be 'comma' or 'point'");
+  }
+  if (params.id !== undefined && params.caption === undefined) {
+    at(
+      `id needs a caption: only a captioned chart is numbered, so :ref[${params.id}] has nothing to point to`,
+    );
+  }
+  if (src.rows.length === 0) {
+    at("chart has no data rows");
+    return issues;
+  }
+  const dataFormat = chartDataFormat(params, opts.numberFormat);
 
   const words = chartWords(opts.lang);
   const cols = resolveChartColumns(params, src, words);
@@ -163,7 +190,7 @@ export function validateChart(
   const cellNumber = (row: number, col: number, emptyOk: boolean): number | undefined => {
     const text = src.rows[row]?.[col] ?? "";
     const column = src.columns[col] ?? "";
-    const r = parseChartNumber(text, opts.numberFormat);
+    const r = parseChartNumber(text, dataFormat);
     if ("error" in r) {
       at(`${column}: ${r.error}`, row);
       return undefined;
@@ -195,7 +222,7 @@ export function validateChart(
       for (const c of [cols.likelihood, cols.impact]) {
         if (c === undefined) continue;
         const text = (src.rows[r]?.[c] ?? "").trim();
-        const v = parseChartNumber(text, opts.numberFormat);
+        const v = parseChartNumber(text, dataFormat);
         if (!("value" in v) || !Number.isInteger(v.value) || v.value < 1 || v.value > levels) {
           at(`${src.columns[c]}: ${text} is not a whole number from 1 to ${levels}`, r);
         }
@@ -204,6 +231,10 @@ export function validateChart(
     return issues;
   }
 
+  if (NEEDS_VALUE_COLUMN.has(type) && cols.y.length === 0) {
+    at(`a ${type} chart needs at least one value column`);
+    return issues;
+  }
   if (type === "pie" && cols.y.length !== 1) {
     const names = cols.y.map((i) => src.columns[i]).join(", ");
     at(
@@ -216,6 +247,9 @@ export function validateChart(
   }
 
   const emptyOk = GAPS_ALLOWED.has(type);
+  const sums = new Map<number, number>();
+  const counts = new Map<number, number>();
+  let bad = false;
   for (let r = 0; r < src.rows.length; r++) {
     if (type === "scatter") cellNumber(r, cols.x, false);
     for (const c of cols.y) {
@@ -224,10 +258,24 @@ export function validateChart(
         if (r === 0) at("a waterfall cannot start with a total row", r);
         continue;
       }
+      const before = issues.length;
       const v = cellNumber(r, c, emptyOk);
-      if (type === "pie" && v !== undefined && v < 0) {
-        at(`${src.columns[c]}: a pie chart cannot show negative values ('${text.trim()}')`, r);
+      if (issues.length > before) bad = true;
+      if (v === undefined) continue;
+      sums.set(c, (sums.get(c) ?? 0) + v);
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+      if ((type === "pie" || type === "radar") && v < 0) {
+        bad = true;
+        at(`${src.columns[c]}: a ${type} chart cannot show negative values ('${text.trim()}')`, r);
       }
+    }
+  }
+  // Whole-series checks only on data whose cells are all valid, to report one cause.
+  if (!bad) {
+    for (const c of cols.y) {
+      const name = src.columns[c] ?? "";
+      if (!counts.get(c)) at(`${name}: the series has no values`);
+      else if (type === "pie" && sums.get(c) === 0) at(`${name}: the pie values add up to 0`);
     }
   }
 

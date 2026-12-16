@@ -142,7 +142,7 @@ describe("shared axis options", () => {
     expect(draw({ type: "bar", legend: "none" })).not.toContain("addlegendentry");
     expect(draw({ type: "bar", legend: "right" })).toContain("legend pos=outer north east");
     expect(draw({ type: "bar" })).toContain(
-      "legend style={at={(0.5,-0.15)},anchor=north,legend columns=-1}",
+      "legend style={at={(xticklabel cs:0.5)},anchor=north,yshift=-0.6em,legend columns=-1}",
     );
   });
 });
@@ -214,5 +214,36 @@ describe("line x ticks", () => {
       fakeCtx(),
     );
     expect(frac).not.toContain("xtick=data");
+  });
+});
+
+describe("legend placement", () => {
+  const p2 = (extra: Record<string, string>) => draw({ type: "bar", ...extra });
+
+  it("narrows the plot when the legend sits on the right, so it stays inside the text width", () => {
+    const tex = p2({ legend: "right" });
+    expect(tex).toContain("width=0.78\\linewidth");
+    expect(tex).toContain("legend pos=outer north east");
+    expect(p2({ legend: "right", width: "0.5" })).toContain("width=0.39\\linewidth");
+  });
+
+  it("puts the legend below under the tick labels, and lower still under an x label", () => {
+    expect(p2({})).toContain(
+      "legend style={at={(xticklabel cs:0.5)},anchor=north,yshift=-0.6em,legend columns=-1}",
+    );
+    expect(p2({ xlabel: "Area" })).toContain("yshift=-2.4em");
+  });
+});
+
+describe("data read with its own format", () => {
+  it("reads cells with dataFormat and prints with numberFormat", () => {
+    const p = { type: "bar" };
+    const tex = renderChart(
+      p,
+      data(p, ["A", "V", "W"], [["a", "1.5", "2"]], "comma", "de", "point"),
+      fakeCtx(),
+    );
+    expect(tex).toContain("(1,1.5)");
+    expect(tex).toContain("/pgf/number format/use comma");
   });
 });

@@ -42,3 +42,11 @@ describe("parseChartNumber", () => {
     expect(parseChartNumber(text, fmt)).toEqual({ error: expect.any(String) });
   });
 });
+
+describe("parseChartNumber: range", () => {
+  it("rejects a number too large to draw", () => {
+    expect(parseChartNumber("9".repeat(400), "point")).toEqual({
+      error: `'${"9".repeat(400)}' is too large`,
+    });
+  });
+});

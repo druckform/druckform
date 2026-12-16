@@ -20,6 +20,7 @@ export const schema = z.object({
   height: opt,
   width: opt,
   "show-data": opt,
+  numberformat: opt,
   colors: opt,
   stacked: opt,
   horizontal: opt,

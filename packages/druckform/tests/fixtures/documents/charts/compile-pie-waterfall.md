@@ -31,3 +31,13 @@ lang: de
 | Wiederverwendung | -20 |
 | Ist         | Summe   |
 :::
+
+:::chart{type=waterfall caption="Unter null"}
+| Schritt  | Wert  |
+|----------|-------|
+| Start    | 10    |
+| Kürzung  | -30   |
+| Mehr     | -5    |
+| Zurück   | 20    |
+| Ende     | Summe |
+:::

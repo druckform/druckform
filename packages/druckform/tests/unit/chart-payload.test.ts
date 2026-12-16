@@ -54,6 +54,14 @@ describe("chart payload", () => {
     expect(tex).toContain("\\textit{Area}");
   });
 
+  it("reads a chart's data with its own numberformat and prints with the document's", () => {
+    const md =
+      "---\nlang: de\n---\n\n:::chart{type=bar numberformat=point}\n| A | V |\n|---|---|\n| a | 1.5 |\n:::\n";
+    const tex = body(md);
+    expect(tex).toContain("(1,1.5)");
+    expect(tex).toContain("/pgf/number format/use comma");
+  });
+
   it("escapes CSV cells instead of reading them as Markdown", () => {
     const tex = body(":::chart{type=bar show-data}\n```csv\n*Area*,High\nNet,3\n```\n:::\n");
     expect(tex).toContain("*Area*");

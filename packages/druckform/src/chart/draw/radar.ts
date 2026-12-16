@@ -28,7 +28,7 @@ export function drawRadar(params: ChartParams, data: ChartData, ctx: RenderCtx):
     `ymax=${num(max)}`,
   );
   if (unit) opts.push(`yticklabel={\\pgfmathprintnumber{\\tick}${unit}}`);
-  const legend = legendOptions(params, y.length);
+  const legend = legendOptions(params, y.length, y.length > 1, true);
   if (legend) opts.push(legend);
 
   const colors = seriesColors(ctx, y.length, params.colors);

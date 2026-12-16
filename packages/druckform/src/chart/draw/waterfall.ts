@@ -50,6 +50,9 @@ export function drawWaterfall(params: ChartParams, data: ChartData, ctx: RenderC
   const opts = commonAxisOptions(params, data);
   opts.push(
     "ybar stacked",
+    // pgfplots stacks negative values apart from positive ones by default; the invisible
+    // base must lift every bar, also below zero.
+    "stack negative=on previous",
     "bar width=0.6",
     `xtick={${Array.from({ length: n }, (_, i) => i + 1).join(",")}}`,
     `xticklabels={${data.rows.map((_, r) => `{${data.cellLatex[r]?.[x] ?? ""}}`).join(",")}}`,

@@ -17,7 +17,10 @@ export function parseChartNumber(text: string, fmt: NumberFormat): ChartNumber {
   const m = /^([+\-−]?)(\d+)(?:([.,])(\d+))?%?$/.exec(t);
   if (m && (m[3] === undefined || m[3] === dec)) {
     const sign = m[1] === "" || m[1] === "+" ? 1 : -1;
-    return { value: sign * Number(`${m[2]}${m[4] !== undefined ? `.${m[4]}` : ""}`) };
+    const value = sign * Number(`${m[2]}${m[4] !== undefined ? `.${m[4]}` : ""}`);
+    // pgfplots cannot draw Infinity; lint must catch what would break the compile.
+    if (!Number.isFinite(value)) return { error: `'${t}' is too large` };
+    return { value };
   }
   let hint = "";
   if (t.includes(other)) {

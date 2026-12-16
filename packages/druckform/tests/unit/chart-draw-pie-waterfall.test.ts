@@ -109,3 +109,19 @@ describe("waterfall", () => {
     expect(fall({ type: "waterfall" }, rows, "de")).toContain("coordinates {(1,10) (2,0) (3,15)}");
   });
 });
+
+describe("waterfall below zero", () => {
+  it("stacks negative values on the previous series, so the base still lifts the bar", () => {
+    const p = { type: "waterfall" };
+    const rows = [
+      ["Start", "10"],
+      ["Cut", "-30"],
+      ["Back", "20"],
+      ["End", "total"],
+    ];
+    const tex = renderChart(p, data(p, ["Step", "V"], rows), fakeCtx());
+    expect(tex).toContain("stack negative=on previous");
+    expect(tex).toContain("coordinates {(1,0) (2,-20) (3,-20) (4,0)}"); // base
+    expect(tex).not.toContain("ymin=0");
+  });
+});

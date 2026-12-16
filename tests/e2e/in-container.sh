@@ -336,10 +336,11 @@ assert_pdf "$OUT/consulting.pdf" 2 \
 
 # One chart of every type is in the fixture: each caption proves its chart compiled
 # in the image (pgfplots/TikZ are prewarmed), RISK1 proves the risk-matrix cells and
-# key were typeset, and "Open" the show-data table of the CSV line chart.
+# key were typeset, and "15.5" the show-data table of the CSV line chart (the value
+# appears nowhere else: the plot prints no values).
 assert_pdf "$OUT/consulting.pdf" 2 \
   "E2E bar chart" "E2E line chart" "E2E pie chart" "E2E scatter chart" \
-  "E2E radar chart" "E2E risk matrix" "E2E waterfall chart" "RISK1" "Open" \
+  "E2E radar chart" "E2E risk matrix" "E2E waterfall chart" "RISK1" "15.5" \
   -- "${UNIVERSAL_FORBIDDEN[@]}"
 
 # The id/severity/title strings above are NOT safe evidence for the *index*:
