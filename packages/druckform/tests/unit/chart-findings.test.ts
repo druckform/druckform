@@ -36,7 +36,7 @@ const TABLE = "| A | V |\n|---|---|\n| x | 1 |\n";
 
 describe("chartFindings", () => {
   it("reports data errors with the root-relative file and row line", () => {
-    const d = doc(`# T\n\n:::chart{type=bar}\n| A | V |\n|---|---|\n| x | abc |\n:::\n`);
+    const d = doc("# T\n\n:::chart{type=bar}\n| A | V |\n|---|---|\n| x | abc |\n:::\n");
     expect(chartFindings(d, CHART, {})).toEqual([
       {
         severity: "error",
@@ -49,13 +49,13 @@ describe("chartFindings", () => {
   });
 
   it("uses numberformat from lang", () => {
-    const d = doc(`:::chart{type=bar}\n| A | V |\n|---|---|\n| x | 1,5 |\n:::\n`);
+    const d = doc(":::chart{type=bar}\n| A | V |\n|---|---|\n| x | 1,5 |\n:::\n");
     expect(chartFindings(d, CHART, { lang: "de" })).toEqual([]);
     expect(chartFindings(d, CHART, {})).toHaveLength(1);
   });
 
   it("reports a src CSV row with the CSV file", () => {
-    const d = doc(`![[sub/part]]\n`, {
+    const d = doc("![[sub/part]]\n", {
       "sub/part.md": '::chart{type=bar src="d.csv"}\n',
       "sub/d.csv": "A,V\nx,oops\n",
     });
@@ -66,7 +66,7 @@ describe("chartFindings", () => {
 
   it("validates an alias with its defaults applied", () => {
     const comps = { ...CHART, kpi: component("chart", { type: "pie" }) } as unknown as ComponentMap;
-    const d = doc(`:::kpi\n| A | V | W |\n|---|---|---|\n| x | 1 | 2 |\n:::\n`);
+    const d = doc(":::kpi\n| A | V | W |\n|---|---|---|\n| x | 1 | 2 |\n:::\n");
     expect(chartFindings(d, comps, {}).map((f) => f.message)).toEqual([
       "a pie chart needs exactly one value column (has 2: V, W); choose one with y=",
     ]);
@@ -84,7 +84,7 @@ describe("chartFindings", () => {
   });
 
   it("finds nothing in a chart the profile hides", () => {
-    const d = doc(`:::internal\n:::chart{type=bar}\n| A | V |\n|---|---|\n| x | abc |\n:::\n:::\n`);
+    const d = doc(":::internal\n:::chart{type=bar}\n| A | V |\n|---|---|\n| x | abc |\n:::\n:::\n");
     const visible = filterVisible(d.nodes, { profile: "client", includeDrafts: false }, CHART);
     expect(chartFindings({ ...d, nodes: visible }, CHART, {})).toEqual([]);
   });
