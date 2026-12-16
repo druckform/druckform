@@ -313,6 +313,11 @@ export interface ComponentMeta {
    * 4th render argument. A component reached as `chart` without it is an error.
    */
   chartData?: boolean;
+  /**
+   * The engine reads the file this directive names and typesets it with `block:codeblock`
+   * (the base `code` component). Its own `render` is not called for `::code`.
+   */
+  codeData?: boolean;
 }
 
 export interface ComponentDef {

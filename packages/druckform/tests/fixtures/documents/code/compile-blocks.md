@@ -151,3 +151,15 @@ A very long line without spaces:
 ```text
 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
+
+From a file, an excerpt with a marked line:
+
+::code{src="sub/app.py" lines="2-4" highlight="3"}
+
+A config file with an explicit language:
+
+::code{src="nginx.conf" lang=nginx}
+
+An empty file:
+
+::code{src="empty.py"}

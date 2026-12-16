@@ -3,6 +3,7 @@ import path from "node:path";
 import { readChartSource } from "../chart/source.js";
 import { chartDataFormat, resolveChartColumns } from "../chart/validate.js";
 import { chartWords } from "../chart/words.js";
+import { codeFileElement } from "../code/source.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { collectTermUses, countGlossaries, glossaryKey } from "../parse/glossary-usage.js";
@@ -343,13 +344,25 @@ export function composeDocument(
     // Merge defaults with explicit params; engine attributes (from either) never reach components.
     const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
 
+    // `::code{src=…}` is typeset by block:codeblock, like a fence.
+    const isCode =
+      entry.def.meta.codeData === true && isTodoDirective(block.name, template.components, "code");
+    const codeblock = isCode ? template.components["block:codeblock"] : undefined;
+
     // Validate and render
-    const latex = entry.def.render(
-      mergedParams,
-      childLatex,
-      ctxFor(entry, block.sourceFile),
-      isChart ? chartData(block, mergedParams, entry, blockFile) : undefined,
-    );
+    const latex = codeblock
+      ? codeblock.def.render(
+          {},
+          "",
+          ctxFor(codeblock, block.sourceFile),
+          codeFileElement(block, mergedParams, rootDir ?? process.cwd()),
+        )
+      : entry.def.render(
+          mergedParams,
+          childLatex,
+          ctxFor(entry, block.sourceFile),
+          isChart ? chartData(block, mergedParams, entry, blockFile) : undefined,
+        );
 
     // Track only the lines added by this component's own template wrapper
     // (total lines minus the embedded child lines to avoid double-counting)
