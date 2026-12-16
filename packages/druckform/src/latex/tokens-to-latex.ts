@@ -1,7 +1,7 @@
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
-import { codeOptions, parseFenceInfo } from "../code/attrs.js";
-import { highlightBlock } from "../code/highlight.js";
+import { INLINE_LANG_RE, codeOptions, parseFenceInfo } from "../code/attrs.js";
+import { highlightBlock, highlightInline } from "../code/highlight.js";
 import { resolveLanguage } from "../code/languages.js";
 import {
   assertValidAudience,
@@ -284,7 +284,12 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
   const closers: string[] = [];
   // Link text is a plain context: a term there is neither marked nor linked.
   let linkDepth = 0;
-  for (const c of children) {
+  // Characters of the next text token already consumed as a `{.lang}` group.
+  let consumed = 0;
+  for (let k = 0; k < children.length; k++) {
+    const c = children[k] as Token;
+    const skip = consumed;
+    consumed = 0;
     switch (c.type) {
       case "directive_inline": {
         const name = (c.meta as { name?: string } | undefined)?.name ?? "";
@@ -338,7 +343,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         break;
       }
       case "text":
-        out += escapeTeX(c.content);
+        out += escapeTeX(c.content.slice(skip));
         break;
       case "softbreak":
         out += " ";
@@ -346,9 +351,21 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
       case "hardbreak":
         out += "\\\\\n";
         break;
-      case "code_inline":
-        out += `\\texttt{${escapeTeX(c.content)}}`;
+      case "code_inline": {
+        const next = children[k + 1];
+        const group = next?.type === "text" ? INLINE_LANG_RE.exec(next.content) : null;
+        if (group) consumed = group[0].length;
+        if (opts.inHeading || opts.plainTerms) {
+          // Plain contexts (headings, captions, header cells): no colour commands, which
+          // would also reach bookmarks and running heads.
+          out += `\\texttt{${escapeTeX(c.content)}}`;
+          break;
+        }
+        const resolved = group ? resolveLanguage(group[1] ?? "") : undefined;
+        const lang = resolved === "plain" ? undefined : resolved;
+        out += `\\druckInlineCode{${highlightInline(c.content, lang)}}`;
         break;
+      }
       case "strong_open":
         out += "\\textbf{";
         break;

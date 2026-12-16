@@ -1,5 +1,9 @@
 # Code
 
+Run `kubectl get pods -A`{.sh} and check `replicas: 3`{.yaml}; plain `a_b{c}%` stays plain.
+
+## Heading with `ls -la`{.sh}
+
 ```python
 import os
 

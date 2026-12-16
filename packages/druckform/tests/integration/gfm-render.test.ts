@@ -22,7 +22,7 @@ describe("GFM kitchen-sink", () => {
       "\\section{Heading 1}",
       "\\textbf{bold}",
       "\\textit{italic}",
-      "\\texttt{code}",
+      "\\druckInlineCode{code}",
       "\\sout{strike}",
       "\\href{https://example.com}{link}",
       "\\begin{itemize}",

@@ -24,7 +24,7 @@ beforeAll(async () => {
 describe("mdToLatex (GFM)", () => {
   it("escapes plain inline text and bold/italic/code", () => {
     expect(mdToLatex("a **b** *c* `d&e`", opts)).toContain(
-      "a \\textbf{b} \\textit{c} \\texttt{d\\&e}",
+      "a \\textbf{b} \\textit{c} \\druckInlineCode{d\\&e}",
     );
   });
 
