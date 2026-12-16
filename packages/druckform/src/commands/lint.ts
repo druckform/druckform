@@ -3,6 +3,7 @@ import path from "node:path";
 import { documentSettings } from "../latex/document-settings.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
 import { chartFindings } from "../parse/chart-findings.js";
+import { codeFindings } from "../parse/code-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
 import { glossaryFindings } from "../parse/glossary-usage.js";
@@ -218,6 +219,7 @@ export async function lintCommand(
     ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
     ...landscapeFindings({ ...doc, nodes: visibleNodes }),
     ...changelogFindings({ ...doc, nodes: visibleNodes }),
+    ...codeFindings({ ...doc, nodes: visibleNodes }, resolved.components),
     ...chartFindings(
       { ...doc, nodes: visibleNodes },
       resolved.components,
