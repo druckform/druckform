@@ -17,7 +17,9 @@ a CSV file next to it), typeset in the document's font and coloured from its sty
 - One container directive, `:::chart{type=…}`, whose body is a normal Markdown
   table. Outside druckform (Obsidian, GitHub, an editor) the chart reads as that
   table.
-- The same rows can come from a CSV file instead: `::chart{type=… src="data.csv"}`.
+- The same rows can come from CSV instead: an external file
+  (`::chart{type=… src="data.csv"}`) or CSV written in the block itself
+  (`:::chart{type=… data=csv}`).
 - Chart types, all in scope for this design:
   - `bar`: grouped, stacked, horizontal
   - `line`: one or more series
@@ -29,8 +31,12 @@ a CSV file next to it), typeset in the document's font and coloured from its sty
 - A chart with a `caption` is a numbered figure: it is in the list of figures and
   `:ref[<id>]` points to it, exactly like `:::figure`.
 - Fonts come from the document; series colours come from the style.
-- Numbers on axes and labels follow the document language (`lang: de` → decimal
-  comma).
+- Numbers in the data and on axes and labels use one decimal separator per
+  document: frontmatter `numberformat`, defaulting to the document language
+  (`lang: de` → decimal comma).
+- Every word a chart generates or recognises follows the document language: axis
+  titles and the key of the risk matrix, the waterfall's `total` keyword, the
+  default names of the likelihood/impact/ID columns (see "Language").
 - Lint reports bad chart data with file and line: a non-numeric cell, a missing
   column, a pie with more than one value column, an unreadable CSV.
 - Optionally the data table is printed under the chart (`show-data`), so a reader
@@ -113,11 +119,32 @@ for font and colour consistency and no browser in the pipeline.
 ::chart{type=line src="data/tickets.csv" x=Month caption="Open tickets per month"}
 ```
 
-- Leaf form with `src` and no body. A container with both `src` and a table is a
+- Leaf form with `src` and no body. A container with both `src` and a body is a
   lint error.
-- First line is the header. Delimiter `,` or `;` (detected from the header line;
-  German Excel exports use `;`). Double-quoted fields per RFC 4180. UTF-8, a BOM
-  is ignored.
+
+### CSV in the block
+
+```markdown
+:::chart{type=line data=csv x=Month caption="Open tickets per month"}
+Month;Open;Closed
+Jan;12;9
+Feb;15;11
+:::
+```
+
+- `data=csv` says the body is CSV, not a Markdown table (default `data=table`).
+  The choice is explicit, never guessed: a body that is not one table without
+  `data=csv` is a lint error that suggests adding it.
+- The body is taken as written, like a `:::raw` body: no Markdown, directive or
+  HTML-comment processing inside it. Blank lines are ignored.
+
+### CSV rules (file and block)
+
+- First line is the header. Delimiter `,` or `;`, detected from the header line
+  (German Excel exports use `;`). With `,` as delimiter and a decimal-comma
+  `numberformat`, decimal values must be double-quoted (`"1,5"`); lint explains
+  this when a row has too many fields. Double-quoted fields per RFC 4180. UTF-8,
+  a BOM is ignored.
 
 ### Common attributes
 
@@ -126,7 +153,8 @@ for font and colour consistency and no browser in the pipeline.
 | `type` | required | `bar`, `line`, `pie`, `scatter`, `radar`, `risk-matrix`, `waterfall` |
 | `caption` | none | Makes the chart a numbered, floating figure (`[htbp]`, like `:::figure`; list of figures). Without it, the chart is placed where it is written, unnumbered |
 | `id` | none | Anchor for `:ref[id]`; same `fig:` namespace as `:::figure` |
-| `src` | none | CSV file instead of a table body |
+| `src` | none | CSV file instead of a body |
+| `data` | `table` | `table` or `csv`: what the body contains |
 | `x` | first column | Column with the categories (bar, line, pie, radar, waterfall) or x values (scatter) |
 | `y` | all other columns | Comma-separated value columns to plot, in this order |
 | `title` | none | Title drawn above the plot area (rarely needed when there is a caption) |
@@ -194,8 +222,8 @@ column (`Risk`).
 **waterfall**: one value column. The first row is the start value, drawn as a
 total-style bar from 0. Every later row is a delta (positive and negative deltas get
 different colours), except a row whose value cell is `total` (case-insensitive, the
-same keyword in every language): it draws the running total up to that row as a
-total-style bar. A `total` in the first row is a lint error (nothing to total yet).
+keyword per language, see "Language"): it draws the running total up to that row
+as a total-style bar. A `total` in the first row is a lint error (nothing to total yet).
 
 ```markdown
 :::chart{type=waterfall unit=" h" caption="Effort from estimate to actual"}
@@ -214,14 +242,18 @@ total-style bar. A `total` in the first row is a lint error (nothing to total ye
   most one decimal separator with digits after it, optional trailing `%` (ignored
   for the value; use `unit=%` for display), surrounding whitespace allowed.
   Exponents (`1e3`), currency symbols and spaces inside the number are errors.
-- The decimal separator follows the document language: `,` for languages that
-  write a decimal comma (`de` and the others pgf formats with a comma), `.`
-  otherwise. The other separator is never a decimal point.
+- The decimal separator is set per document by the frontmatter key
+  `numberformat`: `comma` or `point`. Without it, the document language decides:
+  `comma` for `de`, `fr`, `es`, `it`, `nl`; `point` for `en` and when `lang` is
+  not set. The other separator is never a decimal point. `numberformat` governs
+  both reading the data and printing numbers (axes, value labels, percentages).
+- `numberformat` becomes a reserved frontmatter key, checked in every template:
+  a value other than `comma` or `point` is an error in lint and stops render.
 - Thousands separators are not accepted, and the wrong separator is never guessed
   at: in a decimal-comma document `1.000` is an error ("write 1000 or 1,0"), in a
   decimal-point document `1,000` is. Lint names the file, line and cell. This keeps
   `0.125` (English) and `0,125` (German) valid while no ambiguous cell is misread.
-- The parser is one exported function (`parseChartNumber(text, lang)`), separate
+- The parser is one exported function (`parseChartNumber(text, numberformat)`), separate
   from the table code's existing `isNumericCell`, which keeps its current meaning
   (alignment only).
 - An empty cell is a missing value: a gap in a line, no bar, no point. Pie,
@@ -240,6 +272,26 @@ total-style bar. A `total` in the first row is a lint error (nothing to total ye
 - risk-matrix uses tokens `riskLow` and `riskHigh` (fallback green/red) and
   interpolates between them; waterfall uses `chartUp`/`chartDown`/`chartTotal`
   (fallback from the palette, total in a neutral grey).
+
+## Language
+
+Charts generate and recognise words; all of them follow `lang` (supported codes as
+for the document: en, de, fr, es, it, nl; English when `lang` is unset), the same
+way `changelog` picks its headings.
+
+- Generated text, each overridable by an attribute: risk-matrix axis titles
+  (`likelihood-title`, `impact-title`; e.g. de "Eintrittswahrscheinlichkeit",
+  "Auswirkung") and the title of its key (`key-title`; e.g. de "Legende").
+  Charts have no other generated words: category, series and legend text comes
+  from the data.
+- Recognised words: the waterfall total keyword and the default risk-matrix
+  column names. English always works; the document language adds its own word,
+  e.g. for `de`: `total` or `Summe`; columns `Likelihood`/`Eintrittswahrscheinlichkeit`
+  /`Wahrscheinlichkeit`, `Impact`/`Auswirkung`, `ID`. Matching ignores case and
+  surrounding whitespace. Attributes (`likelihood=`, `impact=`, `id-column=`) name
+  any other column.
+- The word lists for all six languages live in one table in the chart code, next to
+  the generated defaults; the exact words are listed there and in the docs.
 
 ## Data path (how the component gets the data)
 
@@ -297,8 +349,11 @@ total-style bar. A `total` in the first row is a lint error (nothing to total ye
 - Chart colour tokens optional with a fallback palette, so no existing style breaks.
 - `chart` is a base component with an engine-supplied payload, not engine-managed.
 - Default height 0.35 of the text height; legend shown only when useful.
-- Numbers: the decimal separator follows `lang`; the other separator is an error,
-  never a thousands separator.
+- Numbers (user decision): frontmatter `numberformat` (`comma`/`point`), default
+  from `lang`; the other separator is an error, never a thousands separator.
+- CSV in the block (user decision) via explicit `data=csv`, body taken verbatim.
+- Language (user decision): generated and recognised words follow `lang`;
+  English always recognised; attributes override generated words.
 - Payload and validation keyed on `chart` and its alias chain; declarative `chart`
   overrides are an error.
 - Captioned charts float like `:::figure`; `show-data` sits inside the float,
