@@ -1,5 +1,8 @@
 import os from "node:os";
 import path from "node:path";
+import { readChartSource } from "../chart/source.js";
+import { chartDataFormat, resolveChartColumns } from "../chart/validate.js";
+import { chartWords } from "../chart/words.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { collectTermUses, countGlossaries, glossaryKey } from "../parse/glossary-usage.js";
@@ -14,6 +17,8 @@ import { createAssetResolver } from "../sdk/asset-resolver.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type {
   ASTNode,
+  ChartData,
+  ComponentBlock,
   DocumentLayout,
   ParsedDocument,
   RenderCtx,
@@ -32,7 +37,8 @@ import {
 } from "./document-settings.js";
 import { buildGlossaryView, emptyGlossaryView } from "./glossary-view.js";
 import { buildHeadingIndex } from "./heading-index.js";
-import { mdToLatex } from "./md-to-latex.js";
+import { markdown, mdToLatex } from "./md-to-latex.js";
+import { type EmitOpts, renderInline } from "./tokens-to-latex.js";
 
 interface ComposeResult {
   tex: string;
@@ -42,7 +48,8 @@ interface ComposeResult {
 // Engine-core packages — always injected by the composer, never overrideable.
 // They are correctness requirements of the rendered output, not layout choices:
 //   fontspec (style fonts) · xcolor (style colors) · graphicx (images) ·
-//   geometry (page size/margins) · hyperref (links) · ulem (strikethrough).
+//   geometry (page size/margins) · hyperref (links) · ulem (strikethrough) ·
+//   placeins (figures stay within their section).
 export const ENGINE_CORE = [
   "\\usepackage{fontspec}",
   "\\usepackage{xcolor}",
@@ -52,7 +59,14 @@ export const ENGINE_CORE = [
   // without triggering "Option clash for package geometry".
   "\\usepackage{geometry}",
   "\\usepackage{hyperref}",
+  // Links work but print no box; a shell may \\hypersetup{colorlinks,…} to colour them.
+  "\\hypersetup{hidelinks}",
   "\\usepackage[normalem]{ulem}",
+  "\\usepackage{placeins}",
+  // Emitted before every level-1 heading: figures (captioned charts too) stay within
+  // their section. A no-op inside boxes (\\FloatBarrier is not allowed there); a shell
+  // may \\renewcommand it to empty to let figures float freely.
+  "\\newcommand{\\druckSectionBarrier}{\\ifinner\\else\\FloatBarrier\\fi}",
   // Default max heights for diagrams/images so tall graphics never overflow the
   // page. A document shell may \\renewcommand either to tune the cap.
   "\\newcommand{\\druckDiagramMaxHeight}{0.82\\textheight}",
@@ -316,16 +330,26 @@ export function composeDocument(
       );
     }
 
+    // A chart's body is its data, handed over as a payload instead of rendered children.
+    const isChart =
+      entry.def.meta.chartData === true &&
+      isTodoDirective(block.name, template.components, "chart");
+
     // Render children first (children track their own lines)
     const preChildCounter = lineCounter;
-    const childLatex = renderNodes(block.children);
+    const childLatex = isChart ? "" : renderNodes(block.children);
     const childLineCount = lineCounter - preChildCounter;
 
     // Merge defaults with explicit params; engine attributes (from either) never reach components.
     const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
 
     // Validate and render
-    const latex = entry.def.render(mergedParams, childLatex, ctxFor(entry, block.sourceFile));
+    const latex = entry.def.render(
+      mergedParams,
+      childLatex,
+      ctxFor(entry, block.sourceFile),
+      isChart ? chartData(block, mergedParams, entry, blockFile) : undefined,
+    );
 
     // Track only the lines added by this component's own template wrapper
     // (total lines minus the embedded child lines to avoid double-counting)
@@ -341,6 +365,64 @@ export function composeDocument(
     }
 
     return latex;
+  }
+
+  /**
+   * The payload for a chart block. Lint and render validated the data before composing,
+   * so an error here only comes from a caller that skipped those checks.
+   */
+  function chartData(
+    block: ComponentBlock,
+    params: Record<string, string>,
+    entry: ResolvedComponentEntry,
+    blockFile: string | undefined,
+  ): ChartData {
+    const src = readChartSource(block, params, rootDir ?? process.cwd());
+    if ("error" in src) throw new DocumentError(src.error, blockFile, src.line);
+    const lang = frontmatter.lang || undefined;
+    const cols = resolveChartColumns(params, src, chartWords(lang));
+    if ("error" in cols) throw new DocumentError(cols.error, blockFile, block.sourceLine);
+    const ctx = ctxFor(entry, block.sourceFile);
+    const opts: EmitOpts = {
+      template,
+      ctx,
+      assetsRoot,
+      ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
+      ...(rootDir ? { rootDir } : {}),
+    };
+    // Table cells are inline Markdown; CSV is plain text.
+    const typeset = (cell: string, header: boolean): string =>
+      src.origin === "table"
+        ? renderInline(
+            markdown.parseInline(cell, {})[0],
+            header ? { ...opts, plainTerms: true } : opts,
+          )
+        : escapeTeX(cell);
+    const headerLatex = src.columns.map((c) => typeset(c, true));
+    const cellLatex = src.rows.map((row) => row.map((c) => typeset(c, false)));
+    const numeric = new Set([...cols.y, cols.likelihood, cols.impact]);
+    const table = template.components["block:table"];
+    const tableLatex = table
+      ? table.def.render({}, "", ctxFor(table, block.sourceFile), {
+          kind: "table",
+          alignments: src.columns.map((_, i) => (numeric.has(i) ? "right" : "left")),
+          header: headerLatex,
+          rows: cellLatex,
+          attrs: { classes: [] },
+        })
+      : "";
+    return {
+      kind: "chart-data",
+      columns: src.columns,
+      rows: src.rows,
+      headerLatex,
+      cellLatex,
+      numberFormat: settings.numberFormat,
+      dataFormat: chartDataFormat(params, settings.numberFormat),
+      ...(lang !== undefined && { lang }),
+      tableLatex,
+      cols,
+    };
   }
 
   const body = renderNodes(doc.nodes);

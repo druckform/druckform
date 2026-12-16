@@ -3,7 +3,7 @@ import type { ZodObject, ZodRawShape } from "zod";
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
 /** Bump when the component authoring contract changes shape. */
-export const COMPONENT_CONTRACT_VERSION = "1";
+export const COMPONENT_CONTRACT_VERSION = "2";
 
 export interface Finding {
   severity: "error" | "warning";
@@ -222,6 +222,46 @@ export type BlockElement =
   | { kind: "image"; src: string; alt: string; title: string | null } // src = resolved path
   | { kind: "hr" };
 
+/** Decimal separator of a document's chart data and chart output. */
+export type NumberFormat = "comma" | "point";
+
+/** Column indices a chart draws from (into `ChartData.columns`). */
+export interface ChartColumns {
+  /** Categories, spokes, risk names or scatter x values. */
+  x: number;
+  /** Value columns (empty for risk-matrix). */
+  y: number[];
+  /** Scatter point labels. */
+  label?: number;
+  /** Risk-matrix short IDs. */
+  id?: number;
+  likelihood?: number;
+  impact?: number;
+}
+
+// Typed payload for `chart` and its aliases, supplied by the composer after lint-level
+// validation has passed: every value cell named by `cols` parses as a number.
+export interface ChartData {
+  kind: "chart-data";
+  /** Header cells as written. */
+  columns: string[];
+  /** Data cells as written (parse numbers with `parseChartNumber(cell, dataFormat)`). */
+  rows: string[][];
+  /** Typeset header cells: inline Markdown for a table body, escaped text for CSV. */
+  headerLatex: string[];
+  /** Typeset data cells, same rule as `headerLatex`. */
+  cellLatex: string[][];
+  /** How printed numbers look (axes, labels): the document's `numberformat`. */
+  numberFormat: NumberFormat;
+  /** How the data cells are written: the chart's `numberformat` attribute, else the document's. */
+  dataFormat: NumberFormat;
+  /** Document language (frontmatter `lang`), when set. */
+  lang?: string;
+  /** The data rendered by `block:table`, for `show-data`. */
+  tableLatex: string;
+  cols: ChartColumns;
+}
+
 // Typed payload for the built-in `document` shell component. Supplied by the
 // composer; the document component owns everything after the engine-core
 // packages and chooses the documentclass value.
@@ -238,7 +278,7 @@ export type Component<TSchema extends ZodObject<ZodRawShape>> = (
   params: TSchema["_output"],
   children: string,
   ctx: RenderCtx,
-  element?: BlockElement | DocumentLayout,
+  element?: BlockElement | DocumentLayout | ChartData,
 ) => string;
 
 export interface ComponentMeta {
@@ -250,6 +290,11 @@ export interface ComponentMeta {
   example?: string;
   /** Token names this component reads from ctx.token() — for static validation */
   requiredTokens?: string[];
+  /**
+   * Set by a `chart` implementation: it accepts the engine's `ChartData` payload as its
+   * 4th render argument. A component reached as `chart` without it is an error.
+   */
+  chartData?: boolean;
 }
 
 export interface ComponentDef {
@@ -261,7 +306,7 @@ export interface ComponentDef {
     params: unknown,
     children: string,
     ctx: RenderCtx,
-    element?: BlockElement | DocumentLayout,
+    element?: BlockElement | DocumentLayout | ChartData,
   ) => string;
   /** All token names this component requires (from params + meta.requiredTokens) */
   requiredTokens: Set<string>;

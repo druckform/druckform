@@ -1107,6 +1107,10 @@ emits: |
 
 #### Landscape hook
 
+The engine core loads `hyperref` with `\hypersetup{hidelinks}`: links work but print no coloured box. A shell that wants visible links calls `\hypersetup{colorlinks,linkcolor=…,urlcolor=…}` itself.
+
+The engine core loads `placeins` and defines `\druckSectionBarrier` as `\ifinner\else\FloatBarrier\fi`. The composer emits it before every level-1 heading, independent of `block:heading`, so figures stay within their section; inside a box it does nothing. A template that wants figures to float freely redefines it: `\renewcommand{\druckSectionBarrier}{}`.
+
 The engine core defines `\druckLandscapeHook` as empty. It runs right after `\begin{landscape}` of every `:::landscape` block. A template or document shell can redefine it, for example to drop the header and footer on landscape pages:
 
 ```latex
@@ -1203,6 +1207,28 @@ export function render(_p, children, _ctx, element?: BlockElement): string {
 - Need a new block-ish component? Give it an ordinary name (no `block:` prefix) and use it via a `:::` fence.
 
 ---
+
+
+### 6.3 Chart data (`chart`)
+
+`chart` is a normal `base` component, but the engine hands it its data as the 4th `render` argument, a `ChartData` (exported from `@druckform/core`). The same goes for every alias whose `extends` chain reaches `chart`, and for a child template's own `chart`, which must be a TypeScript component with `meta.chartData: true` (a declarative `chart` is an error).
+
+```ts
+interface ChartData {
+  kind: "chart-data";
+  columns: string[];          // header cells as written
+  rows: string[][];           // data cells as written
+  headerLatex: string[];      // typeset: inline Markdown for a table, escaped text for CSV
+  cellLatex: string[][];
+  numberFormat: "comma" | "point";  // how numbers are printed (the document's)
+  dataFormat: "comma" | "point";    // how the cells are written (chart attribute, else document)
+  lang?: string;
+  tableLatex: string;         // the data as block:table output (for show-data)
+  cols: { x: number; y: number[]; label?: number; id?: number; likelihood?: number; impact?: number };
+}
+```
+
+The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, dataFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. This payload is why the component contract version is `2`.
 
 ## 7. Worked example: a custom template end-to-end
 

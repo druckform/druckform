@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { documentSettings } from "../latex/document-settings.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
+import { chartFindings } from "../parse/chart-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
 import { glossaryFindings } from "../parse/glossary-usage.js";
@@ -217,6 +218,19 @@ export async function lintCommand(
     ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
     ...landscapeFindings({ ...doc, nodes: visibleNodes }),
     ...changelogFindings({ ...doc, nodes: visibleNodes }),
+    ...chartFindings(
+      { ...doc, nodes: visibleNodes },
+      resolved.components,
+      applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+      resolved.style || stylePath
+        ? new Set(
+            Object.keys(
+              mergeStyle(resolved.style, stylePath ? loadStyle(stylePath) : undefined).tokens
+                .colors ?? {},
+            ),
+          )
+        : undefined,
+    ),
     ...glossaryFindings(
       { ...doc, nodes: visibleNodes },
       { profile: profile.name, includeDrafts: profile.includeDrafts },

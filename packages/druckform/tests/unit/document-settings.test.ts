@@ -9,7 +9,11 @@ import {
 
 describe("documentSettings", () => {
   it("defaults to global numbering without babel", () => {
-    expect(documentSettings({})).toEqual({ sectionNumbering: false, errors: [] });
+    expect(documentSettings({})).toEqual({
+      sectionNumbering: false,
+      numberFormat: "point",
+      errors: [],
+    });
   });
 
   it("maps every supported lang to its babel option", () => {
@@ -58,6 +62,25 @@ describe("engineCore / numberingPreamble", () => {
     expect(numberingPreamble(false)).toBe("");
     expect(numberingPreamble(true)).toBe(
       "\\counterwithin{figure}{section}\n\\counterwithin{table}{section}",
+    );
+  });
+});
+
+describe("numberformat", () => {
+  it("defaults from lang", () => {
+    expect(documentSettings({ lang: "de" }).numberFormat).toBe("comma");
+    expect(documentSettings({ lang: "en" }).numberFormat).toBe("point");
+    expect(documentSettings({}).numberFormat).toBe("point");
+  });
+
+  it("frontmatter overrides lang", () => {
+    expect(documentSettings({ lang: "de", numberformat: "point" }).numberFormat).toBe("point");
+    expect(documentSettings({ numberformat: "comma" }).numberFormat).toBe("comma");
+  });
+
+  it("rejects other values", () => {
+    expect(documentSettings({ numberformat: "x" }).errors).toContain(
+      "numberformat must be 'comma' or 'point'",
     );
   });
 });

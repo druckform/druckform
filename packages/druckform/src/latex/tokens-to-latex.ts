@@ -111,13 +111,13 @@ function renderBlocks(tokens: Token[], start: number, end: number, opts: EmitOpt
         opts._headingCursor = cursor;
         const id = opts.headingLabels?.[cursor.next];
         cursor.next++;
-        out.push(
-          block(opts, "block:heading", children, {
-            kind: "heading",
-            level,
-            ...(id !== undefined && { id }),
-          }),
-        );
+        const heading = block(opts, "block:heading", children, {
+          kind: "heading",
+          level,
+          ...(id !== undefined && { id }),
+        });
+        // Figures stay within their section (see \\druckSectionBarrier in the engine core).
+        out.push(level === 1 ? `\\druckSectionBarrier\n${heading}` : heading);
         i += 3;
         break;
       }
@@ -250,7 +250,8 @@ function renderTable(
   return block(opts, "block:table", "", { kind: "table", alignments, header, rows, attrs });
 }
 
-function renderInline(token: Token | undefined, opts: EmitOpts): string {
+/** Inline LaTeX of one inline token (a table cell, a caption). */
+export function renderInline(token: Token | undefined, opts: EmitOpts): string {
   if (!token || !token.children) return token ? escapeTeX(token.content) : "";
   return renderInlineChildren(token.children, opts);
 }

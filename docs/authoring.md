@@ -302,6 +302,8 @@ Body text. **Markdown** is supported. Nested components are allowed.
 
 A captioned, numbered figure wrapping any block content (e.g. an image). Container form. Emits `\label{fig:<id>}` when `id` is given, so it can be targeted by `:ref`.
 
+Figures (and captioned charts) float: LaTeX places them at the top of a page or on the next page where they fit. They never move past the next level-1 heading (`#`), so a figure stays within its section.
+
 ```markdown
 :::figure{caption="System overview" id="arch"}
 ![](diagram.png)
@@ -539,6 +541,8 @@ Inside a box (pull quote, figure, minipage) a table does not break across pages,
 
 Frontmatter `lang` sets the language of LaTeX's generated labels ("Table"/"Tabelle", "Contents"/"Inhaltsverzeichnis", hyphenation) through babel, with babel's shorthands switched off: characters such as `"`, `<`, `>` and `'` print as typed, never as language-specific shortcuts. Spanish captions read "Tabla" (not "Cuadro"). Supported: `en`, `de`, `fr`, `es`, `it`, `nl`. Without `lang` the document stays as it was (English labels). An unknown value is an error. A template that loads babel or polyglossia itself conflicts with `lang`; use one or the other.
 
+Frontmatter `numberformat: comma` or `numberformat: point` sets the decimal separator for chart data and chart numbers (see [Charts](#charts)). Without it the language decides: `comma` for `de`, `fr`, `es`, `it` and `nl`, `point` for `en` and when `lang` is not set. Any other value is an error.
+
 Frontmatter `figure-numbering: section` numbers figures and tables per level-1 section ("Figure 2.1", "Table 1.3"; "A.1" inside an `::appendix`). The default `global` numbers them 1, 2, 3 through the whole document. Any other value is an error.
 
 ```yaml
@@ -714,6 +718,97 @@ Bob --> Alice : Hi
 ````
 
 Place `.puml` skin files in the `assets/` folder and reference them in your style file via `diagrams.plantuml.skinRef`.
+
+## Charts
+
+`chart` draws bar, line, pie, scatter, radar, risk-matrix and waterfall charts from data in the document. LaTeX draws them (pgfplots), so they use the document's font and the style's colours. Outside druckform (Obsidian, GitHub, an editor) the data reads as a normal table.
+
+The data comes from one of three places:
+
+````markdown
+:::chart{type=bar caption="Findings by severity" id=sev}
+| Area     | High | Medium | Low |
+|----------|------|--------|-----|
+| Network  | 3    | 5      | 2   |
+| Identity | 1    | 4      | 6   |
+:::
+
+:::chart{type=line x=Month caption="Open tickets per month"}
+```csv
+Month;Open;Closed
+Jan;12;9
+Feb;15;11
+```
+:::
+
+::chart{type=line src="data/tickets.csv" x=Month caption="Open tickets per month"}
+````
+
+- **A Markdown table** as the body. Header and label cells may use inline Markdown.
+- **A ` ```csv ` code block** as the body, kept exactly as written.
+- **A CSV file** with `src=`, relative to the file that contains the directive. A chart with both `src` and a body is an error.
+
+The body must be exactly one table or one csv block. CSV: the first line is the header; the delimiter is `,` or `;` (read from the header line); quote a field that contains the delimiter (`"1,5"`); blank lines are ignored.
+
+With a `caption` the chart is a numbered figure: it floats like `:::figure`, appears in `::list-of-figures`, and `:ref[id]` points to it. Without a caption it is placed where it is written.
+
+### Attributes
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `type` | required | `bar`, `line`, `pie`, `scatter`, `radar`, `risk-matrix`, `waterfall` |
+| `caption`, `id` | none | Numbered figure and its `:ref` anchor (`id` needs a `caption`) |
+| `src` | none | CSV file instead of a body |
+| `x` | first column | Categories (or x values for scatter) |
+| `y` | all other columns | Comma-separated value columns, in this order |
+| `title`, `xlabel`, `ylabel` | none | Plot title and axis titles |
+| `unit` | none | Suffix on value labels and the value axis, e.g. `%`, `h` |
+| `ymin`, `ymax` | from data | Value axis range |
+| `legend` | `auto` | `auto` (shown for more than one series, and for pie), `none`, `right`, `below` |
+| `height` | `0.35` | Plot height as a fraction of the text height |
+| `width` | `1` | Plot width as a fraction of the line width |
+| `show-data` | off | Also print the data as a table under the chart (inside the figure; lint warns above 25 rows, as it cannot break across pages) |
+| `colors` | style palette | Comma-separated colour tokens for the series |
+| `numberformat` | document's | `comma` or `point`: how this chart's data is written. Only reading changes; printed numbers keep the document's format |
+
+### Chart types
+
+- **`bar`**: one group per row, one bar per value column. `stacked`, `horizontal` (good for long names), `values` (print each value). The value axis starts at 0 unless a value is negative.
+- **`line`**: categories in table order, or a numeric axis when every x cell is a number. An empty cell is a gap. `markers=false` hides the points; `values` labels them.
+- **`pie`**: exactly one value column (`y=` picks one). `donut` draws a ring. Labels show percentages; `values` shows the values with `unit` instead. With `legend=none` the labels also name the category. Negative values are an error.
+- **`scatter`**: `x` and `y` numeric columns; `label=<column>` prints that column next to each point (the default `x` is then the first other column).
+- **`radar`**: one spoke per row, one polygon per value column (e.g. `Current` and `Target`). `max` sets the outer ring. At least 3 rows; no negative values.
+- **`waterfall`**: one value column. The first row is the start value; each later row is a change (up and down in different colours); a row whose value is `total` (in German also `Summe`) shows the running total.
+- **`risk-matrix`**: one row per risk, with a likelihood and an impact column (1 to `levels`, default 5) and an optional `ID` column. Impact runs left to right and likelihood bottom to top; `x-axis=likelihood` swaps them. Cells are coloured by likelihood × impact from green through yellow to red. With an `ID` column the cells show the IDs and a key under the matrix lists ID and name; without one the cells show the names. `likelihood-labels`/`impact-labels` name the levels, `likelihood-title`/`impact-title`/`key-title` override the generated titles. Other column names: `likelihood=`, `impact=`, `id-column=`.
+
+```markdown
+:::chart{type=risk-matrix caption="Risk overview"}
+| ID | Risk                  | Likelihood | Impact |
+|----|-----------------------|------------|--------|
+| R1 | Unpatched VPN         | 4          | 5      |
+| R2 | Shared admin accounts | 3          | 4      |
+:::
+
+:::chart{type=waterfall unit="h" caption="Effort from estimate to actual"}
+| Step            | Hours |
+|-----------------|-------|
+| Estimate        | 120   |
+| Scope additions | 35    |
+| Reuse           | -20   |
+| Actual          | total |
+:::
+```
+
+### Numbers and language
+
+- A data cell is a number with an optional sign and a trailing `%` (ignored). The decimal separator follows `numberformat` (see [Document language and numbering](#document-language-and-numbering)). The other separator is an error, never a thousands separator: write `1000`, not `1,000` or `1.000`. Lint names the file, line and column.
+- Printed numbers (axes, labels, percentages) use the same separator.
+- Data exported with the other separator (for example a CSV with `1.5` in a German document) needs no editing: `numberformat=point` on that chart reads it, and its axes still print `1,5`.
+- Generated words follow `lang`: the risk-matrix axis titles and the key title (German "Eintrittswahrscheinlichkeit", "Auswirkung", "Legende"). Recognised words too: the waterfall total keyword and the default likelihood/impact column names (German `Summe`; `Eintrittswahrscheinlichkeit` or `Wahrscheinlichkeit`; `Auswirkung`). English words are always recognised; case does not matter.
+
+### Colours
+
+Series use the style's colour tokens `chart1` … `chart8`; without them a built-in palette that also works for colour-blind readers and in greyscale, led by `accent` when the style has it. The waterfall uses `chartUp`, `chartDown`, `chartTotal`; the risk matrix `riskLow`, `riskMid`, `riskHigh`. All are optional.
 
 ## Templates
 

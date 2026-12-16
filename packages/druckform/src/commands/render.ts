@@ -7,6 +7,7 @@ import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
 import { runTectonic } from "../latex/tectonic.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
+import { chartFindings } from "../parse/chart-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { glossaryFindings } from "../parse/glossary-usage.js";
@@ -276,6 +277,14 @@ export async function renderCommand(
   );
   const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
   const changelogIssues = changelogFindings({ ...doc, nodes: visibleNodes });
+  // Unknown `colors=` tokens are left to ctx.color, which fails the render with their name.
+  const chartIssues = chartFindings(
+    { ...doc, nodes: visibleNodes },
+    resolved.components,
+    applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+  );
+  // Chart warnings travel with the document's other warnings in the render result.
+  doc.findings.push(...chartIssues.filter((x) => x.severity === "warning"));
   const glossaryIssues = glossaryFindings(
     { ...doc, nodes: visibleNodes },
     { profile: profile.name, includeDrafts: profile.includeDrafts },
@@ -284,6 +293,7 @@ export async function renderCommand(
   const blocking = [
     ...nestedLandscape,
     ...changelogIssues.filter((x) => x.severity === "error"),
+    ...chartIssues.filter((x) => x.severity === "error"),
     ...glossaryIssues.filter((x) => x.severity === "error"),
   ];
   if (blocking.length > 0) {

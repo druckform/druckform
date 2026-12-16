@@ -653,3 +653,35 @@ describe("lintCommand glossary", () => {
     );
   });
 });
+
+describe("lint charts", () => {
+  it("reports bad chart data with file and line", async () => {
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    const exits: number[] = [];
+    vi.spyOn(process, "exit").mockImplementation((n) => {
+      exits.push(n ?? 0);
+      throw new Error("exit");
+    });
+    await expect(
+      lintCommand("base", path.join(FIXTURES, "documents/charts/bad-number.md"), undefined, true),
+    ).rejects.toThrow("exit");
+    vi.restoreAllMocks();
+    const out = JSON.parse(writes.join(""));
+    expect(exits).toEqual([1]);
+    expect(out.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          severity: "error",
+          component: "chart",
+          message: expect.stringContaining("High: '1,000' is not a number"),
+          file: "bad-number.md",
+          line: 6,
+        }),
+      ]),
+    );
+  });
+});
