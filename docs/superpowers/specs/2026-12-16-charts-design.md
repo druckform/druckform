@@ -18,8 +18,7 @@ a CSV file next to it), typeset in the document's font and coloured from its sty
   table. Outside druckform (Obsidian, GitHub, an editor) the chart reads as that
   table.
 - The same rows can come from CSV instead: an external file
-  (`::chart{type=… src="data.csv"}`) or CSV written in the block itself
-  (`:::chart{type=… data=csv}`).
+  (`::chart{type=… src="data.csv"}`) or a ` ```csv ` code block inside the chart.
 - Chart types, all in scope for this design:
   - `bar`: grouped, stacked, horizontal
   - `line`: one or more series
@@ -124,19 +123,22 @@ for font and colour consistency and no browser in the pipeline.
 
 ### CSV in the block
 
-```markdown
-:::chart{type=line data=csv x=Month caption="Open tickets per month"}
+````markdown
+:::chart{type=line x=Month caption="Open tickets per month"}
+```csv
 Month;Open;Closed
 Jan;12;9
 Feb;15;11
-:::
 ```
+:::
+````
 
-- `data=csv` says the body is CSV, not a Markdown table (default `data=table`).
-  The choice is explicit, never guessed: a body that is not one table without
-  `data=csv` is a lint error that suggests adding it.
-- The body is taken as written, like a `:::raw` body: no Markdown, directive or
-  HTML-comment processing inside it. Blank lines are ignored.
+- The body is either exactly one Markdown table or exactly one fenced code block
+  with the info string `csv` (user decision). The fence language says what the
+  data is, so nothing is guessed. Any other body is a lint error naming both forms.
+- Fenced code is already kept as written by the parser (no HTML-comment stripping,
+  no directive parsing inside), so no parser change is needed. Blank lines in the
+  CSV are ignored. Outside druckform the block reads as a CSV code block.
 
 ### CSV rules (file and block)
 
@@ -154,7 +156,6 @@ Feb;15;11
 | `caption` | none | Makes the chart a numbered, floating figure (`[htbp]`, like `:::figure`; list of figures). Without it, the chart is placed where it is written, unnumbered |
 | `id` | none | Anchor for `:ref[id]`; same `fig:` namespace as `:::figure` |
 | `src` | none | CSV file instead of a body |
-| `data` | `table` | `table` or `csv`: what the body contains |
 | `x` | first column | Column with the categories (bar, line, pie, radar, waterfall) or x values (scatter) |
 | `y` | all other columns | Comma-separated value columns to plot, in this order |
 | `title` | none | Title drawn above the plot area (rarely needed when there is a caption) |
@@ -351,7 +352,7 @@ way `changelog` picks its headings.
 - Default height 0.35 of the text height; legend shown only when useful.
 - Numbers (user decision): frontmatter `numberformat` (`comma`/`point`), default
   from `lang`; the other separator is an error, never a thousands separator.
-- CSV in the block (user decision) via explicit `data=csv`, body taken verbatim.
+- CSV in the block (user decision) as a ` ```csv ` code block in the chart body.
 - Language (user decision): generated and recognised words follow `lang`;
   English always recognised; attributes override generated words.
 - Payload and validation keyed on `chart` and its alias chain; declarative `chart`
