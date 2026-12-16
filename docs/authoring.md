@@ -719,6 +719,85 @@ Bob --> Alice : Hi
 
 Place `.puml` skin files in the `assets/` folder and reference them in your style file via `diagrams.plantuml.skinRef`.
 
+## Code
+
+Code is coloured by language: fenced blocks, files included with `::code`, and inline code spans. The colours come from the style, with a print-friendly fallback. Outside druckform (GitHub, Obsidian, an editor) the blocks read as normal fenced code.
+
+### Fenced code
+
+````markdown
+```python {highlight="3,5-7"}
+import os
+
+password = os.environ["PW"]
+...
+```
+````
+
+The first word after the fence is the language, matched case-insensitively against names and aliases (`python`/`py`, `bash`/`sh`, `yaml`/`yml`, `javascript`/`js`, `typescript`/`ts`, `dockerfile`, `diff`, `json`, …). An optional `{…}` group after it holds attributes, in the same syntax as table attribute lines. Other viewers read only the first word.
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `highlight` | none | Lines to mark: numbers and ranges, `3,5-7`, counted as printed |
+| `numbers` | off; on with `highlight` | Line numbers in the margin (`numbers` or `numbers=false`) |
+| `start` | `1` | Number of the first line, for an excerpt that does not start at line 1 |
+
+- A marked line gets a light band across the block and a bold line number.
+- No language, `text`, `plain` or `plaintext` print the block plain. An unknown language prints it plain too, with a lint warning.
+- A group with no language (```` ``` {numbers} ````) is fine: the block is plain, with the attributes applied.
+- Long lines wrap with a small continuation mark, also when they have no spaces (URLs, base64). Tabs are kept, 4 wide. Blocks break across pages and work inside callouts and list items.
+- `mermaid` and `plantuml` fences stay diagrams (see [Diagrams](#diagrams)).
+
+### Code from a file
+
+```markdown
+::code{src="deploy/nginx.conf" lang=nginx lines="10-40" highlight="12,30-31"}
+```
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `src` | required | File path, relative to the file that contains the directive |
+| `lang` | from the file name | Language; overrides the file name |
+| `lines` | whole file | Range to show: `10-40`, `10-` (to the end) or `-20` |
+| `highlight` | none | Lines to mark, in the file's own line numbers |
+| `numbers` | on with `lines` or `highlight` | Line numbers in the margin |
+
+- Line numbers are the file's: with `lines="10-40"` the first printed line is 10, and `highlight="12"` marks the file's line 12.
+- The language comes from the extension (`.py`, `.ts`, `.yml`, `.json`, `.sh`, `.go`, `.rs`, …) or the name (`Dockerfile`, `Makefile`). `.txt` prints plain. When the name does not tell (`.conf`, no extension), the file prints plain with a lint warning: add `lang=`.
+- The file is read as UTF-8; a BOM and Windows line endings are handled, and trailing empty lines are not printed.
+
+### Inline code
+
+```markdown
+Run `kubectl get pods -A`{.sh} and check `replicas: 3`{.yaml}.
+```
+
+A `{.lang}` group directly after a code span (no space) names its language. The group does not print. Other viewers show it as text, as in Pandoc. In headings, table header cells, captions and the TOC the span stays plain.
+
+### Colours
+
+Style colour tokens, all optional:
+
+| Token | Colours |
+|---|---|
+| `codeKeyword` | keywords |
+| `codeString` | strings |
+| `codeComment` | comments (always italic) |
+| `codeNumber` | numbers and literals |
+| `codeFunction` | function, class and title names |
+| `codeType` | types and built-ins |
+| `codeMeta` | preprocessor, decorators, YAML/INI keys |
+| `codeVariable` | variables and attributes |
+| `codeAdded`, `codeRemoved` | `+` and `-` lines in `diff` blocks |
+| `codeHighlight` | the band of marked lines (fallback: `accent` at 12% on white, else light yellow) |
+
+### Lint
+
+`druck lint` checks code, and `render` stops before compiling on its errors. Each finding names the file and the line of the fence or directive.
+
+- Errors: a `highlight` or `lines` value that does not parse (`'x' is not a list of line numbers and ranges (e.g. 3,5-7)`); a marked line outside the code (`highlight: line 9 is outside the code (lines 1-1)`); a range outside the file; a missing `src` or a file that cannot be read; `numbers` other than `true`/`false`; `start` below 1; an unknown attribute in a fence's group.
+- Warnings: an unknown language (`unknown language 'klingon'; the code is printed without colours`); a file whose language cannot be told from its name, without `lang=`.
+
 ## Charts
 
 `chart` draws bar, line, pie, scatter, radar, risk-matrix and waterfall charts from data in the document. LaTeX draws them (pgfplots), so they use the document's font and the style's colours. Outside druckform (Obsidian, GitHub, an editor) the data reads as a normal table.

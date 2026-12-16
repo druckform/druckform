@@ -259,6 +259,19 @@ Alice -> Bob: Hello
 
 Place any `.puml` skin files in `assets/` and reference them in `style.yaml` via `diagrams.plantuml.skinRef`.
 
+## Code
+
+Fenced code is coloured by its language (names and aliases: `python`/`py`, `bash`/`sh`, `yaml`/`yml`, `ts`, `json`, `dockerfile`, `diff`, …). An optional `{…}` group after the language marks lines: `highlight="3,5-7"` (light band, bold number; numbers on), `numbers`/`numbers=false`, `start=N` (first line number). A file: `::code{src="deploy/nginx.conf" lang=nginx lines="10-40" highlight="12"}` (`src` relative to the file; numbers and `highlight` are the file's own line numbers; language from the extension, else add `lang=`). Inline: `` `kubectl get pods`{.sh} `` (no space before the group).
+
+````markdown
+```python {highlight="2"}
+import os
+password = os.environ["PW"]
+```
+````
+
+No language, `text` or `plain` print plain; an unknown language prints plain with a lint warning. A marked line outside the code, a bad range, an unreadable file or an unknown attribute in the group is a lint and render error with file and line. Colours: style tokens `codeKeyword`, `codeString`, `codeComment`, `codeNumber`, `codeFunction`, `codeType`, `codeMeta`, `codeVariable`, `codeAdded`/`codeRemoved` (diff), `codeHighlight` (band), all optional. Details in `docs/authoring.md` (Code).
+
 ## Charts
 
 `:::chart{type=...}` draws a chart with LaTeX (pgfplots) from a Markdown table, a ```` ```csv ```` block (`,` or `;` delimited), or `src="file.csv"` (relative to the file). Types: `bar` (`stacked`, `horizontal`, `values`), `line`, `pie` (`donut`), `scatter` (`label=<col>`), `radar` (`max`), `waterfall` (last rows `total`/`Summe`), `risk-matrix` (ID, name, likelihood, impact columns; `levels`, `x-axis=likelihood`, `*-labels`, `*-title`). Common: `caption`/`id` (numbered figure, `:ref`-able), `x`, `y`, `title`, `xlabel`, `ylabel`, `unit`, `ymin`, `ymax`, `legend=auto|none|right|below`, `height`, `width`, `show-data`, `colors`.

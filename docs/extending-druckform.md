@@ -1152,7 +1152,7 @@ GFM block-level Markdown is rendered by built-in components in the **`base`** te
 | `block:list` | bullet / ordered / **task** lists | `amssymb` |
 | `block:table` | GFM tables w/ alignment, caption, widths, `.compact`/`.numeric` → `tabularx` + `booktabs` | `tabularx`, `booktabs`, `array`, `capt-of` |
 | `block:blockquote` | `>` → `quote` | none |
-| `block:codeblock` | fenced code → `lstlisting` | `listings` |
+| `block:codeblock` | fenced code and `::code` → highlighted `Verbatim` | `fvextra` |
 | `block:image` | `![alt](src)` → `\includegraphics` | `adjustbox` |
 | `block:hr` | `---` → `\rule` | none |
 
@@ -1175,7 +1175,13 @@ type BlockElement =
                id?: string;                         // raw; label as tab:<sanitizeLabelId(id)>
                widths?: number[];                   // only when valid
                classes: string[] } }                // always present
-  | { kind: "codeblock"; language: string | null; code: string }
+  | { kind: "codeblock";
+      language: string | null;                      // as written (first word of the fence)
+      code: string;                                 // the text as written
+      highlighted?: string;                         // fvextra body: escaped and coloured
+      lang?: string;                                // resolved highlight.js language
+      attrs: { highlight: number[];                 // printed line numbers to mark
+               numbers: boolean; firstLine: number } }
   | { kind: "list"; ordered: boolean; start: number | null;
       items: Array<{ content: string; task: "checked" | "unchecked" | null }> }
   | { kind: "heading"; level: number; id?: string } // text comes via `children`; id = LaTeX label
@@ -1229,6 +1235,17 @@ interface ChartData {
 ```
 
 The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, dataFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. This payload is why the component contract version is `2`.
+
+### 6.4 Code (`block:codeblock`, `code`, inline)
+
+The engine highlights code (highlight.js scopes, mapped onto colour groups) and hands `block:codeblock` the result; the highlighter is not part of the SDK. `::code{src=…}` produces the same `codeblock` element from a file, so one override covers fences and files.
+
+- `highlighted` is the body for `\begin{Verbatim}[commandchars=\\\{\}]`: tokens as `\druckCode{<Group>}{…}` and `\`, `{`, `}` as `\druckCodeBS{}`, `\druckCodeLB{}`, `\druckCodeRB{}`. Groups: `Keyword`, `String`, `Comment`, `Number`, `Function`, `Type`, `Meta`, `Variable`, `Added`, `Removed`.
+- Colours are `druckCode<Group>` and `druckCodeHighlight`. A style token `codeKeyword` etc. defines them before the component preamble, which only fills in what is missing (`\providecolor`). A preamble can `\renewcommand{\druckCodeStyle<Group>}[1]{…}` to change more than the colour (the base makes comments italic).
+- `attrs.highlight` holds printed line numbers. With `firstLine` 10, `highlight` `[12]` is the third printed line: pass both on as `firstnumber=10,highlightlines={12}`.
+- An override that reads only `code` and `language` still works; it prints the code without colours.
+- Inline code in running text is `\druckInlineCode{…}` (default `\texttt`), coloured with the same macros when it has a `{.lang}`. Headings, captions and header cells keep a plain `\texttt`.
+- `code` is a `base` component with `meta.codeData: true`: the engine reads the file and renders it through `block:codeblock`; its own `render` is not called. A child template's own `code` without `meta.codeData` is an ordinary component.
 
 ## 7. Worked example: a custom template end-to-end
 

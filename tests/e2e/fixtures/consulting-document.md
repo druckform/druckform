@@ -92,3 +92,14 @@ Mar;15.5;14
 | Extra    | 35    |
 | Actual   | total |
 :::
+
+# Code
+
+Highlighted code, so CI compiles fvextra in the image. Run `E2E_INLINE_MARK --all`{.sh} first.
+
+```python {highlight="2"}
+import os
+E2E_CODE_MARK = 1
+```
+
+::code{src="assets/example.py" highlight="2"}
