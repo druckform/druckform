@@ -22,7 +22,7 @@
 \usepackage{capt-of}     % block:table (captions outside floats)
 \usepackage{xltabular} % block:table, changelog (page-breaking tables)
 \usepackage[export]{adjustbox}  % block:image
-\usepackage{listings}   % block:codeblock
+\usepackage{fvextra}  % block:codeblock
 \usepackage{amssymb}    % block:list (task-list checkbox glyphs)
 \usepackage{pdflscape} % landscape
 \usepackage{pgfplots}   % chart
@@ -48,11 +48,11 @@ See \ref{fig:warm} and a footnote.\footnote{Warm.}
 % Loading amssymb is not enough: msam10/msbm10 glyph fonts are only pulled
 % into the cache when a glyph from them is actually typeset.
 $\square$ $\boxtimes$
-% Loading listings is not enough either: exercise the lstlisting environment
-% so its style/font resolution is cached too.
-\begin{lstlisting}
-warm();
-\end{lstlisting}
+% Loading fvextra is not enough either: exercise Verbatim with the options the
+% code block uses so its style/font resolution is cached too.
+\begin{Verbatim}[commandchars=\\\{\},breaklines,breakanywhere,obeytabs,tabsize=4,frame=single,numbers=left,highlightlines={1},highlightcolor=yellow]
+\textcolor{blue}{warm}();
+\end{Verbatim}
 \begin{xltabular}{\linewidth}{X}\caption{Warm}\\\toprule A\\\midrule\endfirsthead A\\\endhead\bottomrule\endlastfoot B\\\end{xltabular}
 \begin{landscape}Warm.\end{landscape}
 % A small ::changelog-shaped table: page-breaking (xltabular/longtable) form

@@ -1,12 +1,9 @@
 import { attrLineContent } from "../latex/table-attrs.js";
 import { parseDirectiveAttributes } from "../parse/directive-attrs.js";
 
-/** How a code block is printed: marked lines, line numbers, number of the first line. */
-export interface CodeOptions {
-  highlight: number[];
-  numbers: boolean;
-  firstLine: number;
-}
+import type { CodeOptions } from "../sdk/types.js";
+
+export type { CodeOptions };
 
 export interface CodeIssue {
   severity: "error" | "warning";

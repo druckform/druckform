@@ -62,9 +62,7 @@ describe("mdToLatex (GFM)", () => {
   });
 
   it("renders a fenced code block verbatim (no escaping of body)", () => {
-    expect(mdToLatex("```\na & b\n```", opts)).toContain(
-      "\\begin{lstlisting}\na & b\n\\end{lstlisting}",
-    );
+    expect(mdToLatex("```\na & b\n```", opts)).toContain("]\na & b\n\\end{Verbatim}");
   });
 
   it("renders a link with hyperref", () => {

@@ -202,6 +202,13 @@ export interface TableAttrs {
   classes: string[];
 }
 
+/** How a code block is printed: marked lines, line numbers, number of the first line. */
+export interface CodeOptions {
+  highlight: number[];
+  numbers: boolean;
+  firstLine: number;
+}
+
 export type BlockElement =
   | {
       kind: "table";
@@ -210,7 +217,18 @@ export type BlockElement =
       rows: string[][]; // each cell is pre-rendered inline LaTeX
       attrs: TableAttrs;
     }
-  | { kind: "codeblock"; language: string | null; code: string }
+  | {
+      kind: "codeblock";
+      /** The language as written (first word of the fence info), or null. */
+      language: string | null;
+      /** The code as written. */
+      code: string;
+      /** Body for fvextra's Verbatim (commandchars=\\\{\}): escaped, tokens as \druckCode{Group}{…}. */
+      highlighted?: string;
+      /** The resolved highlight.js language, when the code is coloured. */
+      lang?: string;
+      attrs: CodeOptions;
+    }
   | {
       kind: "list";
       ordered: boolean;

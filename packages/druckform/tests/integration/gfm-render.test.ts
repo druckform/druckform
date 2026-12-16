@@ -31,7 +31,7 @@ describe("GFM kitchen-sink", () => {
       "\\item[$\\square$] todo",
       "\\begin{quote}",
       "\\begin{tabularx}",
-      "\\begin{lstlisting}",
+      "\\begin{Verbatim}[",
       "\\noindent\\rule{\\linewidth}{0.4pt}",
     ]) {
       expect(tex).toContain(fragment);
