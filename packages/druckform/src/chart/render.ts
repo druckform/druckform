@@ -1,0 +1,31 @@
+import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
+import type { ChartData, RenderCtx } from "../sdk/types.js";
+
+/** A chart's attributes after defaults: every value is the string written. */
+export type ChartParams = Record<string, string | undefined>;
+
+/** The plot itself (no float, caption or data table). Filled in per chart type. */
+function plot(_params: ChartParams, _data: ChartData, _ctx: RenderCtx): string {
+  return "\\fbox{chart}";
+}
+
+/**
+ * LaTeX for a chart: the plot, plus the data table when `show-data` is set, inside a
+ * numbered figure when there is a caption, else centred where it is written.
+ */
+export function renderChart(params: ChartParams, data: ChartData, ctx: RenderCtx): string {
+  const parts = [plot(params, data, ctx)];
+  if (params["show-data"] === "true") parts.push(data.tableLatex);
+  const inner = parts.join("\n\n");
+  if (params.caption) {
+    const label = params.id ? `\n\\label{fig:${sanitizeLabelId(params.id)}}` : "";
+    return [
+      "\\begin{figure}[htbp]",
+      "\\centering",
+      inner,
+      `\\caption{${escapeTeX(params.caption)}}${label}`,
+      "\\end{figure}",
+    ].join("\n");
+  }
+  return ["\\begin{center}", inner, "\\end{center}"].join("\n");
+}

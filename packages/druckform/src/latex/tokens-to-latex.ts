@@ -250,7 +250,8 @@ function renderTable(
   return block(opts, "block:table", "", { kind: "table", alignments, header, rows, attrs });
 }
 
-function renderInline(token: Token | undefined, opts: EmitOpts): string {
+/** Inline LaTeX of one inline token (a table cell, a caption). */
+export function renderInline(token: Token | undefined, opts: EmitOpts): string {
   if (!token || !token.children) return token ? escapeTeX(token.content) : "";
   return renderInlineChildren(token.children, opts);
 }

@@ -1,5 +1,6 @@
-/** Decimal separator of a document's chart data and chart output. */
-export type NumberFormat = "comma" | "point";
+import type { NumberFormat } from "../sdk/types.js";
+
+export type { NumberFormat };
 
 export type ChartNumber = { value: number } | { empty: true } | { error: string };
 

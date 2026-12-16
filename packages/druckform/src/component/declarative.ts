@@ -67,7 +67,10 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     params: unknown,
     children: string,
     ctx: RenderCtx,
-    element?: import("../sdk/types.js").BlockElement | import("../sdk/types.js").DocumentLayout,
+    element?:
+      | import("../sdk/types.js").BlockElement
+      | import("../sdk/types.js").DocumentLayout
+      | import("../sdk/types.js").ChartData,
   ): string => {
     const validated = schema.parse(params);
     let output = spec.emits;

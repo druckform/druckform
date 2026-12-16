@@ -1,3 +1,4 @@
+import type { ChartColumns } from "../sdk/types.js";
 import { type NumberFormat, parseChartNumber } from "./numbers.js";
 import type { ChartSource } from "./source.js";
 import { type ChartWords, chartWords } from "./words.js";
@@ -13,19 +14,7 @@ export const CHART_TYPES = [
 ] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 
-/** Column indices a chart draws from. */
-export interface ChartColumns {
-  /** Categories, spokes, risk names or scatter x values. */
-  x: number;
-  /** Value columns (empty for risk-matrix). */
-  y: number[];
-  /** Scatter point labels. */
-  label?: number;
-  /** Risk-matrix short IDs. */
-  id?: number;
-  likelihood?: number;
-  impact?: number;
-}
+export type { ChartColumns };
 
 export interface ChartIssue {
   severity: "error" | "warning";

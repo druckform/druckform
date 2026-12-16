@@ -2,6 +2,8 @@ export { escapeTeX, Tex, raw, RawTeX, sanitizeLabelId } from "./sdk/tex.js";
 export { emptyGlossaryView } from "./latex/glossary-view.js";
 export { resolveAssetPath } from "./sdk/asset-path.js";
 export { tokenRef } from "./sdk/token-ref.js";
+export { parseChartNumber } from "./chart/numbers.js";
+export { renderChart, type ChartParams } from "./chart/render.js";
 export { z } from "zod";
 export type {
   Finding,
@@ -15,6 +17,9 @@ export type {
   Component,
   BlockElement,
   DocumentLayout,
+  ChartData,
+  ChartColumns,
+  NumberFormat,
   ComponentDef,
   ComponentMeta,
   ResolvedTemplate,
