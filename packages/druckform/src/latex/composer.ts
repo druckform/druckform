@@ -48,7 +48,8 @@ interface ComposeResult {
 // Engine-core packages — always injected by the composer, never overrideable.
 // They are correctness requirements of the rendered output, not layout choices:
 //   fontspec (style fonts) · xcolor (style colors) · graphicx (images) ·
-//   geometry (page size/margins) · hyperref (links) · ulem (strikethrough).
+//   geometry (page size/margins) · hyperref (links) · ulem (strikethrough) ·
+//   placeins (figures stay within their section).
 export const ENGINE_CORE = [
   "\\usepackage{fontspec}",
   "\\usepackage{xcolor}",
@@ -58,7 +59,14 @@ export const ENGINE_CORE = [
   // without triggering "Option clash for package geometry".
   "\\usepackage{geometry}",
   "\\usepackage{hyperref}",
+  // Links work but print no box; a shell may \\hypersetup{colorlinks,…} to colour them.
+  "\\hypersetup{hidelinks}",
   "\\usepackage[normalem]{ulem}",
+  "\\usepackage{placeins}",
+  // Emitted before every level-1 heading: figures (captioned charts too) stay within
+  // their section. A no-op inside boxes (\\FloatBarrier is not allowed there); a shell
+  // may \\renewcommand it to empty to let figures float freely.
+  "\\newcommand{\\druckSectionBarrier}{\\ifinner\\else\\FloatBarrier\\fi}",
   // Default max heights for diagrams/images so tall graphics never overflow the
   // page. A document shell may \\renewcommand either to tune the cap.
   "\\newcommand{\\druckDiagramMaxHeight}{0.82\\textheight}",

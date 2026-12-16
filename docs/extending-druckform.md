@@ -1107,6 +1107,10 @@ emits: |
 
 #### Landscape hook
 
+The engine core loads `hyperref` with `\hypersetup{hidelinks}`: links work but print no coloured box. A shell that wants visible links calls `\hypersetup{colorlinks,linkcolor=…,urlcolor=…}` itself.
+
+The engine core loads `placeins` and defines `\druckSectionBarrier` as `\ifinner\else\FloatBarrier\fi`. The composer emits it before every level-1 heading, independent of `block:heading`, so figures stay within their section; inside a box it does nothing. A template that wants figures to float freely redefines it: `\renewcommand{\druckSectionBarrier}{}`.
+
 The engine core defines `\druckLandscapeHook` as empty. It runs right after `\begin{landscape}` of every `:::landscape` block. A template or document shell can redefine it, for example to drop the header and footer on landscape pages:
 
 ```latex

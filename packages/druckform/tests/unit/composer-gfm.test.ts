@@ -26,3 +26,25 @@ describe("composer GFM integration", () => {
     expect(tex).toContain("\\href{https://x.com}{link}");
   });
 });
+
+describe("figures and links", () => {
+  const compose = (md: string) =>
+    composeDocument(parseMarkdownString(md), template, style, new Map(), "/assets").tex;
+
+  it("keeps floats within their section: a barrier before every level-1 heading", () => {
+    const tex = compose("# One\n\nText.\n\n## Sub\n\nMore.\n\n# Two\n");
+    expect(tex.match(/\\druckSectionBarrier\n\\section/g)).toHaveLength(2);
+    expect(tex).not.toMatch(/\\druckSectionBarrier\n\\subsection/);
+  });
+
+  it("defines the barrier in the engine core so it is a no-op inside boxes", () => {
+    const tex = compose("Body.");
+    expect(tex).toContain("\\usepackage{placeins}");
+    expect(tex).toContain("\\newcommand{\\druckSectionBarrier}{\\ifinner\\else\\FloatBarrier\\fi}");
+  });
+
+  it("draws no boxes around links", () => {
+    const tex = compose("See [link](https://x.com).");
+    expect(tex).toContain("\\usepackage{hyperref}\n\\hypersetup{hidelinks}");
+  });
+});

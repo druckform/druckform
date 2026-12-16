@@ -302,6 +302,8 @@ Body text. **Markdown** is supported. Nested components are allowed.
 
 A captioned, numbered figure wrapping any block content (e.g. an image). Container form. Emits `\label{fig:<id>}` when `id` is given, so it can be targeted by `:ref`.
 
+Figures (and captioned charts) float: LaTeX places them at the top of a page or on the next page where they fit. They never move past the next level-1 heading (`#`), so a figure stays within its section.
+
 ```markdown
 :::figure{caption="System overview" id="arch"}
 ![](diagram.png)
