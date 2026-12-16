@@ -343,7 +343,7 @@ way `changelog` picks its headings.
 - `docs/extending-druckform.md`: the `chart-data` payload and number parser.
 - Example document in `templates/examples` rendering every chart type.
 
-## Decided by me (for review)
+## Decisions (marked "user decision", the rest are mine for review)
 
 - Thousands separators rejected rather than guessed.
 - Chart colour tokens optional with a fallback palette, so no existing style breaks.
