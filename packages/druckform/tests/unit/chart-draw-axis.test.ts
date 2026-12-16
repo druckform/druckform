@@ -247,3 +247,18 @@ describe("data read with its own format", () => {
     expect(tex).toContain("/pgf/number format/use comma");
   });
 });
+
+describe("fitting the text width", () => {
+  it("shrinks an axis chart that would be wider than the line (long tick labels)", () => {
+    const tex = draw({ type: "bar", horizontal: "true" });
+    expect(tex).toContain("\\begin{adjustbox}{max width=\\linewidth}\n\\begin{tikzpicture}");
+    expect(tex).toContain("\\end{tikzpicture}\n\\end{adjustbox}");
+  });
+
+  it("wraps long category labels within one category step", () => {
+    expect(draw({ type: "bar" })).toContain(
+      "xticklabel style={align=center,text width=0.4\\linewidth}",
+    );
+    expect(draw({ type: "bar", horizontal: "true" })).not.toContain("text width");
+  });
+});

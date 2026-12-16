@@ -125,3 +125,18 @@ describe("waterfall below zero", () => {
     expect(tex).not.toContain("ymin=0");
   });
 });
+
+describe("waterfall labels and width", () => {
+  it("wraps long step names and fits the line", () => {
+    const p = { type: "waterfall" };
+    const rows = [
+      ["Start", "10"],
+      ["A long step name", "5"],
+      ["More", "-2"],
+      ["End", "total"],
+    ];
+    const tex = renderChart(p, data(p, ["Step", "V"], rows), fakeCtx());
+    expect(tex).toContain("xticklabel style={align=center,text width=0.2\\linewidth}");
+    expect(tex).toContain("\\begin{adjustbox}{max width=\\linewidth}");
+  });
+});

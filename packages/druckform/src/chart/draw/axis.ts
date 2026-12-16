@@ -2,7 +2,16 @@ import { escapeTeX } from "../../sdk/tex.js";
 import type { ChartData, RenderCtx } from "../../sdk/types.js";
 import type { ChartParams } from "../render.js";
 import { attrNumber } from "../validate.js";
-import { cellValue, commonAxisOptions, isTrue, legendOptions, num, unitSuffix } from "./common.js";
+import {
+  categoryLabelStyle,
+  cellValue,
+  commonAxisOptions,
+  fitToLine,
+  isTrue,
+  legendOptions,
+  num,
+  unitSuffix,
+} from "./common.js";
 import { seriesColors } from "./palette.js";
 
 /** Bar, line and scatter charts as one pgfplots axis. */
@@ -34,6 +43,7 @@ export function drawAxisChart(params: ChartParams, data: ChartData, ctx: RenderC
     opts.push(`${catAxis}tick={${ticks}}`, `${catAxis}ticklabels={${labels}}`);
     opts.push(`enlarge ${catAxis} limits=${type === "bar" ? "{abs=0.6}" : 0.05}`);
     if (horizontal) opts.push("y dir=reverse");
+    else opts.push(categoryLabelStyle(params, n));
   }
   if (type === "line") opts.push("unbounded coords=jump");
   // Whole-number x values (years, counts) get their ticks on the data, not in between.
@@ -95,11 +105,11 @@ export function drawAxisChart(params: ChartParams, data: ChartData, ctx: RenderC
     return `\\addplot+[${style}] coordinates {${points.join(" ")}};${entry}`;
   });
 
-  return [
+  return fitToLine([
     "\\begin{tikzpicture}",
     `\\begin{axis}[${opts.join(",\n  ")}]`,
     ...plots,
     "\\end{axis}",
     "\\end{tikzpicture}",
-  ].join("\n");
+  ]).join("\n");
 }

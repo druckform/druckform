@@ -111,3 +111,10 @@ describe("risk matrix", () => {
     expect(tex).not.toContain("\\textbf{Key}");
   });
 });
+
+describe("chart preamble", () => {
+  it("loads adjustbox with the same options as the image component, so they never clash", async () => {
+    const { CHART_PREAMBLE } = await import("../../src/chart/draw/palette.js");
+    expect(CHART_PREAMBLE).toContain("\\usepackage[export]{adjustbox}");
+  });
+});

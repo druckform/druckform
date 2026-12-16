@@ -19,20 +19,40 @@ export function unitSuffix(params: ChartParams): string {
   return unit ? `\\,${escapeTeX(unit)}` : "";
 }
 
+const round3 = (n: number): number => Math.round(n * 1000) / 1000;
+
+/** The axis width as a fraction of the line: `width`, narrowed for a legend on the right. */
+function axisWidth(params: ChartParams): number {
+  const width = params.width ? attrNumber(params.width) : undefined;
+  // A legend on the right sits outside the axis: narrow the axis so both fit the line.
+  return round3((width ?? 1) * (params.legend === "right" ? 0.78 : 1));
+}
+
 /** Axis options every axis-based chart shares: size, number format, title. */
 export function commonAxisOptions(params: ChartParams, data: ChartData): string[] {
-  const width = params.width ? attrNumber(params.width) : undefined;
   const height = params.height ? attrNumber(params.height) : undefined;
-  // A legend on the right sits outside the axis: narrow the axis so both fit the line.
-  const fit = params.legend === "right" ? 0.78 : 1;
   const opts = [
-    `width=${Math.round((width ?? 1) * fit * 1000) / 1000}\\linewidth`,
+    `width=${axisWidth(params)}\\linewidth`,
     `height=${height ?? 0.35}\\textheight`,
     ...(data.numberFormat === "comma" ? ["/pgf/number format/use comma"] : []),
     "/pgf/number format/1000 sep={}",
   ];
   if (params.title) opts.push(`title={${escapeTeX(params.title)}}`);
   return opts;
+}
+
+/** Category labels under the x axis wrap within one category step instead of overlapping. */
+export function categoryLabelStyle(params: ChartParams, categories: number): string {
+  const step = round3((axisWidth(params) * 0.8) / Math.max(1, categories));
+  return `xticklabel style={align=center,text width=${step}\\linewidth}`;
+}
+
+/**
+ * Shrink the picture when it would be wider than the line: pgfplots sizes the axis, not
+ * long tick labels next to it. A picture that fits keeps its size.
+ */
+export function fitToLine(picture: string[]): string[] {
+  return ["\\begin{adjustbox}{max width=\\linewidth}", ...picture, "\\end{adjustbox}"];
 }
 
 /** Legend placement, or undefined when no legend is drawn. */

@@ -3,7 +3,14 @@ import type { ChartData, RenderCtx } from "../../sdk/types.js";
 import type { ChartParams } from "../render.js";
 import { attrNumber, isTotalCell } from "../validate.js";
 import { chartWords } from "../words.js";
-import { cellValue, commonAxisOptions, num, unitSuffix } from "./common.js";
+import {
+  categoryLabelStyle,
+  cellValue,
+  commonAxisOptions,
+  fitToLine,
+  num,
+  unitSuffix,
+} from "./common.js";
 import { tokenColor } from "./palette.js";
 
 /**
@@ -57,6 +64,7 @@ export function drawWaterfall(params: ChartParams, data: ChartData, ctx: RenderC
     `xtick={${Array.from({ length: n }, (_, i) => i + 1).join(",")}}`,
     `xticklabels={${data.rows.map((_, r) => `{${data.cellLatex[r]?.[x] ?? ""}}`).join(",")}}`,
     "enlarge x limits={abs=0.6}",
+    categoryLabelStyle(params, n),
   );
   if (params.xlabel) opts.push(`xlabel={${escapeTeX(params.xlabel)}}`);
   if (params.ylabel) opts.push(`ylabel={${escapeTeX(params.ylabel)}}`);
@@ -72,7 +80,7 @@ export function drawWaterfall(params: ChartParams, data: ChartData, ctx: RenderC
   const totalColor = tokenColor(ctx, "chartTotal") ?? "black!45";
   const series = (color: string, vals: number[]) =>
     `\\addplot+[fill=${color},draw=${color},forget plot] coordinates {${coords(vals)}};`;
-  return [
+  return fitToLine([
     "\\begin{tikzpicture}",
     `\\begin{axis}[${opts.join(",\n  ")}]`,
     `\\addplot+[draw=none,fill=none,forget plot] coordinates {${coords(base)}};`,
@@ -81,5 +89,5 @@ export function drawWaterfall(params: ChartParams, data: ChartData, ctx: RenderC
     series(totalColor, totals),
     "\\end{axis}",
     "\\end{tikzpicture}",
-  ].join("\n");
+  ]).join("\n");
 }

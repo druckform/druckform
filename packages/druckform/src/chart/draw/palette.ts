@@ -5,6 +5,8 @@ const FALLBACK = ["0072B2", "E69F00", "009E73", "CC79A7", "56B4E9", "D55E00", "F
 
 /** Fixed colours the charts fall back to; defined once by the chart preamble. */
 export const CHART_PREAMBLE = [
+  // Same options as block:image, which loads it too: different options would clash.
+  "\\usepackage[export]{adjustbox}",
   "\\usepackage{pgfplots}",
   "\\pgfplotsset{compat=1.18}",
   "\\usepgfplotslibrary{polar}",
