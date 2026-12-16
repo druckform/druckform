@@ -4,6 +4,7 @@ export { resolveAssetPath } from "./sdk/asset-path.js";
 export { tokenRef } from "./sdk/token-ref.js";
 export { parseChartNumber } from "./chart/numbers.js";
 export { renderChart, type ChartParams } from "./chart/render.js";
+export { CHART_PREAMBLE } from "./chart/draw/palette.js";
 export { z } from "zod";
 export type {
   Finding,

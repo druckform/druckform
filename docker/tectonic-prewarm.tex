@@ -24,6 +24,9 @@
 \usepackage{listings}   % block:codeblock
 \usepackage{amssymb}    % block:list (task-list checkbox glyphs)
 \usepackage{pdflscape} % landscape
+\usepackage{pgfplots}   % chart
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{polar} % chart (radar)
 \begin{document}
 Druckform pre-warm.
 % Exercise the float and sectioning machinery so their .aux/.toc handling is cached.
@@ -38,6 +41,9 @@ See \ref{fig:warm} and a footnote.\footnote{Warm.}
 \foreignlanguage{italian}{I modelli di sillabazione.}
 \foreignlanguage{dutch}{De afbreekpatronen.}
 \begin{description}\item[Term] Definition.\end{description}
+% A chart, so pgfplots' own files are cached.
+\begin{tikzpicture}\begin{axis}[ybar,width=4cm]\addplot coordinates {(1,1) (2,2)};\end{axis}\end{tikzpicture}
+\begin{tikzpicture}\begin{polaraxis}[width=4cm]\addplot coordinates {(0,1) (120,2) (240,1)};\end{polaraxis}\end{tikzpicture}
 % Loading amssymb is not enough: msam10/msbm10 glyph fonts are only pulled
 % into the cache when a glyph from them is actually typeset.
 $\square$ $\boxtimes$

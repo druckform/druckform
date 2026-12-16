@@ -1,12 +1,20 @@
 import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
 import type { ChartData, RenderCtx } from "../sdk/types.js";
+import { drawAxisChart } from "./draw/axis.js";
 
 /** A chart's attributes after defaults: every value is the string written. */
 export type ChartParams = Record<string, string | undefined>;
 
 /** The plot itself (no float, caption or data table). Filled in per chart type. */
-function plot(_params: ChartParams, _data: ChartData, _ctx: RenderCtx): string {
-  return "\\fbox{chart}";
+function plot(params: ChartParams, data: ChartData, ctx: RenderCtx): string {
+  switch (params.type) {
+    case "bar":
+    case "line":
+    case "scatter":
+      return drawAxisChart(params, data, ctx);
+    default:
+      return "\\fbox{chart}";
+  }
 }
 
 /**

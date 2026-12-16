@@ -1,4 +1,4 @@
-import { type Component, renderChart, z } from "@druckform/core";
+import { CHART_PREAMBLE, type Component, renderChart, z } from "@druckform/core";
 
 const opt = z.string().optional();
 
@@ -39,6 +39,9 @@ export const schema = z.object({
   "impact-title": opt,
   "key-title": opt,
 });
+
+// pgfplots, its polar library and the fallback colours.
+export const preamble = CHART_PREAMBLE;
 
 export const meta = {
   name: "chart",
