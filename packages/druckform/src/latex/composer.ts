@@ -3,6 +3,7 @@ import path from "node:path";
 import { readChartSource } from "../chart/source.js";
 import { chartDataFormat, resolveChartColumns } from "../chart/validate.js";
 import { chartWords } from "../chart/words.js";
+import { CODE_PREAMBLE } from "../code/preamble.js";
 import { codeFileElement } from "../code/source.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
@@ -161,7 +162,9 @@ export function composeDocument(
     if (name === "document") continue;
     if (entry.def.preamble) preambleBlocks.add(entry.def.preamble.trim());
   }
-  const componentPreamble = [...preambleBlocks].join("\n");
+  // The engine's code macros come first, so inline code and ::code also work under a
+  // block:codeblock override; a component preamble may \\renewcommand them.
+  const componentPreamble = [CODE_PREAMBLE, ...preambleBlocks].join("\n");
 
   // Render the document shell through the (overrideable) `document` component.
   const docEntry = template.components.document;

@@ -163,3 +163,10 @@ A config file with an explicit language:
 An empty file:
 
 ::code{src="empty.py"}
+
+Long coloured tokens must wrap, not run off the page:
+
+```python
+url = "https://example.org/a/very/long/path/that/keeps/going/and/going/with/more/segments/until/it/is/surely/too/long?x=1"
+# a very long comment that also keeps going and going and going well past the right margin of the page
+```

@@ -12,7 +12,7 @@ const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "code-compile-"));
 afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
 
-async function render(file: string) {
+async function render(file: string, template = "base") {
   const writes: string[] = [];
   vi.spyOn(process.stdout, "write").mockImplementation((s) => {
     writes.push(String(s));
@@ -25,7 +25,7 @@ async function render(file: string) {
   });
   const pdf = path.join(out, `${path.basename(file, ".md")}.pdf`);
   await renderCommand(
-    "base",
+    template,
     // No external style: the template's fonts are available wherever Tectonic is.
     undefined,
     path.join(FIXTURES, "documents/code", file),
@@ -46,7 +46,22 @@ describe.skipIf(!hasTectonic)("code blocks compile with Tectonic", () => {
       expect(exits).toEqual([]);
       expect(result.status).toBe("ok");
       expect(fs.statSync(pdf).size).toBeGreaterThan(1000);
+      // Nothing runs off the page: long coloured strings and comments wrap too.
+      const log = fs.readFileSync(pdf.replace(/\.pdf$/, ".log"), "utf8");
+      expect(log).not.toMatch(/Overfull \\hbox/);
     },
     300_000,
   );
+
+  it("compiles inline code and ::code with a block:codeblock override that defines no code macros", async () => {
+    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+    try {
+      const { result, exits } = await render("override.md", "codeoverride");
+      expect(result.error ?? null).toBeNull();
+      expect(exits).toEqual([]);
+      expect(result.status).toBe("ok");
+    } finally {
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+    }
+  }, 300_000);
 });

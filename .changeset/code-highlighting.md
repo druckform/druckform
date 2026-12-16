@@ -21,7 +21,8 @@ Colours come from the optional style tokens `codeKeyword`, `codeString`,
 files and attributes with file and line, and warn about unknown languages.
 
 The `codeblock` element gains `highlighted`, `lang` and `attrs`; overrides that read
-only `code` and `language` keep working. Inline code in running text is now
+only `code` and `language` keep working (the engine defines every code macro, so inline
+code and `::code` compile under them too). Inline code in running text is now
 `\druckInlineCode{…}` (by default `\texttt`), so a template can restyle it.
 
 **Breaking changes**
