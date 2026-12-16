@@ -1204,6 +1204,27 @@ export function render(_p, children, _ctx, element?: BlockElement): string {
 
 ---
 
+
+### 6.3 Chart data (`chart`)
+
+`chart` is a normal `base` component, but the engine hands it its data as the 4th `render` argument, a `ChartData` (exported from `@druckform/core`). The same goes for every alias whose `extends` chain reaches `chart`, and for a child template's own `chart`, which must be a TypeScript component with `meta.chartData: true` (a declarative `chart` is an error).
+
+```ts
+interface ChartData {
+  kind: "chart-data";
+  columns: string[];          // header cells as written
+  rows: string[][];           // data cells as written
+  headerLatex: string[];      // typeset: inline Markdown for a table, escaped text for CSV
+  cellLatex: string[][];
+  numberFormat: "comma" | "point";
+  lang?: string;
+  tableLatex: string;         // the data as block:table output (for show-data)
+  cols: { x: number; y: number[]; label?: number; id?: number; likelihood?: number; impact?: number };
+}
+```
+
+The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, numberFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. This payload is why the component contract version is `2`.
+
 ## 7. Worked example: a custom template end-to-end
 
 ```bash

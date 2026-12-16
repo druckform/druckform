@@ -84,6 +84,7 @@ That's the whole loop — `render` writes the PDF directly to `--out`; there is 
 - Base tables break across pages (header row repeats, caption once above the first page); inside a box such as a pull quote or figure they do not. Avoid footnotes in header cells (they repeat on every page).
 - `:::landscape` ... `:::` puts wide content on landscape pages (each block starts and ends on a new page; images, diagrams and tables fit automatically). Top level only: nesting it in another component is a lint and render error.
 - `::list-of-figures` and `::list-of-tables` insert the lists (captioned items only).
+- Frontmatter `numberformat: comma|point` sets the decimal separator of chart data and chart numbers; default from `lang` (`comma` for de/fr/es/it/nl, else `point`).
 - Lint errors: unknown `lang`, bad `figure-numbering`, `widths` count mismatch or non-positive; warnings: `#id` without caption, unknown table key, unresolved `kind=tab` reference. Details in `docs/authoring.md`.
 
 ## Visibility profiles
@@ -257,6 +258,21 @@ Alice -> Bob: Hello
 ````
 
 Place any `.puml` skin files in `assets/` and reference them in `style.yaml` via `diagrams.plantuml.skinRef`.
+
+## Charts
+
+`:::chart{type=...}` draws a chart with LaTeX (pgfplots) from a Markdown table, a ```` ```csv ```` block (`,` or `;` delimited), or `src="file.csv"` (relative to the file). Types: `bar` (`stacked`, `horizontal`, `values`), `line`, `pie` (`donut`), `scatter` (`label=<col>`), `radar` (`max`), `waterfall` (last rows `total`/`Summe`), `risk-matrix` (ID, name, likelihood, impact columns; `levels`, `x-axis=likelihood`, `*-labels`, `*-title`). Common: `caption`/`id` (numbered figure, `:ref`-able), `x`, `y`, `title`, `xlabel`, `ylabel`, `unit`, `ymin`, `ymax`, `legend=auto|none|right|below`, `height`, `width`, `show-data`, `colors`.
+
+````markdown
+:::chart{type=bar caption="Findings by severity" id=sev}
+| Area     | High | Low |
+|----------|------|-----|
+| Network  | 3    | 2   |
+| Identity | 1    | 6   |
+:::
+````
+
+Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. Generated words (risk-matrix titles, key) follow `lang`. Colours: style tokens `chart1`…`chart8`, `chartUp/Down/Total`, `riskLow/Mid/High`, all optional. Details in `docs/authoring.md` (Charts).
 
 ## Directory Layout
 
