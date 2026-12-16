@@ -357,6 +357,19 @@ describe("render integration", () => {
       );
     });
 
+    it("bad chart data stops render before compile", async () => {
+      vi.mocked(runTectonic).mockClear();
+      const { out, exits } = await renderDoc("charts/bad-number.md");
+      expect(exits[0]).toBe(1);
+      expect(out.status).toBe("error");
+      expect(out.error.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ component: "chart", file: "bad-number.md", line: 6 }),
+        ]),
+      );
+      expect(runTectonic).not.toHaveBeenCalled();
+    });
+
     it("rejects an unknown audience value on a block with file and line", async () => {
       const { out, exits } = await renderDoc("bad-audience.md");
       expect(exits[0]).toBe(1);

@@ -250,6 +250,11 @@ export interface ComponentMeta {
   example?: string;
   /** Token names this component reads from ctx.token() — for static validation */
   requiredTokens?: string[];
+  /**
+   * Set by a `chart` implementation: it accepts the engine's `ChartData` payload as its
+   * 4th render argument. A component reached as `chart` without it is an error.
+   */
+  chartData?: boolean;
 }
 
 export interface ComponentDef {
