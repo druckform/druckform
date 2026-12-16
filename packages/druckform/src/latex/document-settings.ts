@@ -1,3 +1,4 @@
+import type { NumberFormat } from "../chart/numbers.js";
 import { escapeTeX } from "../sdk/tex.js";
 import { ENGINE_CORE } from "./composer.js";
 
@@ -11,11 +12,16 @@ export const LANGS: Readonly<Record<string, string>> = {
   nl: "dutch",
 };
 
+/** Languages that write a decimal comma; the default `numberformat` for them is `comma`. */
+const DECIMAL_COMMA_LANGS = new Set(["de", "fr", "es", "it", "nl"]);
+
 export interface DocumentSettings {
   /** Babel option, when `lang` is set and valid. */
   babel?: string;
   /** `figure-numbering: section` — figures and tables restart per section. */
   sectionNumbering: boolean;
+  /** Decimal separator for chart data and output: frontmatter `numberformat`, else by `lang`. */
+  numberFormat: NumberFormat;
   /** Frontmatter errors; lint and render report them verbatim. */
   errors: string[];
 }
@@ -35,7 +41,14 @@ export function documentSettings(frontmatter: Record<string, string>): DocumentS
     if (numbering === "section") sectionNumbering = true;
     else if (numbering !== "global") errors.push("figure-numbering must be 'global' or 'section'");
   }
-  return { ...(babel !== undefined && { babel }), sectionNumbering, errors };
+  let numberFormat: NumberFormat =
+    lang !== undefined && DECIMAL_COMMA_LANGS.has(lang) ? "comma" : "point";
+  const nf = frontmatter.numberformat;
+  if (nf !== undefined && nf !== "") {
+    if (nf === "comma" || nf === "point") numberFormat = nf;
+    else errors.push("numberformat must be 'comma' or 'point'");
+  }
+  return { ...(babel !== undefined && { babel }), sectionNumbering, numberFormat, errors };
 }
 
 /**
