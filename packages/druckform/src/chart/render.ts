@@ -2,6 +2,8 @@ import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
 import type { ChartData, RenderCtx } from "../sdk/types.js";
 import { drawAxisChart } from "./draw/axis.js";
 import { drawPie } from "./draw/pie.js";
+import { drawRadar } from "./draw/radar.js";
+import { drawRiskMatrix } from "./draw/risk-matrix.js";
 import { drawWaterfall } from "./draw/waterfall.js";
 
 /** A chart's attributes after defaults: every value is the string written. */
@@ -18,8 +20,10 @@ function plot(params: ChartParams, data: ChartData, ctx: RenderCtx): string {
       return drawPie(params, data, ctx);
     case "waterfall":
       return drawWaterfall(params, data, ctx);
+    case "radar":
+      return drawRadar(params, data, ctx);
     default:
-      return "\\fbox{chart}";
+      return drawRiskMatrix(params, data, ctx);
   }
 }
 

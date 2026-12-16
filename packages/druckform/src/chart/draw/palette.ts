@@ -9,8 +9,10 @@ export const CHART_PREAMBLE = [
   "\\pgfplotsset{compat=1.18}",
   "\\usepgfplotslibrary{polar}",
   ...FALLBACK.map((hex, i) => `\\definecolor{druckChartFallback${i + 1}}{HTML}{${hex}}`),
-  "\\definecolor{druckRiskLowFallback}{HTML}{2E7D32}",
-  "\\definecolor{druckRiskHighFallback}{HTML}{C62828}",
+  // Light enough that black item IDs stay readable on every cell.
+  "\\definecolor{druckRiskLowFallback}{HTML}{81C784}",
+  "\\definecolor{druckRiskMidFallback}{HTML}{FFE082}",
+  "\\definecolor{druckRiskHighFallback}{HTML}{E57373}",
 ].join("\n");
 
 /** The xcolor name of colour token `name`, or undefined when the style lacks it. */

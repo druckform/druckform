@@ -270,8 +270,9 @@ as a total-style bar. A `total` in the first row is a lint error (nothing to tot
   colour of the fallback. A missing `chartN` token is never a lint error.
 - `colors=` on a chart overrides the series order with named colour tokens; an
   unknown token name there is a lint error (as `ctx.color` already does).
-- risk-matrix uses tokens `riskLow` and `riskHigh` (fallback green/red) and
-  interpolates between them; waterfall uses `chartUp`/`chartDown`/`chartTotal`
+- risk-matrix uses tokens `riskLow`, `riskMid` and `riskHigh` (fallback light
+  green/amber/red) and interpolates low→mid→high (a straight green→red mix turns
+  muddy brown in the middle cells; changed during implementation); waterfall uses `chartUp`/`chartDown`/`chartTotal`
   (fallback from the palette, total in a neutral grey).
 
 ## Language

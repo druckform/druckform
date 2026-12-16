@@ -38,7 +38,7 @@ async function render(file: string) {
 }
 
 describe.skipIf(!hasTectonic)("charts compile with Tectonic", () => {
-  it.each(["compile-axis.md", "compile-pie-waterfall.md"])(
+  it.each(["compile-axis.md", "compile-pie-waterfall.md", "compile-radar-risk.md"])(
     "%s",
     async (file) => {
       const { result, exits, pdf } = await render(file);
