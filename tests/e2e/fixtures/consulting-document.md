@@ -1,5 +1,6 @@
 ---
-template: consulting
+template: base
+use: [consulting]
 title: E2E Consulting Assessment
 ---
 
