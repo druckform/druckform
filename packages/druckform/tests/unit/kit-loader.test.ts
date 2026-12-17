@@ -85,6 +85,7 @@ describe("loadAllKits", () => {
     ["tokens: { colors: [a] }", "tokens.colors"],
     ["tokens: { spacing: { gap: 3 } }", "tokens.spacing.gap"],
     ["frontmatter: { client: }", "frontmatter.client"],
+    ["frontmatter: { use: { type: string } }", "frontmatter.use"],
     ["components: { a: { defaults: { x: y } } }", "components.a"],
     ["components: { a: }", "components.a"],
     ["components: { a: { source: a.ts, exmaple: x } }", "components.a.exmaple"],

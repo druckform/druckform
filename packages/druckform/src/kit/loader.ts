@@ -78,6 +78,9 @@ class KitYaml {
     const frontmatter = this.map(root.frontmatter, "frontmatter");
     for (const [name, field] of Object.entries(frontmatter)) {
       const key = `frontmatter.${name}`;
+      if (name === "use") {
+        this.fail(`'${key}': druckform reads the kits of a document from 'use'. Rename the field.`);
+      }
       if (field === null) this.fail(`'${key}' must be a map, e.g. { type: string }.`);
       this.keys(this.map(field, key), `${key}.`, ["type", "required", "default"]);
     }

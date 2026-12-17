@@ -394,6 +394,30 @@ describe("kits and the template", () => {
     );
   });
 
+  it.each([
+    ["a discovered YAML file", "", "components/impact.component.yaml"],
+    ["a discovered TypeScript file", "", "components/impact.ts"],
+    ["a YAML source", "components: { impact: { source: parts/box.yaml } }", "parts/box.yaml"],
+    ["a TypeScript source", "components: { impact: { source: ./box.ts } }", "./box.ts"],
+  ])("the hint names the file the template has: %s", async (_kind, yaml, file) => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "components/impact.component.yaml": componentYaml("impact"),
+    });
+    writeTemplate(yaml, { [file]: file.endsWith(".ts") ? "" : componentYaml("impact") });
+    await expect(resolve("mine", [X])).rejects.toThrow(
+      `overrides: { "@x/kit": { impact: { source: ${file} } } }`,
+    );
+  });
+
+  it("shows the short name of an official kit first in the list of available kits", async () => {
+    writeKit(kitsDir, "sample", "@druckform/sample-kit", {});
+    writeKit(kitsDir, "x", "@x/kit", {});
+    await expect(resolve("base", [{ kit: "nope" }])).rejects.toThrow(
+      "Kit 'nope' is not available. Available kits: sample (@druckform/sample-kit), " +
+        '"@fixture/alpha-kit", "@fixture/beta-kit", "@fixture/styled-kit", "@x/kit".',
+    );
+  });
+
   it("the overrides hint uses the component's name without the prefix", async () => {
     writeTemplate("", { "components/b-finding.component.yaml": componentYaml("b-finding") });
     await expect(resolve("mine", [BETA_B])).rejects.toThrow(

@@ -188,6 +188,15 @@ export async function resolveTemplate(
     );
   }
 
+  // Before the document's `use` is read: its value may be meant for that field.
+  for (const tplName of chain) {
+    if (Object.hasOwn(allTemplates.get(tplName)?.config.frontmatter ?? {}, "use")) {
+      throw new Error(
+        `Template '${tplName}' declares the frontmatter field 'use', but druckform reads the kits of a document from that key. Rename the field.`,
+      );
+    }
+  }
+
   // 2. Walk chain from root to leaf, merging components. Cross-name `extends`
   // entries are recorded as alias references and resolved only after the whole
   // chain is merged, so an alias follows a later override of its target.
@@ -242,7 +251,10 @@ export async function resolveTemplate(
     // Auto-discover components from the components/ directory before processing explicit entries,
     // so explicit entries override auto-discovered ones.
     for (const [name, sourcePath] of discoverComponents(entry)) {
-      if (kitLayer) assertNotKitComponent(kitLayer, tplName, name);
+      if (kitLayer) {
+        const source = path.relative(entry.dir, sourcePath).split(path.sep).join("/");
+        assertNotKitComponent(kitLayer, tplName, name, { source });
+      }
       mergedComponents.set(name, {
         kind: "concrete",
         sourcePath,

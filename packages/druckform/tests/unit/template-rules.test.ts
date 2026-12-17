@@ -90,6 +90,25 @@ describe("base components cannot be removed", () => {
   });
 });
 
+describe("the frontmatter key 'use' is reserved", () => {
+  const message =
+    "Template 't' declares the frontmatter field 'use', but druckform reads the kits of a document from that key. Rename the field.";
+
+  it.each(["t", "child"])("rejects %s when the chain declares the field", async (name) => {
+    write("t/template.yaml", "name: t\nextends: base\nfrontmatter: { use: { type: string } }\n");
+    write("child/template.yaml", "name: child\nextends: t\n");
+    await expect(resolve(name)).rejects.toThrow(message);
+    await expect(resolve("report")).resolves.toBeDefined();
+  });
+
+  it("explains it before it looks for a kit of that name", async () => {
+    write("t/template.yaml", "name: t\nextends: base\nfrontmatter: { use: { type: string } }\n");
+    await expect(
+      resolveTemplate("t", loadAllTemplates(BUNDLED, userDir), { use: [{ kit: "internal" }] }),
+    ).rejects.toThrow(message);
+  });
+});
+
 describe("user templates cannot be named base", () => {
   it("rejects a user template named base", () => {
     write("base/template.yaml", "name: base\ncomponents: {}\n");

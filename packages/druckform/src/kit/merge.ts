@@ -88,7 +88,10 @@ function activeKits(
   const byFullName = uses.map((use) => {
     const kit = findKit(use.kit, kits);
     if (!kit) {
-      const available = [...kits.keys()].sort();
+      const available = [...kits.values()]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        // YAML needs quotes around a full name, because it starts with '@'.
+        .map(({ name, shortName }) => (shortName ? `${shortName} (${name})` : `"${name}"`));
       throw new UseError(
         `Kit '${use.kit}' is not available. ` +
           (available.length > 0
@@ -347,27 +350,27 @@ function refinement(spec: ComponentOverrideSpec, names: string[]): string | unde
 
 /**
  * Throws when a template registers a name that belongs to an active kit. `spec` is its
- * entry in template.yaml, absent for an auto-discovered file.
+ * entry in template.yaml; for an auto-discovered file, the entry that would name it.
  */
 export function assertNotKitComponent(
   layer: KitLayer,
   template: string,
   name: string,
-  spec?: ComponentOverrideSpec | null,
+  spec: ComponentOverrideSpec | null,
 ): void {
   const kit = layer.components.get(name)?.kit;
   if (!kit) return;
   const localName = withoutPrefix(kit, name);
   const override = (entry: string) =>
     `under \`overrides: { "${kit.name}": { ${localName}: ${entry} } }\` in template.yaml`;
-  const redraw = override(`{ source: components/${localName}.ts }`);
+  const redraw = override(`{ source: ${spec?.source ?? `components/${localName}.ts`} }`);
   if (spec === null) {
     throw new OwnEntryClashError(
       `Template '${template}' cannot remove '${name}': it is a component of the active kit '${kit.name}', ` +
         `and a kit's components cannot be removed. Delete the entry, or redraw the component ${redraw}.`,
     );
   }
-  const refined = spec && refinement(spec, [name, localName]);
+  const refined = refinement(spec, [name, localName]);
   throw new OwnEntryClashError(
     `Template '${template}' has its own entry for '${name}', which is a component of the active kit '${kit.name}'. ` +
       (refined

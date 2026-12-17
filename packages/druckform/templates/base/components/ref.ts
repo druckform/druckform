@@ -15,7 +15,7 @@ export const schema = z.object({
 export const meta = {
   name: "ref",
   description:
-    "Inline cross-reference, e.g. :ref[arch], :ref[sales]{kind=tab} for a table with an id, :ref[F-01]{kind=finding}, or a heading by id or file: :ref[volumes]{kind=section} (show=title for its title).",
+    "Inline cross-reference, e.g. :ref[arch], :ref[sales]{kind=tab} for a table with an id, :ref[F-01]{kind=finding} with the consulting kit, or a heading by id or file: :ref[volumes]{kind=section} (show=title for its title).",
   acceptsChildren: true,
   form: "inline" as const,
   example: "See :ref[arch] for the layout.",
