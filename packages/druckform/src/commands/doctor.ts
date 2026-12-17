@@ -4,7 +4,7 @@ import { compareDefs } from "../component/compat.js";
 import { findKit } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
-import type { KitUse } from "../kit/use.js";
+import { type KitUse, parseUseOption } from "../kit/use.js";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
@@ -20,6 +20,7 @@ import type {
 import { colorName } from "../style/compiler.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { linearize, resolveTemplate } from "../template/resolver.js";
+import { resolveErrorFinding } from "./resolve-document.js";
 
 interface DeclYaml {
   name: string;
@@ -368,18 +369,49 @@ async function resolveWithKits(
   }
 }
 
+function checkResolved(resolved: ResolvedTemplate, findings: Finding[]): void {
+  checkReservedNames(resolved, findings);
+  checkEngineAttrParams(resolved, findings);
+  checkMeta(resolved, findings);
+  checkDeclarativeSlots(resolved, findings);
+  checkTsSource(resolved, findings);
+  checkDocumentShell(resolved, findings);
+  checkGeometryClash(resolved, findings);
+  checkHeadingOverride(resolved, findings);
+  checkOverrideCompat(resolved, findings);
+}
+
+/** What is wrong with the template when a document uses exactly the kits in `use`. */
+async function findingsWithUse(
+  template: string,
+  use: string,
+  opts: { kitDirs?: string[] },
+): Promise<Finding[]> {
+  try {
+    const { templates, kits } = loadCatalog(opts);
+    const resolved = await resolveTemplate(template, templates, {
+      kits,
+      use: parseUseOption(use),
+    });
+    const findings = [...resolved.warnings];
+    checkResolved(resolved, findings);
+    return findings;
+  } catch (err) {
+    return [resolveErrorFinding(err)];
+  }
+}
+
 export async function doctorCommand(
   template: string,
   json: boolean,
-  opts: { kitDirs?: string[] } = {},
+  opts: { use?: string; kitDirs?: string[] } = {},
 ): Promise<void> {
   const findings: Finding[] = [];
-  let resolved: ResolvedTemplate | null = null;
 
   try {
     const catalog = loadCatalog(opts);
     const kits = overriddenKits(template, catalog, findings);
-    resolved = await resolveWithKits(template, catalog, kits);
+    checkResolved(await resolveWithKits(template, catalog, kits), findings);
   } catch (err) {
     findings.push({
       severity: "error",
@@ -388,16 +420,10 @@ export async function doctorCommand(
     });
   }
 
-  if (resolved) {
-    checkReservedNames(resolved, findings);
-    checkEngineAttrParams(resolved, findings);
-    checkMeta(resolved, findings);
-    checkDeclarativeSlots(resolved, findings);
-    checkTsSource(resolved, findings);
-    checkDocumentShell(resolved, findings);
-    checkGeometryClash(resolved, findings);
-    checkHeadingOverride(resolved, findings);
-    checkOverrideCompat(resolved, findings);
+  if (opts.use !== undefined) {
+    const seen = new Set(findings.map((f) => `${f.component}: ${f.message}`));
+    const more = await findingsWithUse(template, opts.use, opts);
+    findings.push(...more.filter((f) => !seen.has(`${f.component}: ${f.message}`)));
   }
 
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };

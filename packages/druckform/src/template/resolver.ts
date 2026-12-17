@@ -167,12 +167,13 @@ function redraw(
 
 /**
  * Resolves a template: `base`, then the kits named by `opts.use` in that order,
- * then the rest of the `extends` chain.
+ * then the rest of the `extends` chain. `opts.externalStyle` (from `--style`) is not
+ * merged; it only settles kits' token clashes, as a template's style does.
  */
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
-  opts: { kits?: Map<string, KitEntry>; use?: KitUse[] } = {},
+  opts: { kits?: Map<string, KitEntry>; use?: KitUse[]; externalStyle?: StyleConfig } = {},
 ): Promise<ResolvedTemplate> {
   // 1. Linearize the inheritance chain
   const chain = linearize(name, allTemplates);
@@ -463,10 +464,10 @@ export async function resolveTemplate(
     refTypes,
     kits: kitLayer?.refs ?? [],
     warnings: kitLayer
-      ? kitWarnings(
-          kitLayer,
-          chain.flatMap((t) => allTemplates.get(t)?.config.style ?? []),
-        )
+      ? kitWarnings(kitLayer, [
+          ...chain.flatMap((t) => allTemplates.get(t)?.config.style ?? []),
+          ...(opts.externalStyle ? [opts.externalStyle] : []),
+        ])
       : [],
   };
 }

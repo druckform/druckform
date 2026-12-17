@@ -1,19 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
+import { unknownComponentHint } from "../kit/hint.js";
+import { parseUseOption } from "../kit/use.js";
 import { parseMarkdownString } from "../parse/parser.js";
-import type { RenderContract } from "../sdk/types.js";
+import type { Finding, RenderContract, StyleConfig } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { loadStyle } from "../style/validate.js";
-import { loadAllTemplates } from "../template/loader.js";
+import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../template/catalog.js";
 import { resolveTemplate } from "../template/resolver.js";
 import { renderToFile } from "./render.js";
-
-// When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
-// When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
+import { resolveErrorFinding } from "./resolve-document.js";
 
 export function synthesizeComponentDoc(
   name: string,
@@ -68,56 +64,71 @@ export async function previewComponentCommand(
   outPdf: string,
   json: boolean,
   watch: boolean,
+  options: { use?: string; kitDirs?: string[] } = {},
 ): Promise<void> {
-  if (name.startsWith("block:") || name === "document") {
-    emit(
-      {
-        schemaVersion: "1",
-        status: "error",
-        pdf: null,
-        error: {
-          summary: `'${name}' is renderer-internal; preview it by rendering a Markdown snippet with 'druck render'.`,
-          findings: [],
-        },
-      },
-      json,
-    );
+  const failure = (summary: string, findings: Finding[] = []): RenderContract => ({
+    schemaVersion: "1",
+    status: "error",
+    pdf: null,
+    error: { summary, findings },
+  });
+  const fail = (contract: RenderContract): never => {
+    emit(contract, json);
     process.exit(1);
+  };
+  if (name.startsWith("block:") || name === "document") {
+    return fail(
+      failure(
+        `'${name}' is renderer-internal; preview it by rendering a Markdown snippet with 'druck render'.`,
+      ),
+    );
   }
 
-  const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
-  const fail = (summary: string) => {
-    emit(
-      { schemaVersion: "1", status: "error", pdf: null, error: { summary, findings: [] } },
-      json,
-    );
-    process.exit(1);
-  };
-  if (!all.has(template)) fail(`Template not found: '${template}'`);
-
-  const resolved = await resolveTemplate(template, all);
-  const entry = resolved.components[name];
-  if (!entry) fail(`Component '${name}' not found in template '${template}'`);
-
-  const params = (paramsJson ? JSON.parse(paramsJson) : {}) as Record<string, string>;
-  const md = synthesizeComponentDoc(
-    name,
-    params,
-    children,
-    entry?.def.meta.example,
-    entry?.def.meta.form ?? "container",
-  );
-
-  const externalStyle = stylePath ? loadStyle(stylePath) : undefined;
-  const styleConfig = mergeStyle(resolved.style, externalStyle);
+  let params: Record<string, string>;
+  let externalStyle: StyleConfig | undefined;
+  try {
+    params = paramsJson ? JSON.parse(paramsJson) : {};
+    externalStyle = stylePath ? loadStyle(stylePath) : undefined;
+  } catch (err) {
+    return fail(failure(err instanceof Error ? err.message : String(err)));
+  }
   const assetsDir = stylePath ? path.dirname(stylePath) : process.cwd();
 
-  const renderOnce = async (): Promise<RenderContract> => {
-    const doc = parseMarkdownString(md);
-    return renderToFile(doc, resolved, styleConfig, assetsDir, outPdf, assetsDir);
+  /** Reads the templates and kits, and returns the function that renders the preview. */
+  const load = async (): Promise<(() => Promise<RenderContract>) | { error: RenderContract }> => {
+    try {
+      const catalog = loadCatalog(options);
+      if (!catalog.templates.has(template)) {
+        return { error: failure(`Template not found: '${template}'`) };
+      }
+      const resolved = await resolveTemplate(template, catalog.templates, {
+        kits: catalog.kits,
+        use: parseUseOption(options.use),
+        ...(externalStyle ? { externalStyle } : {}),
+      });
+      const entry = resolved.components[name];
+      if (!entry) {
+        const hint = unknownComponentHint(name, catalog, resolved, "option");
+        const message = `Component '${name}' not found in template '${template}'`;
+        return { error: failure(hint ? `${message}. ${hint}` : message) };
+      }
+      const { example, form } = entry.def.meta;
+      const md = synthesizeComponentDoc(name, params, children, example, form ?? "container");
+      const styleConfig = mergeStyle(resolved.style, externalStyle);
+      return () => {
+        const doc = parseMarkdownString(md);
+        doc.findings.push(...resolved.warnings);
+        return renderToFile(doc, resolved, styleConfig, assetsDir, outPdf, assetsDir);
+      };
+    } catch (err) {
+      const finding = resolveErrorFinding(err);
+      return { error: failure(finding.message, [finding]) };
+    }
   };
 
-  const contract = await renderOnce();
+  const render = await load();
+  if ("error" in render) return fail(render.error);
+  const contract = await render();
   emit(contract, json);
 
   if (!watch) {
@@ -125,15 +136,25 @@ export async function previewComponentCommand(
     return;
   }
 
-  // --watch: re-render when files under the user templates dir (or bundled) change.
+  // --watch: re-render when files of the user's templates (or the bundled ones) or of a kit
+  // change. Everything is loaded anew, because the component itself may have changed.
   // (recursive fs.watch is supported on macOS/Windows; on Linux it may be shallow.)
-  const watchDir = process.env.DRUCKFORM_TEMPLATES_DIR ?? BUNDLED_TEMPLATES;
-  console.error(`watching ${watchDir} … (Ctrl-C to stop)`);
+  const watchDirs = [
+    process.env.DRUCKFORM_TEMPLATES_DIR ?? BUNDLED_TEMPLATES_DIR,
+    ...[...loadCatalog(options).kits.values()].map((kit) => kit.dir),
+  ];
+  console.error(`watching ${watchDirs.join(", ")} … (Ctrl-C to stop)`);
+  const renderAgain = async (): Promise<void> => {
+    const next = await load();
+    emit("error" in next ? next.error : await next(), json);
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  fs.watch(watchDir, { recursive: true }, () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      void renderOnce().then((c) => emit(c, json));
-    }, 150);
-  });
+  for (const dir of watchDirs) {
+    fs.watch(dir, { recursive: true }, (_event, file) => {
+      // Loading a TypeScript component writes a hidden scratch file next to it.
+      if (file !== null && path.basename(file).startsWith(".")) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void renderAgain(), 150);
+    });
+  }
 }

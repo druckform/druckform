@@ -1,26 +1,48 @@
 import fs from "node:fs";
-import path from "node:path";
-import { COMPONENT_CONTRACT_VERSION, type ComponentsContract } from "../sdk/types.js";
-import { loadAllTemplates } from "../template/loader.js";
+import { parseUseOption } from "../kit/use.js";
+import {
+  COMPONENT_CONTRACT_VERSION,
+  type ComponentsContract,
+  type ResolvedTemplate,
+} from "../sdk/types.js";
+import { loadCatalog } from "../template/catalog.js";
 import { resolveTemplate } from "../template/resolver.js";
+import { formatFinding } from "./finding-format.js";
+import { resolveErrorFinding } from "./resolve-document.js";
 
-// When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
-// When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
-
-export async function componentsCommand(template: string, json: boolean): Promise<void> {
-  const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
-
-  const resolved = await resolveTemplate(template, all);
+export async function componentsCommand(
+  template: string,
+  json: boolean,
+  options: { use?: string; kitDirs?: string[] } = {},
+): Promise<void> {
+  let resolved: ResolvedTemplate;
+  try {
+    const { templates, kits } = loadCatalog(options);
+    resolved = await resolveTemplate(template, templates, {
+      kits,
+      use: parseUseOption(options.use),
+    });
+  } catch (err) {
+    const finding = resolveErrorFinding(err);
+    if (json) {
+      const failed: ComponentsContract = {
+        schemaVersion: "1",
+        template,
+        components: [],
+        error: { summary: finding.message, findings: [finding] },
+      };
+      process.stdout.write(`${JSON.stringify(failed, null, 2)}\n`);
+    } else {
+      console.error(formatFinding(finding));
+    }
+    process.exit(1);
+  }
 
   const contract: ComponentsContract = {
     schemaVersion: "1",
     template,
     components: Object.entries(resolved.components).map(
-      ([name, { def, defaults, sourcePath, description, example, refType }]) => {
+      ([name, { def, defaults, sourcePath, description, example, refType, kit }]) => {
         const source = (() => {
           try {
             return fs.readFileSync(sourcePath, "utf8");
@@ -46,6 +68,7 @@ export async function componentsCommand(template: string, json: boolean): Promis
           contractVersion: COMPONENT_CONTRACT_VERSION,
           defaults,
           ...(refType !== undefined ? { ref: refType } : {}),
+          ...(kit !== undefined ? { kit } : {}),
           ...(effectiveExample !== undefined ? { example: effectiveExample } : {}),
           ...(source !== undefined ? { source } : {}),
         };

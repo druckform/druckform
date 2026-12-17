@@ -29,9 +29,7 @@ import type {
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
-import { loadStyle } from "../style/validate.js";
-import { loadAllTemplates } from "../template/loader.js";
-import { resolveTemplate } from "../template/resolver.js";
+import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { formatFinding } from "./finding-format.js";
 import {
   formatProfileLine,
@@ -39,13 +37,8 @@ import {
   resolveProfile,
   tryResolveProfile,
 } from "./profile.js";
-
-// When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
-// When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
+import { resolveErrorFinding, resolveForDocument } from "./resolve-document.js";
+import { unknownComponentFindings } from "./unknown-components.js";
 
 /** Attach parse-time warnings to a contract (only when there are any). */
 function withWarnings(contract: RenderContract, doc: ParsedDocument): RenderContract {
@@ -162,7 +155,7 @@ export async function renderCommand(
   assetsDir: string,
   outPdf: string,
   json: boolean,
-  options: { profile?: string; includeDrafts?: boolean } = {},
+  options: { profile?: string; includeDrafts?: boolean; kitDirs?: string[] } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
@@ -208,25 +201,20 @@ export async function renderCommand(
     process.exit(1);
   }
 
-  const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
-
-  // Template: explicit --template wins; otherwise the document's frontmatter.
-  const templateName = templateArg ?? doc.frontmatter.template;
-  if (!templateName) {
-    emitError(
-      "No template specified — pass --template or set 'template' in the document frontmatter.",
-      json,
-      doc,
-      profile,
-    );
+  let catalog: Catalog;
+  try {
+    catalog = loadCatalog(options);
+  } catch (err) {
+    emitError(resolveErrorFinding(err), json, doc, profile);
     process.exit(1);
   }
-  if (!all.has(templateName)) {
-    emitError(`Template not found: '${templateName}'`, json, doc, profile);
+  const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
+  if ("error" in result) {
+    emitError(result.error, json, doc, profile);
     process.exit(1);
   }
-
-  const resolved = await resolveTemplate(templateName, all);
+  const { resolved, externalStyle } = result;
+  doc.findings.push(...resolved.warnings);
   // An invalid audience in a component's defaults would leave its content visible.
   const badDefaults = invalidAudienceDefaults(resolved.components);
   if (badDefaults.length > 0) {
@@ -271,11 +259,8 @@ export async function renderCommand(
     );
     process.exit(1);
   }
-  const visibleNodes = filterVisible(
-    doc.nodes,
-    { profile: profile.name, includeDrafts: profile.includeDrafts },
-    resolved.components,
-  );
+  const visibility: Visibility = { profile: profile.name, includeDrafts: profile.includeDrafts };
+  const visibleNodes = filterVisible(doc.nodes, visibility, resolved.components);
   const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
   const changelogIssues = changelogFindings({ ...doc, nodes: visibleNodes });
   // Unknown `colors=` tokens are left to ctx.color, which fails the render with their name.
@@ -290,7 +275,7 @@ export async function renderCommand(
   doc.findings.push(...codeIssues.filter((x) => x.severity === "warning"));
   const glossaryIssues = glossaryFindings(
     { ...doc, nodes: visibleNodes },
-    { profile: profile.name, includeDrafts: profile.includeDrafts },
+    visibility,
     resolved.components,
   );
   const blocking = [
@@ -299,6 +284,11 @@ export async function renderCommand(
     ...chartIssues.filter((x) => x.severity === "error"),
     ...codeIssues.filter((x) => x.severity === "error"),
     ...glossaryIssues.filter((x) => x.severity === "error"),
+    ...unknownComponentFindings(
+      visibleNodes,
+      { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
+      visibility,
+    ),
   ];
   if (blocking.length > 0) {
     emitResult(
@@ -317,7 +307,6 @@ export async function renderCommand(
     process.exit(1);
   }
   // Effective style = template's declared style, with the external --style merged on top.
-  const externalStyle = stylePath ? loadStyle(stylePath) : undefined;
   const styleConfig = mergeStyle(resolved.style, externalStyle);
 
   const diagramSkinBase = stylePath ? path.dirname(stylePath) : assetsDir;
@@ -328,7 +317,7 @@ export async function renderCommand(
     assetsDir,
     outPdf,
     diagramSkinBase,
-    { profile: profile.name, includeDrafts: profile.includeDrafts },
+    visibility,
   );
   // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
   const gate = [
@@ -349,7 +338,7 @@ export async function renderCommand(
 }
 
 function emitError(
-  message: string,
+  finding: Finding,
   json: boolean,
   doc: ParsedDocument,
   profile: ProfileInfo,
@@ -361,8 +350,8 @@ function emitError(
         status: "error",
         pdf: null,
         error: {
-          summary: message,
-          findings: [{ severity: "error", component: "template", message }],
+          summary: finding.message,
+          findings: [finding],
         },
         profile,
       },

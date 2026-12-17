@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { documentSettings } from "../latex/document-settings.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
@@ -31,9 +30,7 @@ import type {
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
-import { loadStyle } from "../style/validate.js";
-import { loadAllTemplates } from "../template/loader.js";
-import { resolveTemplate } from "../template/resolver.js";
+import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { formatFinding } from "./finding-format.js";
 import {
   formatProfileLine,
@@ -41,18 +38,12 @@ import {
   resolveProfile,
   tryResolveProfile,
 } from "./profile.js";
-
-// When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
-// When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
-
-/** The message for a directive name no component in the template answers to. */
-function unknownComponentMessage(name: string): string {
-  return `Unknown component '${name}'`;
-}
+import { resolveErrorFinding, resolveForDocument } from "./resolve-document.js";
+import {
+  blockLocation,
+  type DirectiveScope,
+  unknownComponentFinding,
+} from "./unknown-components.js";
 
 /** The finding for parameters the component's schema rejects, or undefined when they are valid. */
 function paramFinding(
@@ -92,10 +83,11 @@ function refTypeFinding(
 /** Checks the inline directives of a text node the way the renderer resolves them. */
 function lintInline(
   node: Extract<ASTNode, { type: "text" }>,
-  resolved: ResolvedTemplate,
+  scope: DirectiveScope,
   findings: Finding[],
-  rootDir?: string,
 ): void {
+  const { resolved, rootFile } = scope;
+  const rootDir = rootFile ? path.dirname(rootFile) : undefined;
   walkInline(node, (token, at) => {
     const meta = token.meta as { name: string; params: Record<string, string> };
     // `raw` is the one inline directive the emitter handles itself.
@@ -103,12 +95,8 @@ function lintInline(
     const entry = resolved.components[meta.name];
     const location = at(rootDir);
     if (!entry) {
-      findings.push({
-        severity: "error",
-        component: meta.name,
-        message: unknownComponentMessage(meta.name),
-        ...location,
-      });
+      const unknown = unknownComponentFinding(meta.name, scope, node.sourceFile, location);
+      if (unknown) findings.push(unknown);
     } else if (entry.def.meta.form !== "inline") {
       findings.push({
         severity: "error",
@@ -127,23 +115,11 @@ function lintInline(
 }
 
 // Recursive AST walker for linting — visits all levels of nesting
-function lintNodes(
-  nodes: ASTNode[],
-  resolved: ResolvedTemplate,
-  findings: Finding[],
-  rootDir?: string,
-): void {
-  // Finding location: file relative to the root document (when known) + line in that file.
-  const at = (block: { sourceFile?: string; sourceLine: number }) => ({
-    ...(rootDir !== undefined &&
-      block.sourceFile !== undefined && {
-        file: path.relative(rootDir, block.sourceFile).split(path.sep).join("/"),
-      }),
-    line: block.sourceLine,
-  });
+function lintNodes(nodes: ASTNode[], scope: DirectiveScope, findings: Finding[]): void {
+  const { resolved, rootFile } = scope;
   for (const node of nodes) {
     if (node.type === "text") {
-      lintInline(node, resolved, findings, rootDir);
+      lintInline(node, scope, findings);
       continue;
     }
     if (node.type !== "component") continue;
@@ -155,7 +131,7 @@ function lintNodes(
     // `internal` and `draft` are transparent too; lint checks hidden content as well.
     const { name } = node.block;
     if (name === "include" || name === "internal" || name === "draft") {
-      lintNodes(node.block.children, resolved, findings, rootDir);
+      lintNodes(node.block.children, scope, findings);
       continue;
     }
     // Renderer-internal names cannot be invoked as a directive, even though they
@@ -165,29 +141,25 @@ function lintNodes(
         severity: "error",
         component: node.block.name,
         message: `Component '${node.block.name}' is renderer-internal and cannot be used as a directive`,
-        ...at(node.block),
+        ...blockLocation(node.block, rootFile),
       });
       continue;
     }
-    // Validate component name
-    if (!resolved.components[node.block.name]) {
-      findings.push({
-        severity: "error",
-        component: node.block.name,
-        message: unknownComponentMessage(node.block.name),
-        ...at(node.block),
-      });
+    const location = blockLocation(node.block, rootFile);
+    const unknown = unknownComponentFinding(name, scope, node.block.sourceFile, location);
+    if (unknown) {
+      findings.push(unknown);
     } else {
       const found = paramFinding(
         node.block.name,
         resolved.components[node.block.name] as ResolvedComponentEntry,
         node.block.params,
-        at(node.block),
+        location,
       );
       if (found) findings.push(found);
     }
     // Recurse into children
-    lintNodes(node.block.children, resolved, findings, rootDir);
+    lintNodes(node.block.children, scope, findings);
   }
 }
 
@@ -197,7 +169,12 @@ export async function lintCommand(
   stylePath: string | undefined,
   json: boolean,
   strict = false,
-  options: { profile?: string; includeDrafts?: boolean; allowTodos?: boolean } = {},
+  options: {
+    profile?: string;
+    includeDrafts?: boolean;
+    allowTodos?: boolean;
+    kitDirs?: string[];
+  } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
@@ -236,25 +213,24 @@ export async function lintCommand(
     );
     process.exit(1);
   }
-  const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
 
-  // Template: explicit --template wins; otherwise the document's frontmatter.
-  const templateName = templateArg ?? doc.frontmatter.template;
-  if (!templateName || !all.has(templateName)) {
-    const message = templateName
-      ? `Template not found: '${templateName}'`
-      : "No template specified — pass --template or set 'template' in the document frontmatter.";
-    const contract: LintContract = {
-      schemaVersion: "1",
-      ok: false,
-      findings: [{ severity: "error", component: "template", message }],
-      profile,
-    };
-    emitLint(contract, json);
+  let catalog: Catalog;
+  try {
+    catalog = loadCatalog(options);
+  } catch (err) {
+    emitLint(
+      { schemaVersion: "1", ok: false, findings: [resolveErrorFinding(err)], profile },
+      json,
+    );
     process.exit(1);
   }
-
-  const resolved = await resolveTemplate(templateName, all);
+  const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
+  if ("error" in result) {
+    emitLint({ schemaVersion: "1", ok: false, findings: [result.error], profile }, json);
+    process.exit(1);
+  }
+  const { resolved, externalStyle } = result;
+  doc.findings.push(...resolved.warnings);
   // An invalid audience in a component's defaults would leave its content visible.
   const badDefaults = invalidAudienceDefaults(resolved.components);
   if (badDefaults.length > 0) {
@@ -272,7 +248,11 @@ export async function lintCommand(
   const findings: Finding[] = escalateUnclosedFences(doc.findings);
 
   // Validate component names and required params recursively (handles nested blocks)
-  lintNodes(doc.nodes, resolved, findings, doc.rootFile ? path.dirname(doc.rootFile) : undefined);
+  lintNodes(
+    doc.nodes,
+    { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
+    findings,
+  );
 
   // Open todos and client drafts gate lint; inline audience values are always validated.
   findings.push(
@@ -283,6 +263,10 @@ export async function lintCommand(
       components: resolved.components,
     }),
   );
+
+  // The effective style: the template's, with the external --style merged on top.
+  const styleConfig =
+    resolved.style || externalStyle ? mergeStyle(resolved.style, externalStyle) : undefined;
 
   // Broken links and section references (warnings), checked against what the profile renders.
   const visibleNodes = filterVisible(
@@ -300,14 +284,7 @@ export async function lintCommand(
       { ...doc, nodes: visibleNodes },
       resolved.components,
       applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
-      resolved.style || stylePath
-        ? new Set(
-            Object.keys(
-              mergeStyle(resolved.style, stylePath ? loadStyle(stylePath) : undefined).tokens
-                .colors ?? {},
-            ),
-          )
-        : undefined,
+      styleConfig ? new Set(Object.keys(styleConfig.tokens.colors ?? {})) : undefined,
     ),
     ...glossaryFindings(
       { ...doc, nodes: visibleNodes },
@@ -328,9 +305,8 @@ export async function lintCommand(
     findings.push({ severity: "error", component: "frontmatter", message });
   }
 
-  // Token coverage against the effective style (template style + optional external override)
-  if (resolved.style || stylePath) {
-    const styleConfig = mergeStyle(resolved.style, stylePath ? loadStyle(stylePath) : undefined);
+  // Token coverage against the effective style
+  if (styleConfig) {
     const required = extractRequiredTokens(resolved);
     findings.push(...checkTokenCoverage(required, resolved, styleConfig));
   }

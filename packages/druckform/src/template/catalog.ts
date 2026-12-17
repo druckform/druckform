@@ -16,10 +16,12 @@ const PACKAGE_DIR = fs.existsSync(path.resolve(MODULE_DIR, "../../templates/base
   ? path.resolve(MODULE_DIR, "../..")
   : path.resolve(MODULE_DIR, "..");
 
+export const BUNDLED_TEMPLATES_DIR = path.join(PACKAGE_DIR, "templates");
+
 /** Loads the bundled templates and kits, plus the user's templates. */
 export function loadCatalog(opts: { userTemplatesDir?: string; kitDirs?: string[] } = {}): Catalog {
   const templates = loadAllTemplates(
-    path.join(PACKAGE_DIR, "templates"),
+    BUNDLED_TEMPLATES_DIR,
     opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR,
   );
   const kits = loadAllKits(opts.kitDirs ?? [path.join(PACKAGE_DIR, "kits")]);

@@ -17,6 +17,11 @@ export interface Finding {
 /** Where a template comes from: druckform, the user's templates folder or a kit. */
 export type TemplateOrigin = "bundled" | "user" | "kit";
 
+export interface ContractError {
+  summary: string;
+  findings: Finding[];
+}
+
 export interface TemplatesContract {
   schemaVersion: "1";
   templates: Array<{
@@ -25,6 +30,8 @@ export interface TemplatesContract {
     origin: TemplateOrigin;
     description?: string;
   }>;
+  /** Set when the templates could not be loaded; `templates` is then empty. */
+  error?: ContractError;
 }
 
 export interface ComponentsContract {
@@ -44,7 +51,11 @@ export interface ComponentsContract {
     source?: string; // raw component source text
     /** Param defaults this registration applies, e.g. an alias like `note: { extends: base.callout, defaults: { variant: info } }`. */
     defaults: Record<string, string>;
+    /** Full name of the kit the component comes from; absent for template components. */
+    kit?: string;
   }>;
+  /** Set when the template or a kit could not be used; `components` is then empty. */
+  error?: ContractError;
 }
 
 /** Visibility profile: which audience a render is for. */
@@ -80,7 +91,7 @@ export interface RenderContract {
   schemaVersion: "1";
   status: "ok" | "error";
   pdf: string | null;
-  error?: { summary: string; findings: Finding[] };
+  error?: ContractError;
   warnings?: Finding[];
   profile?: ProfileInfo;
 }

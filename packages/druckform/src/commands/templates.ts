@@ -1,21 +1,30 @@
-import fs from "node:fs";
-import path from "node:path";
 import type { TemplatesContract } from "../sdk/types.js";
-import { loadAllTemplates } from "../template/loader.js";
+import { type Catalog, loadCatalog } from "../template/catalog.js";
+import { formatFinding } from "./finding-format.js";
+import { resolveErrorFinding } from "./resolve-document.js";
 
-// When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
-// When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
-
-export function templatesCommand(json: boolean): void {
-  const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
+export function templatesCommand(json: boolean, options: { kitDirs?: string[] } = {}): void {
+  let catalog: Catalog;
+  try {
+    catalog = loadCatalog(options);
+  } catch (err) {
+    const finding = resolveErrorFinding(err);
+    if (json) {
+      const failed: TemplatesContract = {
+        schemaVersion: "1",
+        templates: [],
+        error: { summary: finding.message, findings: [finding] },
+      };
+      process.stdout.write(`${JSON.stringify(failed, null, 2)}\n`);
+    } else {
+      console.error(formatFinding(finding));
+    }
+    process.exit(1);
+  }
 
   const contract: TemplatesContract = {
     schemaVersion: "1",
-    templates: [...all.values()].map(({ config, origin }) => ({
+    templates: [...catalog.templates.values()].map(({ config, origin }) => ({
       name: config.name,
       extends: config.extends ?? null,
       origin,

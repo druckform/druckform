@@ -149,10 +149,14 @@ function componentFileNames(kit: KitEntry): string[] {
   }
 }
 
+/** The names of the kit's components, without a prefix. */
+export function kitComponentNames(kit: KitEntry): Set<string> {
+  return new Set([...Object.keys(kit.config.components ?? {}), ...componentFileNames(kit)]);
+}
+
 /** Names no kit may define: the document shell, Markdown elements and the parser's directives. */
 function checkComponentNames(kit: KitEntry): void {
-  const names = [...Object.keys(kit.config.components ?? {}), ...componentFileNames(kit)];
-  for (const name of names) {
+  for (const name of kitComponentNames(kit)) {
     if (name === "document" || name.startsWith("block:")) {
       throw new Error(
         `Kit '${kit.name}' cannot define '${name}': the page and Markdown elements belong to the ` +

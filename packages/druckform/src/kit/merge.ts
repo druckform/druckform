@@ -4,13 +4,13 @@ import { tokenMacro } from "../style/compiler.js";
 import { discoverComponents } from "../template/discover.js";
 import type { KitRef, MergedEntry } from "../template/merged-entry.js";
 import { findKit, type KitEntry } from "./loader.js";
-import { dedupeUses, type KitUse } from "./use.js";
+import { dedupeUses, type KitUse, UseError } from "./use.js";
 
 /** Two active kits use one name; a prefix for one of them settles it. */
-export class KitClashError extends Error {}
+export class KitClashError extends UseError {}
 
 /** A template has its own entry for a component of an active kit. */
-export class OwnEntryClashError extends Error {}
+export class OwnEntryClashError extends UseError {}
 
 /** Types the engine and `base` write themselves. */
 export const ENGINE_REF_TYPES: readonly string[] = ["fig", "tab", "section"];
@@ -83,7 +83,7 @@ function activeKits(
     const kit = findKit(use.kit, kits);
     if (!kit) {
       const available = [...kits.keys()].sort();
-      throw new Error(
+      throw new UseError(
         `Kit '${use.kit}' is not available. ` +
           (available.length > 0
             ? `Available kits: ${available.join(", ")}.`
@@ -114,7 +114,7 @@ function aliasTarget(
   const namesKit = owner === undefined || owner === kit.name || owner === kit.shortName;
   if (namesKit && ownNames.has(name)) return withPrefix(ref.prefix, name);
   if ((owner === undefined || owner === "base") && baseNames.has(name)) return name;
-  throw new Error(
+  throw new UseError(
     `Kit '${kit.name}': component '${alias}' extends '${target}', but a kit can extend only its own ` +
       "components (`extends: <name>`) and those of base (`extends: base.<name>`).",
   );
@@ -132,12 +132,12 @@ function kitComponents(
 
   for (const name of ownNames) {
     if (baseNames.has(name)) {
-      throw new Error(
+      throw new UseError(
         `Kit '${kit.name}' cannot define '${name}': it is a component of 'base'. Choose another name in the kit.`,
       );
     }
     if (baseNames.has(withPrefix(ref.prefix, name))) {
-      throw new Error(
+      throw new UseError(
         `The prefix '${ref.prefix}' for kit '${kit.name}' turns '${name}' into '${withPrefix(ref.prefix, name)}', ` +
           "which is a component of 'base'. Choose another prefix.",
       );
@@ -187,7 +187,7 @@ function addTokens(
     for (const [token, value] of Object.entries(kit.config.tokens?.[group] ?? {})) {
       const macro = tokenMacro(token);
       if (baseMacros.has(macro)) {
-        throw new Error(
+        throw new UseError(
           `Kit '${kit.name}' cannot set the token '${token}': 'base' defines it (upper and lower case of the first letter count as the same). Choose another token name in the kit.`,
         );
       }
@@ -228,7 +228,7 @@ function addFrontmatter(
     JSON.stringify([field?.type ?? "string", field?.required ?? false, field?.default ?? null]);
   for (const [name, field] of Object.entries(kit.config.frontmatter ?? {})) {
     if (Object.hasOwn(base.frontmatter ?? {}, name)) {
-      throw new Error(
+      throw new UseError(
         `Kit '${kit.name}' cannot declare the frontmatter field '${name}': 'base' defines it. Remove it from kit.yaml or choose another name.`,
       );
     }
@@ -237,7 +237,7 @@ function addFrontmatter(
       owners.set(name, kit.name);
       layer.frontmatter[name] = field;
     } else if (shape(layer.frontmatter[name]) !== shape(field)) {
-      throw new Error(
+      throw new UseError(
         `Kits '${owner}' and '${kit.name}' declare the frontmatter field '${name}' differently, so they cannot be used together. ` +
           "Remove one from 'use', or give the field the same type, required and default in both kits.",
       );
@@ -279,7 +279,7 @@ export function buildKitLayer(
   return layer;
 }
 
-/** The layer's warnings, without clashes that a template's style in `styles` settles. */
+/** The layer's warnings, without clashes that a style in `styles` settles. */
 export function kitWarnings(layer: KitLayer, styles: StyleConfig[]): Finding[] {
   return layer.tokenClashes
     .filter(
@@ -344,7 +344,7 @@ export function collectKitRefTypes(
     const declared = def.meta.ref;
     if (declared === undefined) continue;
     if (ENGINE_REF_TYPES.includes(declared)) {
-      throw new Error(
+      throw new UseError(
         `Kit '${kit.name}': component '${withoutPrefix(kit, name)}' declares the reference type '${declared}', which druckform uses itself. ` +
           "Choose another `ref`, e.g. the component's name.",
       );

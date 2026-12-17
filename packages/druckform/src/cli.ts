@@ -10,6 +10,16 @@ import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
 
+/** `--use` for commands without a document. Given more than once, the lists are joined. */
+const USE_OPTION = {
+  type: "string",
+  requiresArg: true,
+  describe: "Kits to activate, separated by commas, e.g. consulting",
+  coerce: (value: string | string[] | undefined) =>
+    Array.isArray(value) ? value.join(",") : value,
+} as const;
+const useOf = ({ use }: { use?: string | undefined }) => (use !== undefined ? { use } : {});
+
 yargs(hideBin(process.argv))
   .scriptName("druck")
   .usage("$0 <command> [options]")
@@ -32,9 +42,10 @@ yargs(hideBin(process.argv))
     (y) =>
       y
         .option("template", { alias: "t", type: "string", demandOption: true })
+        .option("use", USE_OPTION)
         .option("json", { type: "boolean", default: false }),
     async (argv) => {
-      await componentsCommand(argv.template, argv.json);
+      await componentsCommand(argv.template, argv.json, useOf(argv));
     },
   )
   .command(
@@ -79,9 +90,10 @@ yargs(hideBin(process.argv))
     (y) =>
       y
         .option("template", { alias: "t", type: "string", demandOption: true })
+        .option("use", USE_OPTION)
         .option("json", { type: "boolean", default: false }),
     async (argv) => {
-      await doctorCommand(argv.template, argv.json);
+      await doctorCommand(argv.template, argv.json, useOf(argv));
     },
   )
   .command(
@@ -123,6 +135,7 @@ yargs(hideBin(process.argv))
     (y) =>
       y
         .option("template", { alias: "t", type: "string", demandOption: true })
+        .option("use", USE_OPTION)
         .option("name", { type: "string", demandOption: true })
         .option("params", { type: "string", describe: "JSON object of component params" })
         .option("children", { type: "string", describe: "Markdown body for the component" })
@@ -145,6 +158,7 @@ yargs(hideBin(process.argv))
             argv.out,
             argv.json,
             argv.watch,
+            useOf(argv),
           ),
       });
     },
