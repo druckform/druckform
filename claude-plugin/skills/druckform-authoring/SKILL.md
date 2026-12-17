@@ -139,7 +139,7 @@ Declarative: `bg: { type: color, default: calloutBg }` → `{{bg}}` emits `druck
 
 `.ts` components are bundled with esbuild and imported at load time, no separate build step. `z` and `tokenRef` are both re-exported from `@druckform/core`, so schema and helpers come from one import (`import { z } from "zod"` also works).
 
-**User templates:** `.ts` components load fine from an external `$DRUCKFORM_TEMPLATES_DIR` with no local `node_modules` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not the template dir. Two real constraints: only those two bare imports are bundled in (anything else stays an external runtime import, so avoid other deps in standalone template dirs), and the templates dir must be **writable**, because each TS component is bundled to a temporary `.druckform-tmp-*.mjs` beside its source. A read-only templates dir loads YAML components but not TS ones.
+**User templates:** `.ts` components load fine from an external `$DRUCKFORM_TEMPLATES_DIR` with no local `node_modules` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not the template dir. Two real constraints: only those two bare imports are resolved this way (anything else stays an external runtime import, so avoid other deps in standalone template dirs), and the templates dir must be **writable**, because each TS component is bundled to a temporary `.druckform-tmp-*.mjs` beside its source. A read-only templates dir loads YAML components but not TS ones.
 
 ## Declarative Component Contract (`*.component.yaml`)
 
