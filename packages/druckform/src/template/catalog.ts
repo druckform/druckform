@@ -2,12 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type KitEntry, loadAllKits } from "../kit/loader.js";
+import { findProjectFile, loadProject, type Project } from "../project/project.js";
 import { loadAllTemplates, type TemplateEntry } from "./loader.js";
 
 /** Everything a document can name: templates (kit templates included) and kits. */
 export interface Catalog {
   templates: Map<string, TemplateEntry>;
   kits: Map<string, KitEntry>;
+  /** The project of the document being rendered, when there is one. */
+  project?: Project;
 }
 
 // Source and tests run from src/template/, the bundled CLI from dist/.
@@ -18,11 +21,20 @@ const PACKAGE_DIR = fs.existsSync(path.resolve(MODULE_DIR, "../../templates/base
 
 export const BUNDLED_TEMPLATES_DIR = path.join(PACKAGE_DIR, "templates");
 
-/** Loads the bundled templates and kits, plus the user's templates. */
-export function loadCatalog(opts: { userTemplatesDir?: string; kitDirs?: string[] } = {}): Catalog {
+/**
+ * Loads the bundled templates and kits, plus the user's templates and, with
+ * `projectFrom`, those of the project around that folder (they win).
+ */
+export function loadCatalog(
+  opts: { userTemplatesDir?: string; kitDirs?: string[]; projectFrom?: string } = {},
+): Catalog {
+  const projectFile =
+    opts.projectFrom === undefined ? undefined : findProjectFile(opts.projectFrom);
+  const project = projectFile === undefined ? undefined : loadProject(projectFile);
   const templates = loadAllTemplates(
     BUNDLED_TEMPLATES_DIR,
     opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR,
+    project && path.join(project.dir, "templates"),
   );
   const kits = loadAllKits(opts.kitDirs ?? [path.join(PACKAGE_DIR, "kits")]);
   for (const kit of kits.values()) {
@@ -36,5 +48,5 @@ export function loadCatalog(opts: { userTemplatesDir?: string; kitDirs?: string[
       templates.set(address, entry);
     }
   }
-  return { templates, kits };
+  return { templates, kits, ...(project ? { project } : {}) };
 }
