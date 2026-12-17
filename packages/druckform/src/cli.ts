@@ -219,29 +219,35 @@ yargs(hideBin(process.argv))
         .option("accepts-children", { type: "boolean", default: false })
         .option("json", { type: "boolean", default: false }),
     (argv) => {
-      if (argv.kind === "template") {
-        const { file } = newTemplate({
-          name: argv.name,
-          ...(argv.extends ? { extends: argv.extends } : {}),
-        });
-        if (argv.json) {
-          process.stdout.write(`${JSON.stringify({ created: [file] })}\n`);
+      // Only the message, as for the other commands.
+      try {
+        if (argv.kind === "template") {
+          const { file } = newTemplate({
+            name: argv.name,
+            ...(argv.extends ? { extends: argv.extends } : {}),
+          });
+          if (argv.json) {
+            process.stdout.write(`${JSON.stringify({ created: [file] })}\n`);
+          } else {
+            console.log(`✓ Created template ${file}`);
+          }
         } else {
-          console.log(`✓ Created template ${file}`);
+          const { file, test } = newComponent({
+            ...(argv.template ? { template: argv.template } : {}),
+            name: argv.name,
+            kind: argv.format as "ts" | "yaml",
+            acceptsChildren: argv["accepts-children"],
+          });
+          if (argv.json) {
+            const created = test ? [file, test] : [file];
+            process.stdout.write(`${JSON.stringify({ created })}\n`);
+          } else {
+            console.log(`✓ Created component ${file}${test ? ` (+ test ${test})` : ""}`);
+          }
         }
-      } else {
-        const { file, test } = newComponent({
-          ...(argv.template ? { template: argv.template } : {}),
-          name: argv.name,
-          kind: argv.format as "ts" | "yaml",
-          acceptsChildren: argv["accepts-children"],
-        });
-        if (argv.json) {
-          const created = test ? [file, test] : [file];
-          process.stdout.write(`${JSON.stringify({ created })}\n`);
-        } else {
-          console.log(`✓ Created component ${file}${test ? ` (+ test ${test})` : ""}`);
-        }
+      } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        process.exit(1);
       }
     },
   )
