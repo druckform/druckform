@@ -67,7 +67,8 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
   // bundled code may contain relative imports that are resolved against the
   // file's location — placing it beside the source ensures those paths still
   // resolve correctly.
-  const tmpFile = path.join(
+  // resolve, not join: import() would read a relative path as a package name.
+  const tmpFile = path.resolve(
     path.dirname(tsPath),
     `.druckform-tmp-${process.pid}-${Date.now()}-${tmpCounter++}.mjs`,
   );
