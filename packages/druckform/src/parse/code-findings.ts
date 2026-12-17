@@ -1,13 +1,11 @@
 import path from "node:path";
-import type MarkdownIt from "markdown-it";
+import type { Token } from "markdown-it";
 import { codeOptions, INLINE_LANG_RE, parseFenceInfo } from "../code/attrs.js";
 import { resolveLanguage } from "../code/languages.js";
 import { readCodeFile } from "../code/source.js";
 import { markdown } from "../latex/md-to-latex.js";
 import type { ASTNode, ComponentBlock, Finding, ParsedDocument } from "../sdk/types.js";
 import { type ComponentMap, isTodoDirective, stripEngineAttrs } from "./visibility.js";
-
-type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
 
 /** Fences that are not code: diagrams are rendered by their own tools. */
 const NOT_CODE = new Set(["mermaid", "plantuml"]);

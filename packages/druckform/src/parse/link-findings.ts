@@ -1,6 +1,6 @@
 import path from "node:path";
 import { buildHeadingIndex } from "../latex/heading-index.js";
-import { classifyLink } from "../latex/tokens-to-latex.js";
+import { classifyLink, textAttr } from "../latex/tokens-to-latex.js";
 import type { ASTNode, Finding, ParsedDocument, Profile } from "../sdk/types.js";
 import { walkInline } from "./inline-walk.js";
 import { type ComponentMap, isTodoDirective } from "./visibility.js";
@@ -67,7 +67,7 @@ export function linkFindings(
         node,
         (token, at) => {
           if (token.type === "link_open") {
-            const href = token.attrGet("href") ?? "";
+            const href = textAttr(token, "href");
             if (classifyLink(href) === "internal") report(node, href, "link", at(rootDir));
             return true;
           }

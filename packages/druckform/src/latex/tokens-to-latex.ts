@@ -1,5 +1,5 @@
 import path from "node:path";
-import type MarkdownIt from "markdown-it";
+import type { Token } from "markdown-it";
 import { codeOptions, INLINE_LANG_RE, parseFenceInfo } from "../code/attrs.js";
 import { highlightBlock, highlightInline } from "../code/highlight.js";
 import { resolveLanguage } from "../code/languages.js";
@@ -16,8 +16,6 @@ import type { BlockElement, RenderCtx, ResolvedTemplate, TableAttrs } from "../s
 import { type Resolution, takeExplicitId } from "./heading-index.js";
 import { markdown } from "./md-to-latex.js";
 import { attrLineContent, readTableAttrs } from "./table-attrs.js";
-
-type Token = ReturnType<InstanceType<typeof MarkdownIt>["parse"]>[number];
 
 export interface EmitOpts {
   template: ResolvedTemplate;
@@ -273,6 +271,11 @@ function renderTable(
   return block(opts, "block:table", "", { kind: "table", alignments, header, rows, attrs });
 }
 
+/** An attribute as text, "" when absent. markdown-it also allows numeric values. */
+export function textAttr(token: Token, name: string): string {
+  return String(token.attrGet(name) ?? "");
+}
+
 /** Inline LaTeX of one inline token (a table cell, a caption). */
 export function renderInline(token: Token | undefined, opts: EmitOpts): string {
   if (!token?.children) return token ? escapeTeX(token.content) : "";
@@ -386,7 +389,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         break;
       case "link_open": {
         linkDepth++;
-        const href = c.attrGet?.("href") ?? "";
+        const href = textAttr(c, "href");
         if (classifyLink(href) === "external") {
           out += `\\href{${escapeUrl(href)}}{`;
           closers.push("}");
@@ -410,7 +413,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         out += closers.pop() ?? "";
         break;
       case "image": {
-        const ref = rebaseRef(c.attrGet?.("src") ?? "", opts);
+        const ref = rebaseRef(textAttr(c, "src"), opts);
         let src = ref;
         try {
           src = resolveAssetPath(opts.assetsRoot, ref);
@@ -421,7 +424,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
           kind: "image",
           src,
           alt: c.content,
-          title: c.attrGet?.("title") || null,
+          title: textAttr(c, "title") || null,
         });
         break;
       }

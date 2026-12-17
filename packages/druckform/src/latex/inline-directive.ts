@@ -1,4 +1,4 @@
-import type MarkdownIt from "markdown-it";
+import type { MarkdownIt } from "markdown-it";
 import { parseDirectiveAttributes } from "../parse/directive-attrs.js";
 
 // Matches an inline directive at the current position: :name , then REQUIRED
