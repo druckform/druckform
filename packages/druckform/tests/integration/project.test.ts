@@ -17,10 +17,13 @@ vi.mock("../../src/diagram/plantuml.js", () => ({ renderPlantUML: vi.fn(() => "/
 import { loadExternalStyle } from "../../src/commands/external-style.js";
 import { lintCommand } from "../../src/commands/lint.js";
 import { renderCommand } from "../../src/commands/render.js";
+import { resolveForDocument } from "../../src/commands/resolve-document.js";
 import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { renderPlantUML } from "../../src/diagram/plantuml.js";
+import { parseDocument } from "../../src/parse/parser.js";
 import type { Project } from "../../src/project/project.js";
 import type { Finding, LintContract, RenderContract } from "../../src/sdk/types.js";
+import { loadCatalog } from "../../src/template/catalog.js";
 import { run } from "../helpers/run-command.js";
 import { writeFiles, writeKit } from "../helpers/temp-kit.js";
 
@@ -147,7 +150,7 @@ describe("the template of a document", () => {
     expect(marks()).toBeNull();
   });
 
-  it.each(["{ name: document }", "[document]", "[]"])("cannot be %s", async (value) => {
+  it.each(["{ name: document }", "[{ name: document }]", "[]"])("cannot be %s", async (value) => {
     writeFiles(root, { "p/druckform.yaml": "template: project" });
     const expected = {
       severity: "error",
@@ -161,6 +164,14 @@ describe("the template of a document", () => {
     );
     // -t replaces the document's value, so it is not looked at.
     expect((await render(file, { template: "option" })).out.status).toBe("ok");
+  });
+
+  it("can be a list with one name", async () => {
+    const file = writeDoc("template: [report]", "Text", "outside/doc.md");
+    const result = await resolveForDocument(parseDocument(file), undefined, loadCatalog());
+    expect(result).toMatchObject({ resolved: { name: "report" } });
+    expect((await lint(file)).out).toMatchObject({ ok: true, findings: [] });
+    expect((await render(file)).out.status).toBe("ok");
   });
 
   it("names druckform.yaml when the project's template does not exist", async () => {

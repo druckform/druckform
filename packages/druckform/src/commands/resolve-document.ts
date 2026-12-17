@@ -33,8 +33,10 @@ export async function resolveForDocument(
     error: { severity: "error" as const, component, message },
   });
   const { project } = catalog;
-  const written = doc.frontmatterData?.template;
-  if (!templateArg && written !== undefined && typeof written !== "string") {
+  // Written, but without a text value, e.g. a map.
+  const unusable =
+    doc.frontmatterData?.template !== undefined && doc.frontmatter.template === undefined;
+  if (!templateArg && unusable) {
     return error(
       "template",
       "'template' in the document's frontmatter must be the name of a template.",
