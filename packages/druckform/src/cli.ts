@@ -2,6 +2,7 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { componentsCommand } from "./commands/components.js";
 import { doctorCommand } from "./commands/doctor.js";
+import { keepStdoutForJson } from "./commands/json-stdout.js";
 import { kitListCommand } from "./commands/kit-list.js";
 import { lintCommand } from "./commands/lint.js";
 import { previewComponentCommand } from "./commands/preview-component.js";
@@ -29,6 +30,7 @@ yargs(hideBin(process.argv))
     choices: ["local", "docker", "auto"] as const,
     describe: "Execution engine: run locally, in Docker, or auto-detect (default auto)",
   })
+  .middleware(keepStdoutForJson)
   .command(
     "templates",
     "List available templates",
