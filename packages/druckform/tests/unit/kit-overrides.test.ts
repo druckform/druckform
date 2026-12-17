@@ -310,3 +310,63 @@ describe("invalid overrides", () => {
     await expect(resolve("mine")).rejects.toThrow(/Template 'mine'.*'overrides' must be a map/);
   });
 });
+
+describe("one kit under two names", () => {
+  beforeEach(() =>
+    writeKit(kitsDir, "demo", "@druckform/demo-kit", {
+      "components/finding.component.yaml": findingYaml("demoFinding"),
+    }),
+  );
+  const DEMO: KitUse = { kit: "demo" };
+
+  it.each([[[]], [[DEMO]]])("is an error within one template", async (use) => {
+    writeOverrides("demo", SOURCE, FILE, {
+      yaml: '  "@druckform/demo-kit": { finding: { defaults: { title: T } } }\n',
+    });
+    await expect(resolve("mine", use)).rejects.toThrow(
+      /Template 'mine'.*'demo' and '@druckform\/demo-kit'.*same kit/,
+    );
+  });
+
+  it("works across a chain", async () => {
+    writeOverrides("demo", SOURCE, FILE);
+    const opts = { name: "child", parent: "mine" };
+    writeOverrides("@druckform/demo-kit", "{ finding: { defaults: { title: T } } }", {}, opts);
+    expect((await resolve("child", [DEMO])).components.finding).toMatchObject({
+      sourcePath: inTemplate("components/finding.yaml"),
+      defaults: { title: "T" },
+    });
+  });
+});
+
+describe("replacedAliasDefaults", () => {
+  it("holds what the replaced alias sets, not what the override adds", async () => {
+    writeOverrides(
+      BETA.kit,
+      "{ issue: { source: components/finding.yaml, defaults: { id: X } }, finding: { source: components/finding.yaml, defaults: { id: X } } }",
+      FILE,
+    );
+    const { components } = await resolve("mine", [BETA]);
+    expect(components.issue?.replacedAliasDefaults).toEqual({ title: "Issue" });
+    expect(components.finding?.replacedAliasDefaults).toBeUndefined();
+  });
+
+  it("is set for an alias of base, also when its target is redrawn before it", async () => {
+    for (const order of [
+      ["note", "callout"],
+      ["callout", "note"],
+    ]) {
+      writeFiles(path.join(templatesDir, "mine"), {
+        "template.yaml": `name: mine\nextends: base\ncomponents:\n${order
+          .map((n) => `  ${n}: { source: ${n}.yaml }\n`)
+          .join("")}`,
+        "note.yaml": componentYaml("note"),
+        "callout.yaml": componentYaml("callout"),
+      });
+      const { components } = await resolve("mine");
+      expect(components.note?.replacedAliasDefaults).toEqual({ variant: "info" });
+      expect(components.note?.replaces?.meta.description).toMatch(/^Variant-styled/);
+      expect(components.callout?.replacedAliasDefaults).toBeUndefined();
+    }
+  });
+});

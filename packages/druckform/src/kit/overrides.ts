@@ -38,7 +38,7 @@ function entryProblem(entry: unknown): string | undefined {
 }
 
 /** A template's checked `overrides`, whether or not their kits are active. */
-export function readOverrides(config: TemplateConfig): KitOverrides[] {
+export function readOverrides(config: TemplateConfig, kits: Map<string, KitEntry>): KitOverrides[] {
   const where = `Template '${config.name}'`;
   const overrides: unknown = config.overrides ?? {};
   if (!isMap(overrides)) {
@@ -46,7 +46,16 @@ export function readOverrides(config: TemplateConfig): KitOverrides[] {
       `${where}: 'overrides' must be a map of kit names, e.g. { "@acme/report-kit": { finding: { source: components/finding.ts } } }.`,
     );
   }
+  const writtenAs = new Map<string, string>();
   return Object.entries(overrides).map(([kit, components]) => {
+    const fullName = findKit(kit, kits)?.name ?? kit;
+    const other = writtenAs.get(fullName);
+    if (other !== undefined) {
+      throw new Error(
+        `${where}: 'overrides' names '${other}' and '${kit}', which are the same kit. Put its components under one of them.`,
+      );
+    }
+    writtenAs.set(fullName, kit);
     if (!isMap(components)) {
       throw new Error(
         `${where}: 'overrides' for kit '${kit}' must be a map of the kit's components, e.g. { finding: { source: components/finding.ts } }.`,

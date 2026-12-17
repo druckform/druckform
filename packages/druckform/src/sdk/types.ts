@@ -401,6 +401,8 @@ export interface ResolvedComponentEntry {
   refType?: string;
   /** The definition this component replaced when a template overrode it with its own `source`. */
   replaces?: ComponentDef;
+  /** When `replaces` was reached through an alias: the param defaults that alias set itself. */
+  replacedAliasDefaults?: Record<string, string>;
   /** Full name of the kit that registers this component, also when a template overrides it; absent for template components. */
   kit?: string;
 }

@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { findKit } from "../kit/loader.js";
+import { KitClashError, OwnEntryClashError } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
+import type { KitUse } from "../kit/use.js";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
@@ -294,7 +296,11 @@ function checkOverrideCompat(resolved: ResolvedTemplate, findings: Finding[]): v
   for (const [name, entry] of Object.entries(resolved.components)) {
     if (!entry.replaces) continue;
     const owner = entry.kit ? ` of kit '${entry.kit}'` : "";
-    for (const problem of compareDefs(entry.replaces, entry.def, entry.defaults)) {
+    const problems = compareDefs(entry.replaces, entry.def, {
+      defaults: entry.defaults,
+      aliasDefaults: entry.replacedAliasDefaults ?? {},
+    });
+    for (const problem of problems) {
       findings.push({
         severity: "error",
         component: name,
@@ -312,7 +318,7 @@ function overriddenKits(
 ): string[] {
   const written = linearize(template, templates).flatMap((name) => {
     const entry = templates.get(name);
-    return entry ? readOverrides(entry.config).map(({ kit }) => kit) : [];
+    return entry ? readOverrides(entry.config, kits).map(({ kit }) => kit) : [];
   });
   const available = new Set<string>();
   for (const name of new Set(written)) {
@@ -331,23 +337,34 @@ function overriddenKits(
 }
 
 /**
- * Resolves the template with every kit it overrides active. Two of them, or a kit and
- * the template, may use one component name; a document then needs a prefix, so each
- * kit gets one when the plain names do not resolve.
+ * Resolves the template with every kit it overrides active. Kits that clash with each
+ * other need prefixes in a document. Each of them is then tried without one in turn,
+ * because a prefix would hide the template's own entry for one of its components.
  */
 async function resolveWithKits(
   template: string,
   { templates, kits }: Catalog,
   names: string[],
 ): Promise<ResolvedTemplate> {
+  const resolveUsing = (use: KitUse[]) => resolveTemplate(template, templates, { kits, use });
   try {
-    return await resolveTemplate(template, templates, { kits, use: names.map((kit) => ({ kit })) });
-  } catch (err) {
-    if (names.length === 0) throw err;
-    const use = names.map((kit, i) => ({ kit, prefix: `kit${i + 1}` }));
-    return await resolveTemplate(template, templates, { kits, use }).catch(() => {
-      throw err;
-    });
+    return await resolveUsing(names.map((kit) => ({ kit })));
+  } catch (clash) {
+    if (!(clash instanceof KitClashError)) throw clash;
+    let resolved: ResolvedTemplate | undefined;
+    let failure: unknown;
+    for (const plain of names) {
+      const use = names.map((kit, i) => (kit === plain ? { kit } : { kit, prefix: `kit${i + 1}` }));
+      try {
+        const result = await resolveUsing(use);
+        resolved ??= result;
+      } catch (err) {
+        if (err instanceof OwnEntryClashError) throw err;
+        failure ??= err;
+      }
+    }
+    if (!resolved) throw failure;
+    return resolved;
   }
 }
 

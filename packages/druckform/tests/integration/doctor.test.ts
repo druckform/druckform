@@ -399,13 +399,93 @@ describe("druck doctor: overrides", () => {
     expect(findings[0]?.message).toMatch(/@x\/kit.*form 'container' instead of 'leaf'/);
   });
 
-  it("checks an override next to the template's own component of that name", async () => {
-    writeTemplate(overrideFinding("@fixture/beta-kit"), {
-      "f.yaml": finding("params: {}\n"),
-      "components/finding.component.yaml": componentYaml("finding"),
+  it.each(["finding", "impact"])(
+    "reports the template's own entry for the kit's '%s' next to an override",
+    async (name) => {
+      writeKit(path.join(root, "kits"), "x", "@x/kit", {
+        "components/finding.component.yaml": finding(PARAMS),
+      });
+      const files = {
+        "f.yaml": finding(PARAMS),
+        [`components/${name}.component.yaml`]: componentYaml(name),
+      };
+      // With a second kit that clashes with the first, the clash must not hide the entry.
+      for (const kits of [["@fixture/beta-kit"], ["@x/kit", "@fixture/beta-kit"]]) {
+        writeTemplate(overrideFinding(...kits), files);
+        const { findings, exits } = await doctor();
+        expect(findings).toHaveLength(1);
+        expect(findings[0]).toMatchObject({ severity: "error", component: "template" });
+        expect(findings[0]?.message).toMatch(
+          new RegExp(`'mine' has its own entry for '${name}'.*active kit`),
+        );
+        expect(exits).toEqual([1]);
+      }
+    },
+  );
+
+  it("reports the real error when the overridden kits also clash", async () => {
+    writeKit(path.join(root, "kits"), "x", "@x/kit", {
+      "components/finding.component.yaml": finding(PARAMS),
+    });
+    writeTemplate(
+      'overrides: { "@fixture/beta-kit": { nope: { source: f.yaml } }, "@x/kit": { finding: { source: f.yaml } } }\n',
+      { "f.yaml": finding(PARAMS) },
+    );
+    const { findings } = await doctor();
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain("has no component 'nope'");
+  });
+
+  it("reports a param type the document cannot use and lost content", async () => {
+    writeTemplate('overrides: { "@fixture/beta-kit": { finding: { source: f.ts } } }\n', {
+      "f.ts": `import { z } from "zod";
+export const schema = z.object({ id: z.string(), title: z.coerce.number() });
+export const meta = { name: "finding", description: "d", acceptsChildren: false };
+export const render = () => "x";
+`,
     });
     const { findings } = await doctor();
-    expect(findings.map((f) => f.message).join("\n")).toMatch(/missing param 'id'/);
+    expect(findings.map((f) => f.message).sort()).toEqual([
+      expect.stringMatching(/'title' expects a number/),
+      expect.stringMatching(/does not accept content/),
+    ]);
+  });
+
+  const calloutLike = (name: string, params: string) =>
+    `name: ${name}\ndescription: d\nparams: { ${params} }\nslots: { children: true }\nemits: "{{children}}"\n`;
+  const TITLE = "title: { type: string, required: true }";
+
+  it("accepts a restyled alias without the param the alias sets", async () => {
+    writeTemplate("", {
+      "components/note.component.yaml": calloutLike("note", `${TITLE}, accent: { type: string }`),
+    });
+    expect((await doctor()).findings).toEqual([]);
+    writeTemplate("", { "components/note.component.yaml": calloutLike("note", TITLE) });
+    const { findings } = await doctor();
+    expect(findings).toEqual([
+      expect.objectContaining({
+        component: "note",
+        message: expect.stringContaining("missing param 'accent'"),
+      }),
+    ]);
+  });
+
+  it("applies the same rule to a kit's alias, but not to the component itself", async () => {
+    writeKit(path.join(root, "kits"), "x", "@x/kit", {
+      "kit.yaml":
+        "components: { box: { source: box.yaml, defaults: { title: B } }, hint: { extends: box, defaults: { title: H } } }",
+      "box.yaml": calloutLike("box", "title: { type: string }"),
+    });
+    const files = { "f.yaml": calloutLike("box", "") };
+    writeTemplate('overrides: { "@x/kit": { hint: { source: f.yaml } } }\n', files);
+    expect((await doctor()).findings).toEqual([]);
+    writeTemplate('overrides: { "@x/kit": { box: { source: f.yaml } } }\n', files);
+    expect((await doctor()).findings).toEqual([
+      expect.objectContaining({
+        component: "box",
+        message: expect.stringContaining("missing param 'title'"),
+      }),
+    ]);
   });
 
   it("reports an override of a component the kit lacks", async () => {

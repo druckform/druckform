@@ -6,6 +6,12 @@ import type { KitRef, MergedEntry } from "../template/merged-entry.js";
 import { findKit, type KitEntry } from "./loader.js";
 import { dedupeUses, type KitUse } from "./use.js";
 
+/** Two active kits use one name; a prefix for one of them settles it. */
+export class KitClashError extends Error {}
+
+/** A template has its own entry for a component of an active kit. */
+export class OwnEntryClashError extends Error {}
+
 /** Types the engine and `base` write themselves. */
 export const ENGINE_REF_TYPES: readonly string[] = ["fig", "tab", "section"];
 
@@ -261,7 +267,7 @@ export function buildKitLayer(
     const first = clashes[0] !== undefined ? layer.components.get(clashes[0])?.kit : undefined;
     if (first) {
       const shared = clashes.filter((name) => layer.components.get(name)?.kit === first);
-      throw new Error(
+      throw new KitClashError(
         `Kits '${first.name}' and '${kit.name}' both define ${quoted(shared)}. ${prefixHint(first, ref)}`,
       );
     }
@@ -318,7 +324,7 @@ export function assertNotKitComponent(layer: KitLayer, template: string, name: s
   const kit = layer.components.get(name)?.kit;
   if (!kit) return;
   const localName = withoutPrefix(kit, name);
-  throw new Error(
+  throw new OwnEntryClashError(
     `Template '${template}' has its own entry for '${name}', which is a component of the active kit '${kit.name}'. ` +
       `To redraw it, declare it under \`overrides: { "${kit.name}": { ${localName}: { source: components/${localName}.ts } } }\` ` +
       "in template.yaml instead. To keep both, rename the template's component or give the kit another prefix in 'use'.",
@@ -346,7 +352,7 @@ export function collectKitRefTypes(
     const type = withPrefix(kit.prefix, declared);
     const owner = owners.get(type);
     if (owner && owner.name !== kit.name) {
-      throw new Error(
+      throw new KitClashError(
         `Kits '${owner.name}' and '${kit.name}' both declare the reference type '${type}'. ${prefixHint(owner, kit)}`,
       );
     }

@@ -54,8 +54,9 @@ function resolveAlias(
     seen.push(cur.aliasOf);
     cur = target;
   }
-  let defaults = { ...cur.defaults };
-  for (const hop of [...hops].reverse()) defaults = { ...defaults, ...hop.defaults };
+  let aliasDefaults = { ...cur.aliasDefaults };
+  for (const hop of [...hops].reverse()) aliasDefaults = { ...aliasDefaults, ...hop.defaults };
+  const defaults = { ...cur.defaults, ...aliasDefaults };
   // Who wrote the default `kind`, when this is an alias of `ref`.
   const kindHop = hops.find((h) => h.defaults.kind !== undefined);
   const refKindKit = kindHop
@@ -70,6 +71,7 @@ function resolveAlias(
     sourcePath: cur.sourcePath,
     templateDir: cur.templateDir,
     defaults,
+    aliasDefaults,
     ...(description !== undefined ? { description } : {}),
     ...(example !== undefined ? { example } : {}),
     ...(start.kit ? { kit: start.kit } : {}),
@@ -144,22 +146,16 @@ async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
 
 /**
  * A kit component redrawn by the template in `templateDir`. Everything but the file
- * stays the kit's. `kitDefinitions` holds the components before any override.
+ * stays as in `registration`. `original` is the kit's own definition.
  */
 function redraw(
-  name: string,
-  registration: MergedEntry,
+  registration: ConcreteEntry,
+  original: ConcreteEntry,
   source: string,
   templateDir: string,
-  kitDefinitions: Map<string, MergedEntry>,
-  leafName: string,
 ): ConcreteEntry {
-  const original =
-    registration.kind === "concrete"
-      ? registration
-      : resolveAlias(name, registration, kitDefinitions, leafName);
-  // The new file is not the kit's, so it has no `sourceKit`.
-  const { sourceKit: _, ...kept } = original;
+  // The new file is not the kit's and no alias, so it has neither of these.
+  const { sourceKit: _kit, aliasDefaults: _alias, ...kept } = registration;
   return {
     ...kept,
     sourcePath: path.resolve(templateDir, source),
@@ -207,8 +203,13 @@ export async function resolveTemplate(
       existing.kind === "concrete"
         ? existing
         : resolveAlias(compName, existing, mergedComponents, name);
-    const replaced = concrete.templateDir === dir ? concrete.replaces : concrete;
-    return replaced ? { replaces: replaced } : {};
+    if (concrete.templateDir !== dir) return { replaces: concrete };
+    // An inherited alias whose target this template has already redrawn: it replaces
+    // what it stood for before, and is still an alias.
+    const { aliasDefaults } = concrete;
+    const replaced = concrete.replaces ?? concrete.refFallback;
+    if (!replaced) return {};
+    return { replaces: { ...replaced, ...(aliasDefaults ? { aliasDefaults } : {}) } };
   };
 
   // Every component name `base` registers, aliases included. These cannot be removed.
@@ -233,7 +234,7 @@ export async function resolveTemplate(
     }
 
     // Checked even when no kit is active, so a mistake does not wait for one.
-    const overrides = readOverrides(entry.config);
+    const overrides = readOverrides(entry.config, kits);
 
     // Auto-discover components from the components/ directory before processing explicit entries,
     // so explicit entries override auto-discovered ones.
@@ -253,17 +254,19 @@ export async function resolveTemplate(
       for (const { name: compName, spec } of activeOverrides(tplName, overrides, kitLayer, kits)) {
         // A source replaces the kit's definition; without one, a parent's override is refined.
         const current = (spec.source ? kitDefinitions : mergedComponents).get(compName);
-        if (!current) continue;
+        if (!current) throw new Error(`No registration for '${compName}' in '${tplName}'`);
         const registration: MergedEntry = {
           ...current,
           defaults: { ...current.defaults, ...spec.defaults },
           ...(spec.description !== undefined ? { description: spec.description } : {}),
           ...(spec.example !== undefined ? { example: spec.example } : {}),
         };
+        const concrete = (e: MergedEntry) =>
+          e.kind === "concrete" ? e : resolveAlias(compName, e, kitDefinitions, name);
         mergedComponents.set(
           compName,
           spec.source
-            ? redraw(compName, registration, spec.source, entry.dir, kitDefinitions, name)
+            ? redraw(concrete(registration), concrete(current), spec.source, entry.dir)
             : registration,
         );
       }
@@ -405,6 +408,9 @@ export async function resolveTemplate(
         templateDir,
         ...(refType !== undefined ? { refType } : {}),
         ...(replaces ? { replaces } : {}),
+        ...(concrete.replaces?.aliasDefaults
+          ? { replacedAliasDefaults: concrete.replaces.aliasDefaults }
+          : {}),
         ...(concrete.kit ? { kit: concrete.kit.name } : {}),
         ...(description !== undefined ? { description } : {}),
         ...(example !== undefined ? { example } : {}),

@@ -27,6 +27,8 @@ export interface ConcreteEntry extends EntryMeta {
    * types carry its prefix in the document, so the default needs it too.
    */
   refKindKit?: KitRef;
+  /** Set on a resolved alias: the defaults its alias registrations set, without the target's. */
+  aliasDefaults?: Record<string, string>;
   /** The concrete entry this one replaced when a template overrode it with its own source. */
   replaces?: ConcreteEntry;
   /**
