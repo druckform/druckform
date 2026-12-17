@@ -739,7 +739,7 @@ A `.ts` component **must export** `schema`, `meta`, `render` (and optionally `pr
 
 > **Where a TS component may live.** `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the component's own directory, so TS components load fine from a standalone external `DRUCKFORM_TEMPLATES_DIR` with no local `node_modules`. Two constraints do apply:
 >
-> - **Other bare imports stay external.** Only `zod` and `@druckform/core` are bundled in; anything else (`lodash`, say) is left as a runtime import and must be resolvable from the component's location. Standalone template directories should stick to the two blessed imports.
+> - **Other bare imports stay external.** Only `zod` and `@druckform/core` are resolved for you; anything else (`lodash`, say) is left as a runtime import and must be resolvable from the component's location. Standalone template directories should stick to the two blessed imports.
 > - **The directory must be writable.** Each component is bundled to a temporary `.druckform-tmp-*.mjs` file beside its source and removed afterwards, so a read-only templates directory (e.g. a `:ro` bind-mount) cannot load TS components. YAML components have neither constraint.
 
 Real example (`templates/report/components/callout.ts`):

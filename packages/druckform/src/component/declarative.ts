@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 import { loadYaml } from "../parse/yaml.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { ComponentDef, RenderCtx } from "../sdk/types.js";
+import { paramsJsonSchema } from "./json-schema.js";
 
 interface ParamSpec {
   /** `token` → switch macro (`\\druckAccent`); `color` → bare colour name (`druckAccent`). */
@@ -56,9 +56,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
   }
 
   const schema = z.object(shape);
-  const jsonSchema =
-    zodToJsonSchema(schema, { name: spec.name }).definitions?.[spec.name] ??
-    zodToJsonSchema(schema);
+  const jsonSchema = paramsJsonSchema(schema);
   const acceptsChildren = spec.slots?.children === true;
 
   // Compile the emits template into a render function
@@ -121,7 +119,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
       requiredTokens: [...requiredTokens],
     },
     schema,
-    jsonSchema: jsonSchema as Record<string, unknown>,
+    jsonSchema,
     render,
     requiredTokens,
     ...(spec.preamble !== undefined ? { preamble: spec.preamble } : {}),

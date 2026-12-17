@@ -1,24 +1,24 @@
 import fsSync from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import esbuild from "esbuild";
 import type { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 import { tokenRefName } from "../sdk/token-ref.js";
 import type { ComponentDef, ComponentMeta } from "../sdk/types.js";
+import { paramsJsonSchema } from "./json-schema.js";
 
 // Monotonic counter ensuring temp filenames are unique even when many components
 // in the same directory are bundled concurrently (e.g. resolveTemplate's
 // Promise.all), where Date.now() alone collides within a single millisecond.
 let tmpCounter = 0;
 
-// Absolute entry paths for the two deps every component may import. They are
-// resolved against THIS package so a component in an external
-// DRUCKFORM_TEMPLATES_DIR (which cannot resolve upward to our node_modules)
-// still bundles them. Everything else stays external (see the plugin below).
+// The two deps every component may import are resolved against THIS package, so a
+// component in an external DRUCKFORM_TEMPLATES_DIR (which cannot resolve upward
+// to our node_modules) still finds them. @druckform/core is inlined; zod is
+// imported by absolute URL, so all components share one copy — inlining it costs
+// about 1 MB per component. Everything else stays external (see the plugin below).
 const require_ = createRequire(import.meta.url);
-const ZOD_ENTRY = require_.resolve("zod");
 const _loaderDir = path.dirname(fileURLToPath(import.meta.url));
 // src layout: <pkg>/src/component → ../index.ts ; bundled dist: <pkg>/dist → ./index.js
 const DRUCKFORM_ENTRY =
@@ -37,21 +37,19 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
     platform: "node",
     write: false,
     target: "node22",
-    // Inline zod + druckform (resolved from THIS package); leave all other
-    // bare imports external so we don't bundle unrelated node_modules.
-    alias: { zod: ZOD_ENTRY, "@druckform/core": DRUCKFORM_ENTRY },
+    // Inline druckform (resolved from THIS package); leave all other bare
+    // imports external so we don't bundle unrelated node_modules.
+    alias: { "@druckform/core": DRUCKFORM_ENTRY },
     plugins: [
       {
         name: "externalize-non-blessed",
         setup(build) {
           build.onResolve({ filter: /^[^./]/ }, (args) => {
             if (args.kind === "entry-point") return undefined;
-            if (
-              args.path === "zod" ||
-              args.path.startsWith("zod/") ||
-              args.path === "@druckform/core" ||
-              args.path.startsWith("@druckform/core/")
-            ) {
+            if (args.path === "zod" || args.path.startsWith("zod/")) {
+              return { path: pathToFileURL(require_.resolve(args.path)).href, external: true };
+            }
+            if (args.path === "@druckform/core" || args.path.startsWith("@druckform/core/")) {
               return undefined; // let alias + normal resolution bundle these
             }
             return { path: args.path, external: true };
@@ -88,9 +86,7 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
       throw new Error(`Component ${tsPath} must export schema, meta, and render`);
     }
 
-    const jsonSchema =
-      zodToJsonSchema(mod.schema, { name: mod.meta.name }).definitions?.[mod.meta.name] ??
-      zodToJsonSchema(mod.schema);
+    const jsonSchema = paramsJsonSchema(mod.schema);
 
     const derivedTokens = new Set<string>();
     for (const field of Object.values(mod.schema.shape ?? {})) {
@@ -102,7 +98,7 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
     return {
       meta: { ...mod.meta, form: mod.meta.form ?? "container" },
       schema: mod.schema,
-      jsonSchema: jsonSchema as Record<string, unknown>,
+      jsonSchema,
       render: (params, children, ctx, element) => {
         const validated = mod.schema.parse(params);
         return mod.render(validated, children, ctx, element);
