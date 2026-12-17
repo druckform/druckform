@@ -20,6 +20,8 @@ interface ConcreteEntry {
   example?: string;
   /** The concrete entry this one replaced when a template overrode it with its own source. */
   replaces?: ConcreteEntry;
+  /** Where an alias's reference type comes from when its target is an override; it replaces nothing. */
+  refFallback?: ConcreteEntry;
 }
 
 interface AliasEntry {
@@ -71,7 +73,8 @@ function resolveAlias(
     defaults,
     ...(description !== undefined ? { description } : {}),
     ...(example !== undefined ? { example } : {}),
-    ...(cur.replaces ? { replaces: cur.replaces } : {}),
+    // An alias overrides nothing, but its reference type is the target's.
+    ...((cur.replaces ?? cur.refFallback) ? { refFallback: cur.replaces ?? cur.refFallback } : {}),
   };
 }
 
@@ -121,12 +124,13 @@ interface LoadedEntry {
  */
 async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
   const def = await loadComponent(entry.sourcePath, "");
-  const replaced = entry.replaces ? await loadEntry(entry.replaces) : undefined;
+  const inherited = entry.replaces ?? entry.refFallback;
+  const replaced = inherited ? await loadEntry(inherited) : undefined;
   const refType = def.meta.ref ?? replaced?.refType;
   return {
     def,
     ...(refType !== undefined ? { refType } : {}),
-    ...(replaced ? { replaces: replaced.def } : {}),
+    ...(replaced && entry.replaces ? { replaces: replaced.def } : {}),
   };
 }
 

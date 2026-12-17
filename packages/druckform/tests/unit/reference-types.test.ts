@@ -116,7 +116,7 @@ async function lint(md: string, template: string) {
     // lint exits non-zero on errors
   } finally {
     vi.restoreAllMocks();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   }
   return JSON.parse(writes.join("")).findings as Array<{ severity: string; component: string }>;
 }
@@ -225,7 +225,7 @@ describe("doctor and {{label}}", () => {
       // doctor exits non-zero on errors
     } finally {
       vi.restoreAllMocks();
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     }
     return JSON.parse(writes.join("")).findings as Array<{ message: string }>;
   }
@@ -253,5 +253,49 @@ describe("doctor and {{label}}", () => {
     );
     const findings = await doctor("nolabel");
     expect(findings.some((f) => f.message.includes("{{label}}"))).toBe(true);
+  });
+});
+
+describe("aliases, removal and literal labels", () => {
+  const figureSource = (extra: string) =>
+    [
+      'import { z } from "zod";',
+      "export const schema = z.object({});",
+      'export const meta = { name: "figure", description: "d", acceptsChildren: true };',
+      `export const render = () => ${extra};`,
+      "",
+    ].join("\n");
+
+  it("an alias of a custom figure keeps refType but replaces nothing", async () => {
+    write(
+      "figalias/template.yaml",
+      "name: figalias\nextends: base\ncomponents:\n  figure:\n    source: components/figure.ts\n  fig2:\n    extends: base.figure\n",
+    );
+    write("figalias/components/figure.ts", figureSource('"X"'));
+    const t = await resolveTemplate("figalias", loadAllTemplates(BUNDLED, userDir));
+    expect(t.components.figure?.replaces).toBeDefined();
+    expect(t.components.fig2?.refType).toBe("fig");
+    expect(t.components.fig2?.replaces).toBeUndefined();
+  });
+
+  it("a component removed with null and added again replaces nothing", async () => {
+    write("nofig/template.yaml", "name: nofig\nextends: base\ncomponents:\n  figure: null\n");
+    write(
+      "readd/template.yaml",
+      "name: readd\nextends: nofig\ncomponents:\n  figure:\n    source: components/figure.ts\n",
+    );
+    write("readd/components/figure.ts", figureSource('"X"'));
+    const t = await resolveTemplate("readd", loadAllTemplates(BUNDLED, userDir));
+    expect(t.components.figure?.replaces).toBeUndefined();
+  });
+
+  it("a custom figure with a literal fig: label still answers :ref", async () => {
+    write(
+      "literal/template.yaml",
+      "name: literal\nextends: base\ncomponents:\n  figure:\n    source: components/figure.ts\n",
+    );
+    write("literal/components/figure.ts", figureSource("`\\\\label{fig:id}`"));
+    resolved.literal = await resolveTemplate("literal", loadAllTemplates(BUNDLED, userDir));
+    expect(tex(":ref[id]", "literal")).toContain("\\ref{fig:id}");
   });
 });
