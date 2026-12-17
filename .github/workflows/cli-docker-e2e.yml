@@ -61,7 +61,7 @@ jobs:
       # Same gha cache as docker-build-test.yml, so on a PR that runs both this
       # is a cache hit rather than a second full build of the Tectonic prewarm.
       - name: Build druckform image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: false
