@@ -798,7 +798,7 @@ Bob --> Alice : Hi
 ```
 ````
 
-Place `.puml` skin files in the `assets/` folder and reference them in your style file via `diagrams.plantuml.skinRef`.
+Place `.puml` skin files next to your style file and reference them in it via `diagrams.plantuml.skinRef`.
 
 ## Code
 
@@ -1013,7 +1013,7 @@ diagrams:
   mermaid:
     theme: "neutral"           # mermaid theme name
   plantuml:
-    skinRef: "skin.puml"       # relative to assets/
+    skinRef: "skin.puml"       # relative to this style file
 ```
 
 **Token rules:**
@@ -1056,7 +1056,7 @@ tokens:
     accent: "#7A1F7A"
 ```
 
-Create the template in the folder `offers`. The command writes `templates/acme/template.yaml`, which you can then [adapt](extending-druckform.md#5-creating--overriding-templates):
+Run this command in the folder `offers` to create the template. It writes `templates/acme/template.yaml`, which you can then [adapt](extending-druckform.md#5-creating--overriding-templates):
 
 ```bash
 druck new template --name acme
@@ -1117,7 +1117,9 @@ A style file that is missing or invalid is an error in every command that uses t
 | Template | `base`, `druckform.yaml`, the document's frontmatter, `--template` |
 | Style | defaults of the kits, template, `druckform.yaml`, `--style` |
 
-Only one template is used. Styles are merged, so a stronger one replaces only the values it sets. A diagram theme file (`themeVariablesRef`) is looked up next to the style file that names it.
+Only one template is used. Styles are merged, so a stronger one replaces only the values it sets. The exceptions are `mermaid` and `plantuml` under `diagrams`: a style that has one of them replaces that whole section of the weaker style, not single values.
+
+A diagram theme file (`themeVariablesRef` or `skinRef`) that a style file names is looked up next to that style file. One that a template names is looked up in the assets folder, or next to the `--style` file if you pass one.
 
 ### Components of a project
 
@@ -1130,6 +1132,8 @@ Their names must be new:
 | a component of `base`, e.g. `callout` | Rename it, or move it into a template of the project, which then redraws `callout` |
 | a component of a kit the document uses, e.g. `finding` | Give the kit a [prefix](#prefixes), or delete the project component and redraw the kit's under [`overrides`](extending-druckform.md#58-overriding-a-kits-components) in a template |
 | a component of the document's template | Rename one of them |
+
+Names that druckform reserves are not allowed either: `document` (the page), `block:…` (Markdown elements) and the directives `raw`, `include`, `internal` and `draft`.
 
 The same goes for the `:ref` kinds they declare: a kind of druckform or of a kit in use is an error.
 
@@ -1146,3 +1150,5 @@ druck lint document.md --style style.yaml --json
 ```
 
 A `findings` array with `severity: "error"` means the document will fail to render, and `druck lint` exits non-zero. Warnings are informational and do not change the exit code unless you pass `--strict`. In multi-file documents each finding carries a `file` (relative to the root document's directory) next to `line`.
+
+If LaTeX itself fails, `druck render` reports the errors as findings and writes the full log to `<name>.druck.log`, next to where the PDF would be. The output names it as `Log: <path>`, and with `--json` it is in the field `log`.

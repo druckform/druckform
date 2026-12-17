@@ -25,7 +25,8 @@ TypeScript components of a project run when a document in it is linted or render
 folder from someone else before you use it.
 
 Short commands: `druck render offer.md` writes `offer.pdf` next to the document, and
-`druck lint offer.md` checks it. `--in` and `--out` still work.
+`druck lint offer.md` checks it. `--in` and `--out` still work, and `--out` creates missing
+folders.
 
 **Breaking changes**
 
@@ -34,6 +35,8 @@ Short commands: `druck render offer.md` writes `offer.pdf` next to the document,
 - **A document without a template renders with `base`** instead of failing.
 - **A `druckform.yaml` that already exists for another purpose is read**, also in a folder
   above the document. Rename it if druckform reports unknown keys.
+- **`render` no longer writes `<name>.log`.** Only when LaTeX fails, the log is written, to
+  `<name>.druck.log` next to where the PDF would be. The JSON has its path as `log`.
 
 **Fixes**
 
@@ -42,3 +45,10 @@ Short commands: `druck render offer.md` writes `offer.pdf` next to the document,
   trace.
 - With `--json`, console output of components goes to stderr, so it no longer mixes with the
   JSON.
+- Only the PDF is written to the output folder: no `document.pdf`, `document.log` or
+  `<name>.log`, which could replace files of yours. If the PDF's path is a link, the link is
+  replaced and the file behind it stays as it is.
+- An `--out` that leads to the document, also through a link, or that names a folder is an
+  error.
+- Errors of `druck new` come without a stack trace. In a project, `druck new component`
+  refuses the name of a component of `base`.

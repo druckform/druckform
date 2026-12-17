@@ -51,7 +51,7 @@ That puts the `druck` (and `druckform`) binary on your `PATH`. Render a document
 druck render document.md      # writes document.pdf next to it
 ```
 
-`--template`, `--style` and `--out` change the template, the style and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/authoring.md#projects).
+`--template`, `--style`, `--assets` and `--out` change the template, the style, the folder of the images and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/authoring.md#projects).
 
 This route requires Node.js ≥ 22. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
 

@@ -119,7 +119,7 @@ The Docker image defaults to `ghcr.io/druckform/druckform:<cli-version>` (the in
 
 In `auto` mode, a boot report (which of `tectonic`/`rsvg-convert`/`mmdc`/`java` were found, their resolved paths, and which engine was picked) is printed to **stderr**. This keeps `--json` output on stdout machine-readable even when the auto-probe runs.
 
-**Identity mounts:** when relaying to Docker, druckform bind-mounts the current working directory, the parent directories of the document, `--out` and `--style`, the `--assets` directory, the project folder and the folder of the project's style file, and `DRUCKFORM_TEMPLATES_DIR` (if set) at the **same absolute path** inside the container as outside, and runs with the current directory as `-w` (working directory). Relative paths on the command line and in `druckform.yaml` therefore resolve the same way whether the render happens locally or in the container; no path rewriting needed.
+**Identity mounts:** when relaying to Docker, druckform bind-mounts the current working directory, the parent directories of the document, `--out` and `--style`, the `--assets` directory, the project folder and the folder of the project's style file (if it exists), and `DRUCKFORM_TEMPLATES_DIR` (if set) at the **same absolute path** inside the container as outside, and runs with the current directory as `-w` (working directory). Relative paths on the command line and in `druckform.yaml` therefore resolve the same way whether the render happens locally or in the container; no path rewriting needed.
 
 This engine selection applies **only** to `render` and `preview-component`. All other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
@@ -256,7 +256,7 @@ Alice -> Bob: Hello
 ```
 ````
 
-PlantUML skins: put a `.puml` file in `assets/` and reference it from `style.yaml` via `diagrams.plantuml.skinRef`.
+PlantUML skins: put a `.puml` file next to `style.yaml` and reference it there via `diagrams.plantuml.skinRef`.
 
 **Mermaid labels are plain text.** druckform sets `htmlLabels:false`, because the
 SVG→PDF step (`rsvg-convert`/librsvg) cannot render the HTML that Mermaid emits in
@@ -516,7 +516,7 @@ tokens:
     margin: "2.5cm"             # all four sides; per-side top/bottom/left/right override it
 diagrams:                       # optional
   mermaid:  { theme: "neutral" }
-  plantuml: { skinRef: "skin.puml" }   # path relative to assets/
+  plantuml: { skinRef: "skin.puml" }   # path relative to this file
 ```
 
 `tokens` is required. `diagrams` is optional. Colors must be `#RRGGBB`.
@@ -1644,10 +1644,10 @@ interface TemplatesContract  { schemaVersion: "1"; templates: Array<{ name; exte
 interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[] }>; error? }
 interface ComponentsContract { schemaVersion: "1"; template: string; components: Array<{ name; description; params; acceptsChildren; example?; source?: string; acceptsElement: boolean; form: "inline" | "leaf" | "container"; contractVersion: string; defaults; ref?: string; kit?: string }>; error? }
 interface LintContract       { schemaVersion: "1"; ok: boolean; findings: Finding[]; project?: string }
-interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; project?: string }
+interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; log?: string; project?: string }
 ```
 
-`error` (`{ summary; findings: Finding[] }`) is set when the templates or kits can't be loaded; the list is then empty. `project` is the path of the `druckform.yaml` that `lint` or `render` used. In `ComponentsContract`, `ref` is the component's reference type and `kit` the full name of the kit it comes from.
+`error` (`{ summary; findings: Finding[] }`) is set when the templates or kits can't be loaded; the list is then empty. `project` is the path of the `druckform.yaml` that `lint` or `render` used. `log` is the path of the LaTeX log, written only when LaTeX fails. In `ComponentsContract`, `ref` is the component's reference type and `kit` the full name of the kit it comes from.
 
 SDK surface importable from `@druckform/core` (for TS components):
 

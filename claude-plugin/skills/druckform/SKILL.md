@@ -291,7 +291,7 @@ Alice -> Bob: Hello
 ```
 ````
 
-Place any `.puml` skin files in `assets/` and reference them in `style.yaml` via `diagrams.plantuml.skinRef`.
+Place any `.puml` skin files next to `style.yaml` and reference them there via `diagrams.plantuml.skinRef`.
 
 ## Code
 
@@ -359,7 +359,7 @@ tokens:
     margin: "2.5cm"
 diagrams:
   mermaid:  { theme: "neutral" }
-  plantuml: { skinRef: "skin.puml" }  # path relative to assets/
+  plantuml: { skinRef: "skin.puml" }  # path relative to this file
 ```
 
 All color values must be `#RRGGBB` (6 hex digits). The `tokens` block is required. `diagrams` is optional. `page` is optional; `size` defaults to `a4` — bundled templates render US Letter only if you explicitly set `size: letter`. `margin` sets all four sides; per-side `top`/`bottom`/`left`/`right` override it individually. Page setup compiles to `\geometry{…}`; a custom `document` shell override must call `\geometry{...}` too, never `\usepackage[...]{geometry}` (LaTeX's "Option clash" — `druck doctor` reports it).
@@ -374,6 +374,6 @@ Common errors:
 - Missing required param → `druck lint` catches this before LaTeX runs
 - Unknown component name → `druck lint` reports it as an error finding, and names the kit to add to `use:` if one has it
 - Unknown reference type in `:ref{kind=…}` → error that lists the valid kinds
-- LaTeX compile failure → `druck render` returns findings attributed to source lines
+- LaTeX compile failure → `druck render` returns findings attributed to source lines. If they are not enough, read the full log in `<name>.druck.log` next to where the PDF would be (`log` in the JSON)
 
 Always run `druck lint` before `druck render` to catch authoring errors cheaply.
