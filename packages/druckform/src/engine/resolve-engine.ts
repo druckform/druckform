@@ -1,4 +1,4 @@
-import { type ToolStatus, probeTools } from "./probe-tools.js";
+import { probeTools, type ToolStatus } from "./probe-tools.js";
 
 export type EngineMode = "local" | "docker" | "auto";
 export type Engine = "local" | "docker";

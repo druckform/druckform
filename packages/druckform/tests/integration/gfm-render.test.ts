@@ -1,5 +1,5 @@
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { composeDocument } from "../../src/latex/composer.js";
 import { parseDocument } from "../../src/parse/parser.js";
 import type { StyleConfig } from "../../src/sdk/types.js";

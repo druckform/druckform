@@ -1,4 +1,4 @@
-import { type Component, type RenderCtx, escapeTeX } from "@druckform/core";
+import { type Component, escapeTeX, type RenderCtx } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({

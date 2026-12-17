@@ -29,7 +29,10 @@
     "druck": "./dist/cli.js",
     "druckform": "./dist/cli.js"
   },
-  "files": ["dist", "templates"],
+  "files": [
+    "dist",
+    "templates"
+  ],
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",

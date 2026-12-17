@@ -16,7 +16,7 @@ const EXPLICIT_ID = /\s*\{#([^\s{}]+)\}\s*$/;
 /** Splits a trailing `{#id}` off a heading's inline tokens, mutating the last text token; returns the id or undefined. */
 export function takeExplicitId(inline: Token): string | undefined {
   const last = inline.children?.[inline.children.length - 1];
-  if (!last || last.type !== "text") return undefined;
+  if (last?.type !== "text") return undefined;
   const m = EXPLICIT_ID.exec(last.content);
   if (!m) return undefined;
   last.content = last.content.slice(0, m.index);

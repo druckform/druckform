@@ -1,6 +1,6 @@
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
-import { INLINE_LANG_RE, codeOptions, parseFenceInfo } from "../code/attrs.js";
+import { codeOptions, INLINE_LANG_RE, parseFenceInfo } from "../code/attrs.js";
 import { highlightBlock, highlightInline } from "../code/highlight.js";
 import { resolveLanguage } from "../code/languages.js";
 import {
@@ -275,7 +275,7 @@ function renderTable(
 
 /** Inline LaTeX of one inline token (a table cell, a caption). */
 export function renderInline(token: Token | undefined, opts: EmitOpts): string {
-  if (!token || !token.children) return token ? escapeTeX(token.content) : "";
+  if (!token?.children) return token ? escapeTeX(token.content) : "";
   return renderInlineChildren(token.children, opts);
 }
 
@@ -325,7 +325,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
           ? renderInlineChildren(c.children, { ...opts, plainTerms: plain })
           : "";
         const entry = opts.template.components[name];
-        if (!entry || entry.def.meta.form !== "inline") {
+        if (entry?.def.meta.form !== "inline") {
           throw new Error(
             `Unknown inline component ':${name}' — no registered component with form "inline" in template '${opts.template.name}'.`,
           );

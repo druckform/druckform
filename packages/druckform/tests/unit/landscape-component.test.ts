@@ -1,6 +1,6 @@
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ENGINE_CORE, composeDocument } from "../../src/latex/composer.js";
+import { composeDocument, ENGINE_CORE } from "../../src/latex/composer.js";
 import { parseMarkdownString } from "../../src/parse/parser.js";
 import type { ResolvedTemplate, StyleConfig } from "../../src/sdk/types.js";
 import { loadAllTemplates } from "../../src/template/loader.js";

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ENGINE_CORE } from "../../src/latex/composer.js";
 import {
-  LANGS,
   documentSettings,
   engineCore,
+  LANGS,
   numberingPreamble,
 } from "../../src/latex/document-settings.js";
 

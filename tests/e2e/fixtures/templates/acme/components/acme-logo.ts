@@ -1,4 +1,4 @@
-import { type RenderCtx, escapeTeX } from "@druckform/core";
+import { escapeTeX, type RenderCtx } from "@druckform/core";
 import { z } from "zod";
 
 // Auto-discovered: the filename stem (`acme-logo`) must equal meta.name.

@@ -7,8 +7,8 @@ import { CODE_PREAMBLE } from "../code/preamble.js";
 import { codeFileElement } from "../code/source.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
-import { collectTermUses, countGlossaries, glossaryKey } from "../parse/glossary-usage.js";
 import { loadGlossary } from "../parse/glossary.js";
+import { collectTermUses, countGlossaries, glossaryKey } from "../parse/glossary-usage.js";
 import {
   isHidden,
   isTodoDirective,

@@ -1,7 +1,7 @@
-import { FAILSAFE_SCHEMA, boolCoreTag, nullCoreTag } from "js-yaml";
+import { boolCoreTag, FAILSAFE_SCHEMA, nullCoreTag } from "js-yaml";
 import type { Finding, FrontmatterSpec, FrontmatterValue } from "../sdk/types.js";
 import { DocumentError } from "./document-error.js";
-import { YAMLException, loadYaml } from "./yaml.js";
+import { loadYaml, YAMLException } from "./yaml.js";
 
 /** Returns an error finding for each required frontmatter key that is missing. */
 export function validateFrontmatter(

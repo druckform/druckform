@@ -10,6 +10,6 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement | DocumentLayout,
 ): string {
-  if (!element || element.kind !== "document") return "NO-DOC";
+  if (element?.kind !== "document") return "NO-DOC";
   return `KIND:${element.kind} STYLE:${element.stylePreamble}`;
 }

@@ -17,6 +17,7 @@ describe("external-template TS component loading", () => {
       "export const schema = z.object({ label: z.string() });",
       'export const meta = { name: "ext", description: "external", acceptsChildren: false };',
       "export function render(params) {",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: source code of the generated component
       "  return `\\\\textbf{${escapeTeX(params.label)}}`;",
       "}",
     ].join("\n");

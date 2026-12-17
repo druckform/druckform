@@ -10,6 +10,6 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "table") return "";
+  if (element?.kind !== "table") return "";
   return `%FANCYTABLE rows=${element.rows.length}`;
 }

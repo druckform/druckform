@@ -23,7 +23,7 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "heading") return children;
+  if (element?.kind !== "heading") return children;
   const cmd = CMDS[element.level - 1] ?? "paragraph";
   const label = element.id ? `\\label{${element.id}}` : "";
   return `\\${cmd}{${children}}${label}`;

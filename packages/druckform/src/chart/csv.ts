@@ -1,6 +1,5 @@
 export type CsvResult =
-  | { header: string[]; rows: string[][]; rowLines: number[] }
-  | { error: string; line: number };
+  { header: string[]; rows: string[][]; rowLines: number[] } | { error: string; line: number };
 
 /** Fields of one CSV line, or undefined when a quoted field is not closed on that line. */
 function splitLine(line: string, delim: string): string[] | undefined {

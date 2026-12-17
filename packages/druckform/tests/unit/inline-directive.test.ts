@@ -59,7 +59,7 @@ describe("inline directive parsing", () => {
     const { markdown } = await import("../../src/latex/md-to-latex.js");
     const [inline] = markdown.parseInline("a :outer[x :inner[y] z] b", {});
     const d = inline?.children?.find((t) => t.type === "directive_inline");
-    expect((d?.meta as { content: string }).content).toBe("x :inner[y] z");
+    expect((d?.meta as { content: string } | undefined)?.content).toBe("x :inner[y] z");
   });
 
   it("parses a directive inside link text", async () => {

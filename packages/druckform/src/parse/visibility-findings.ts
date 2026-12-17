@@ -5,8 +5,8 @@ import type { ASTNode, Finding, ParsedDocument, ProfileInfo } from "../sdk/types
 import { DocumentError } from "./document-error.js";
 import { type Location, walkInline } from "./inline-walk.js";
 import {
-  type ComponentMap,
   assertValidAudience,
+  type ComponentMap,
   filterVisible,
   isHidden,
   isTodoDirective,

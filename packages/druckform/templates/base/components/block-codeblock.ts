@@ -34,7 +34,7 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "codeblock") return "";
+  if (element?.kind !== "codeblock") return "";
   const attrs = element.attrs ?? { highlight: [], numbers: false, firstLine: 1 };
   const opts = [
     "commandchars=\\\\\\{\\}",

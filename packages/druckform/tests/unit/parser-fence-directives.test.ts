@@ -2,8 +2,8 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { composeDocument } from "../../src/latex/composer.js";
 import { parseMarkdownString } from "../../src/parse/parser.js";
-import { visibilityFindings } from "../../src/parse/visibility-findings.js";
 import { filterVisible } from "../../src/parse/visibility.js";
+import { visibilityFindings } from "../../src/parse/visibility-findings.js";
 import type {
   ProfileInfo,
   ResolvedTemplate,

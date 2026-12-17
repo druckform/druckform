@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { composeDocument } from "../../src/latex/composer.js";
 import { parseDocument, parseMarkdownString } from "../../src/parse/parser.js";
 import { filterVisible } from "../../src/parse/visibility.js";
-import type { ParsedDocument } from "../../src/sdk/types.js";
 import type {
+  ParsedDocument,
   ResolvedComponentEntry,
   ResolvedTemplate,
   StyleConfig,

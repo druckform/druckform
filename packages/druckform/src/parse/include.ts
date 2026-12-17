@@ -6,9 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ASTNode, Finding } from "../sdk/types.js";
 import {
-  FENCE_OPEN_RE,
   closesContainer,
   closesFence,
+  FENCE_OPEN_RE,
   rawOpenLength,
   stripHtmlComments,
 } from "./comments.js";

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Finding, FrontmatterValue } from "../sdk/types.js";
 import { FRONTMATTER_SCHEMA } from "./frontmatter.js";
-import { type YAMLException, loadYaml } from "./yaml.js";
+import { loadYaml, type YAMLException } from "./yaml.js";
 
 export interface GlossaryDefinition {
   definition: string;

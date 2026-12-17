@@ -1,12 +1,11 @@
+// We test against a fixture YAML — create it inline using a temp approach
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadDeclarativeComponent } from "../../src/component/declarative.js";
 import type { RenderCtx } from "../../src/sdk/types.js";
 import { colorName } from "../../src/style/compiler.js";
-
-// We test against a fixture YAML — create it inline using a temp approach
-import fs from "node:fs";
-import os from "node:os";
 
 function makeTempYaml(content: string): string {
   const tmp = path.join(os.tmpdir(), `test-comp-${Date.now()}.component.yaml`);

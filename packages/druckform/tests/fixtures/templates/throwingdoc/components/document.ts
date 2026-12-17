@@ -15,7 +15,7 @@ export function render(
   ctx: RenderCtx,
   el?: BlockElement | DocumentLayout,
 ): string {
-  if (!el || el.kind !== "document") return "";
+  if (el?.kind !== "document") return "";
   // Normal authoring pattern: read a frontmatter field.
   // The probe passes ctx.frontmatter={}, so title is undefined → toUpperCase() throws.
   const title = (ctx.frontmatter.title as string).toUpperCase();

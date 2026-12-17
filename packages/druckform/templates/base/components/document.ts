@@ -1,4 +1,4 @@
-import { type BlockElement, type DocumentLayout, type RenderCtx, escapeTeX } from "@druckform/core";
+import { type BlockElement, type DocumentLayout, escapeTeX, type RenderCtx } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({});
@@ -60,7 +60,7 @@ export function render(
   ctx: RenderCtx,
   element?: BlockElement | DocumentLayout,
 ): string {
-  if (!element || element.kind !== "document") return "DRUCKFORM_BODY";
+  if (element?.kind !== "document") return "DRUCKFORM_BODY";
   const fm = ctx.frontmatter ?? {};
   const toc = fm.toc === "true" ? ["\\tableofcontents", "\\clearpage"] : [];
   return [

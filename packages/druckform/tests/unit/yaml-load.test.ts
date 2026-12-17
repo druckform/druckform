@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FRONTMATTER_SCHEMA } from "../../src/parse/frontmatter.js";
-import { YAMLException, loadYaml } from "../../src/parse/yaml.js";
+import { loadYaml, YAMLException } from "../../src/parse/yaml.js";
 
 describe("loadYaml", () => {
   it("reads one document", () => {

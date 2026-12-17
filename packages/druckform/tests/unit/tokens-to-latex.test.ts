@@ -2,7 +2,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildGlossaryView } from "../../src/latex/glossary-view.js";
 import { mdToLatex } from "../../src/latex/md-to-latex.js";
-import { type EmitOpts, classifyLink } from "../../src/latex/tokens-to-latex.js";
+import { classifyLink, type EmitOpts } from "../../src/latex/tokens-to-latex.js";
 import { glossaryKey } from "../../src/parse/glossary-usage.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";

@@ -1,9 +1,7 @@
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { lintCommand } from "../../src/commands/lint.js";
-
 // Capture stdout/stderr for --json assertions
-import { vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { lintCommand } from "../../src/commands/lint.js";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
 

@@ -16,8 +16,8 @@ import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
 import { tableFindings } from "../parse/table-findings.js";
-import { visibilityFindings } from "../parse/visibility-findings.js";
 import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
+import { visibilityFindings } from "../parse/visibility-findings.js";
 import type {
   Finding,
   ParsedDocument,
