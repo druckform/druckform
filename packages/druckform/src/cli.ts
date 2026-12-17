@@ -2,6 +2,7 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { componentsCommand } from "./commands/components.js";
 import { doctorCommand } from "./commands/doctor.js";
+import { inputPath, renderPaths } from "./commands/document-args.js";
 import { keepStdoutForJson } from "./commands/json-stdout.js";
 import { kitListCommand } from "./commands/kit-list.js";
 import { lintCommand } from "./commands/lint.js";
@@ -64,12 +65,13 @@ yargs(hideBin(process.argv))
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
   )
   .command(
-    "lint",
+    "lint [document]",
     "Validate a document against its template",
     (y) =>
       y
+        .positional("document", { type: "string", describe: "The Markdown document" })
         .option("template", { alias: "t", type: "string" })
-        .option("in", { type: "string", demandOption: true })
+        .option("in", { type: "string", describe: "The document, as an option" })
         .option("style", { type: "string" })
         .option("json", { type: "boolean", default: false })
         .option("strict", {
@@ -90,13 +92,24 @@ yargs(hideBin(process.argv))
           type: "boolean",
           default: false,
           describe: "Do not fail the client profile on open todos",
+        })
+        .check((argv) => {
+          inputPath(argv, "lint");
+          return true;
         }),
     async (argv) => {
-      await lintCommand(argv.template, argv.in, argv.style, argv.json, argv.strict, {
-        ...(argv.profile !== undefined && { profile: argv.profile }),
-        ...(argv.includeDrafts !== undefined && { includeDrafts: argv.includeDrafts }),
-        allowTodos: argv.allowTodos,
-      });
+      await lintCommand(
+        argv.template,
+        inputPath(argv, "lint"),
+        argv.style,
+        argv.json,
+        argv.strict,
+        {
+          ...(argv.profile !== undefined && { profile: argv.profile }),
+          ...(argv.includeDrafts !== undefined && { includeDrafts: argv.includeDrafts }),
+          allowTodos: argv.allowTodos,
+        },
+      );
     },
   )
   .command(
@@ -112,15 +125,22 @@ yargs(hideBin(process.argv))
     },
   )
   .command(
-    "render",
+    "render [document]",
     "Render a document to PDF (produce a Druckform)",
     (y) =>
       y
+        .positional("document", { type: "string", describe: "The Markdown document" })
         .option("template", { alias: "t", type: "string" })
         .option("style", { type: "string" })
-        .option("in", { type: "string", demandOption: true })
-        .option("assets", { type: "string", default: "." })
-        .option("out", { type: "string", demandOption: true })
+        .option("in", { type: "string", describe: "The document, as an option" })
+        .option("assets", {
+          type: "string",
+          describe: "Folder of the images (default: the document's folder)",
+        })
+        .option("out", {
+          type: "string",
+          describe: "The PDF to write (default: the document's name with .pdf)",
+        })
         .option("json", { type: "boolean", default: false })
         .option("profile", {
           type: "string",
@@ -130,14 +150,19 @@ yargs(hideBin(process.argv))
         .option("include-drafts", {
           type: "boolean",
           describe: "Include draft content (default: frontmatter 'drafts', else off)",
+        })
+        .check((argv) => {
+          renderPaths(argv);
+          return true;
         }),
     async (argv) => {
+      const paths = renderPaths(argv);
       await runWithEngine({
         engineFlag: argv.engine,
         rawArgs: hideBin(process.argv),
-        paths: { in: argv.in, out: argv.out, assets: argv.assets, style: argv.style },
+        paths: { ...paths, style: argv.style },
         local: () =>
-          renderCommand(argv.template, argv.style, argv.in, argv.assets, argv.out, argv.json, {
+          renderCommand(argv.template, argv.style, paths.in, paths.assets, paths.out, argv.json, {
             ...(argv.profile !== undefined && { profile: argv.profile }),
             ...(argv.includeDrafts !== undefined && { includeDrafts: argv.includeDrafts }),
           }),
