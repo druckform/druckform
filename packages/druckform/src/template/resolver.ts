@@ -276,7 +276,7 @@ export async function resolveTemplate(
     }
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
-      if (kitLayer) assertNotKitComponent(kitLayer, tplName, compName);
+      if (kitLayer) assertNotKitComponent(kitLayer, tplName, compName, override);
       if (override === null) {
         if (baseComponentNames.has(compName)) {
           throw new Error(

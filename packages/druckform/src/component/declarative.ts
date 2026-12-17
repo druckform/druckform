@@ -90,9 +90,12 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     }
 
     // Label slot: the component's own label for its `id` param (raw, already sanitised).
-    if (spec.ref !== undefined) {
+    // The type may come from the component this one overrides, so `spec.ref` can be absent;
+    // `ctx.label` throws when there is none. A param named `label` was filled above.
+    if (output.includes("{{label}}")) {
       const id = (validated as Record<string, string | undefined>).id;
-      if (id !== undefined) output = output.replaceAll("{{label}}", ctx.label(id));
+      const label = Object.hasOwn(spec.params, "label") ? "" : ctx.label(id ?? "");
+      output = output.replaceAll("{{label}}", id === undefined ? "" : label);
     }
 
     // Replace children slot

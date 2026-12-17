@@ -31,6 +31,7 @@ import type {
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
+import { missingRefType } from "../template/ref-type.js";
 import {
   documentSettings,
   engineCore,
@@ -152,7 +153,7 @@ export function composeDocument(
       label: (id: string) => {
         if (entry.refType === undefined) {
           throw new Error(
-            `Component '${entry.def.meta.name}' does not declare a reference type (set meta.ref, or ref: in YAML) but asked for a label`,
+            `Component '${entry.def.meta.name}' cannot write a label: ${missingRefType(entry)}.`,
           );
         }
         return `${entry.refType}:${sanitizeLabelId(id)}`;

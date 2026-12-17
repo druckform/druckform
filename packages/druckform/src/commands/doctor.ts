@@ -3,7 +3,7 @@ import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { legacyUses } from "../kit/legacy.js";
 import { findKit } from "../kit/loader.js";
-import { KitClashError, OwnEntryClashError } from "../kit/merge.js";
+import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
 import { type KitUse, parseUseOption } from "../kit/use.js";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
@@ -20,6 +20,7 @@ import type {
 } from "../sdk/types.js";
 import { colorName } from "../style/compiler.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
+import { missingRefType } from "../template/ref-type.js";
 import { linearize, resolveTemplate } from "../template/resolver.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
@@ -27,7 +28,6 @@ interface DeclYaml {
   name: string;
   params?: Record<string, { type?: string }>;
   slots?: { children?: boolean };
-  ref?: string;
   emits?: string;
 }
 
@@ -90,10 +90,25 @@ function checkDeclarativeSlots(resolved: ResolvedTemplate, findings: Finding[]):
     const acceptsChildren = spec.slots?.children === true;
     for (const m of emits.matchAll(/\{\{([^{}]+)\}\}/g)) {
       const slot = (m[1] ?? "").trim();
+      if (slot === "label" && !params.has("label")) {
+        const problem =
+          entry.refType === undefined
+            ? missingRefType(entry)
+            : params.has("id")
+              ? undefined
+              : "it has no param 'id' to build the label from";
+        if (problem) {
+          findings.push({
+            severity: "error",
+            component: name,
+            message: `cannot fill '{{label}}': ${problem}`,
+          });
+        }
+        continue;
+      }
       const ok =
         params.has(slot) ||
         (slot === "children" && acceptsChildren) ||
-        (slot === "label" && spec.ref !== undefined && params.has("id")) ||
         slot.startsWith("fm.") ||
         (name === "document" && DOCUMENT_SLOTS.has(slot));
       if (!ok) {
@@ -388,12 +403,32 @@ function checkResolved(resolved: ResolvedTemplate, findings: Finding[]): void {
   checkOverrideCompat(resolved, findings);
 }
 
+/** Findings, and the template they are about when it could be resolved. */
+interface Check {
+  findings: Finding[];
+  resolved?: ResolvedTemplate;
+}
+
+/** What is wrong with the template together with the kits it overrides or activates. */
+async function checkWithOwnKits(template: string, opts: { kitDirs?: string[] }): Promise<Check> {
+  const findings: Finding[] = [];
+  try {
+    const catalog = loadCatalog(opts);
+    const kits = kitsToCheck(template, catalog, findings);
+    const resolved = await resolveWithKits(template, catalog, kits);
+    checkResolved(resolved, findings);
+    return { findings, resolved };
+  } catch (err) {
+    return { findings: [...findings, resolveErrorFinding(err)] };
+  }
+}
+
 /** What is wrong with the template when a document uses exactly the kits in `use`. */
-async function findingsWithUse(
+async function checkWithUse(
   template: string,
   use: string,
   opts: { kitDirs?: string[] },
-): Promise<Finding[]> {
+): Promise<Check> {
   try {
     const { templates, kits } = loadCatalog(opts);
     const resolved = await resolveTemplate(template, templates, {
@@ -402,10 +437,17 @@ async function findingsWithUse(
     });
     const findings = [...resolved.warnings];
     checkResolved(resolved, findings);
-    return findings;
+    return { findings, resolved };
   } catch (err) {
-    return [resolveErrorFinding(err)];
+    return { findings: [resolveErrorFinding(err)] };
   }
+}
+
+/** Equal for one problem found in two checks, also when they give its kit different prefixes. */
+function problemKey({ component, message }: Finding, resolved: ResolvedTemplate | undefined) {
+  const kit = resolved?.components[component]?.kit;
+  const ref = resolved?.kits.find((k) => k.name === kit);
+  return JSON.stringify([kit, ref ? withoutPrefix(ref, component) : component, message]);
 }
 
 export async function doctorCommand(
@@ -413,24 +455,12 @@ export async function doctorCommand(
   json: boolean,
   opts: { use?: string; kitDirs?: string[] } = {},
 ): Promise<void> {
-  const findings: Finding[] = [];
-
-  try {
-    const catalog = loadCatalog(opts);
-    const kits = kitsToCheck(template, catalog, findings);
-    checkResolved(await resolveWithKits(template, catalog, kits), findings);
-  } catch (err) {
-    findings.push({
-      severity: "error",
-      component: "template",
-      message: err instanceof Error ? err.message : String(err),
-    });
-  }
+  const { findings, resolved } = await checkWithOwnKits(template, opts);
 
   if (opts.use !== undefined) {
-    const seen = new Set(findings.map((f) => `${f.component}: ${f.message}`));
-    const more = await findingsWithUse(template, opts.use, opts);
-    findings.push(...more.filter((f) => !seen.has(`${f.component}: ${f.message}`)));
+    const seen = new Set(findings.map((f) => problemKey(f, resolved)));
+    const more = await checkWithUse(template, opts.use, opts);
+    findings.push(...more.findings.filter((f) => !seen.has(problemKey(f, more.resolved))));
   }
 
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };

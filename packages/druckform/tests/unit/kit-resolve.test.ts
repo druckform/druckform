@@ -357,6 +357,43 @@ describe("kits and the template", () => {
     );
   });
 
+  it("says that a kit's component cannot be removed", async () => {
+    writeTemplate("components: { finding: null }");
+    const error = (await resolve("mine", [ALPHA]).catch((e: Error) => e)) as Error;
+    expect(error.message).toMatch(
+      /'mine' cannot remove 'finding'.*active kit '@fixture\/alpha-kit'/,
+    );
+    expect(error.message).not.toContain("To keep both");
+  });
+
+  it.each([
+    ["extends: finding, defaults: { title: x }", '{ defaults: { "title": "x" } }'],
+    [
+      "extends: alpha.finding, defaults: { title: x }, description: D",
+      '{ defaults: { "title": "x" }, description: "D" }',
+    ],
+    ["extends: base.finding, example: E", '{ example: "E" }'],
+    ["extends: finding", "{ defaults: { <param>: <value> } }"],
+  ])("shows the same change under overrides for an entry with %s", async (entry, shown) => {
+    writeTemplate(`components: { finding: { ${entry} } }`);
+    for (const [use, name] of [
+      [ALPHA, "finding"],
+      [{ ...ALPHA, prefix: "p" }, "p-finding"],
+    ] as const) {
+      writeTemplate(`components: { ${name}: { ${entry} } }`);
+      const error = (await resolve("mine", [use]).catch((e: Error) => e)) as Error;
+      expect(error.message).toContain(`overrides: { "@fixture/alpha-kit": { finding: ${shown} } }`);
+      expect(error.message).not.toContain("source:");
+    }
+  });
+
+  it("shows the source form when the entry extends another component", async () => {
+    writeTemplate("components: { finding: { extends: base.callout, defaults: { title: x } } }");
+    await expect(resolve("mine", [ALPHA])).rejects.toThrow(
+      /To redraw it.*finding: \{ source: components\/finding.ts \}/,
+    );
+  });
+
   it("the overrides hint uses the component's name without the prefix", async () => {
     writeTemplate("", { "components/b-finding.component.yaml": componentYaml("b-finding") });
     await expect(resolve("mine", [BETA_B])).rejects.toThrow(

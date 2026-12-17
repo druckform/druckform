@@ -151,6 +151,66 @@ describe("overrides with a source", () => {
   });
 });
 
+describe("{{label}} in an override", () => {
+  const noRef = (yaml: string) => yaml.replace("ref: finding\n", "");
+  const BLOCK = ':::finding{id="F 1" title="T"}\nx\n:::';
+
+  it("uses the kit's reference type when the file declares none", async () => {
+    writeOverrides(ALPHA.kit, SOURCE, {
+      "components/finding.yaml": noRef(findingYaml("mineFinding")),
+    });
+    expect(compose(await resolve("mine", [ALPHA]), BLOCK)).toContain("\\label{finding:F-1}");
+    const prefixed = await resolve("mine", [{ ...ALPHA, prefix: "p" }]);
+    expect(compose(prefixed, BLOCK.replace("finding", "p-finding"))).toContain(
+      "\\label{p-finding:F-1}",
+    );
+  });
+
+  it.each([
+    ["no ref", noRef(findingYaml("mineFinding"))],
+    ["its own ref", findingYaml("mineFinding")],
+  ])("is an error when the kit's component has no type and the file has %s", async (_c, file) => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "components/finding.component.yaml": componentYaml("finding"),
+    });
+    writeOverrides("@x/kit", SOURCE, { "components/finding.yaml": file });
+    const resolved = await resolve("mine", [X]);
+    expect(() => compose(resolved, BLOCK)).toThrow(
+      /'finding'.*the original component of kit '@x\/kit' has no reference type/,
+    );
+  });
+
+  it("is empty without an id, and never printed as written", async () => {
+    const optional = noRef(findingYaml("mineFinding")).replace(
+      "id: { type: string, required: true }",
+      "id: { type: string }",
+    );
+    writeOverrides(ALPHA.kit, SOURCE, { "components/finding.yaml": optional });
+    const tex = compose(await resolve("mine", [ALPHA]), ':::finding{title="T"}\nx\n:::');
+    expect(tex).toContain("\\mineFinding{T}\\label{}");
+  });
+
+  it("is the component's own param when it declares one named label", async () => {
+    writeFiles(path.join(templatesDir, "mine"), {
+      "template.yaml": "name: mine\nextends: base\n",
+      "components/tag.component.yaml":
+        "name: tag\ndescription: d\nparams: { label: { type: string } }\nform: leaf\nemits: 'TAG({{label}})'\n",
+    });
+    const resolved = await resolve("mine");
+    expect(compose(resolved, "::tag{label=a}")).toContain("TAG(a)");
+    expect(compose(resolved, "::tag")).toContain("TAG()");
+  });
+
+  it("is an error in a component without a reference type", async () => {
+    writeFiles(path.join(templatesDir, "mine"), {
+      "template.yaml": "name: mine\nextends: base\n",
+      "components/finding.component.yaml": noRef(findingYaml("mineFinding")),
+    });
+    const resolved = await resolve("mine");
+    expect(() => compose(resolved, BLOCK)).toThrow(/'finding'.*does not declare a reference type/);
+  });
+});
+
 describe("overrides with defaults only", () => {
   it("keeps the kit's file", async () => {
     writeOverrides(BETA.kit, "{ finding: { defaults: { title: Mine } } }");

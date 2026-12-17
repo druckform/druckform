@@ -319,10 +319,13 @@ describe("druck doctor: overrides", () => {
     });
   }
 
-  async function doctor(): Promise<{ findings: Finding[]; exits: number[] }> {
+  async function doctor(use?: string): Promise<{ findings: Finding[]; exits: number[] }> {
     const { writes, exits, restore } = capture();
     try {
-      await doctorCommand("mine", true, { kitDirs: [FIXTURE_KITS, path.join(root, "kits")] });
+      await doctorCommand("mine", true, {
+        kitDirs: [FIXTURE_KITS, path.join(root, "kits")],
+        ...(use !== undefined ? { use } : {}),
+      });
     } catch (err) {
       if (exits.length === 0) throw err;
     } finally {
@@ -414,7 +417,7 @@ describe("druck doctor: overrides", () => {
         writeTemplate(overrideFinding(...kits), files);
         const { findings, exits } = await doctor();
         expect(findings).toHaveLength(1);
-        expect(findings[0]).toMatchObject({ severity: "error", component: "template" });
+        expect(findings[0]).toMatchObject({ severity: "error", component: "use" });
         expect(findings[0]?.message).toMatch(
           new RegExp(`'mine' has its own entry for '${name}'.*active kit`),
         );
@@ -540,6 +543,69 @@ export const render = () => "x";
     expect(findings).toHaveLength(1);
     expect(findings[0]?.message).toContain("@fixture/beta-kit has no component 'nope'");
   });
+
+  it("reports one problem once when --use names the kit as well", async () => {
+    const files = {
+      "f.yaml": finding(PARAMS),
+      "components/finding.component.yaml": finding(PARAMS),
+    };
+    writeTemplate(overrideFinding("@fixture/beta-kit"), files);
+    expect((await doctor("@fixture/beta-kit")).findings).toEqual([
+      expect.objectContaining({
+        component: "use",
+        message: expect.stringContaining("has its own entry for 'finding'"),
+      }),
+    ]);
+  });
+
+  it("reports one problem once when the first check gave the kit a prefix", async () => {
+    writeKit(path.join(root, "kits"), "x", "@x/kit", {
+      "components/finding.component.yaml": finding(`${PARAMS}form: leaf\n`),
+    });
+    writeTemplate(overrideFinding("@fixture/beta-kit", "@x/kit"), { "f.yaml": finding(PARAMS) });
+    const { findings } = await doctor("@x/kit");
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toMatch(/@x\/kit.*form 'container'/);
+  });
+
+  it("reports the same mistake in another kit", async () => {
+    const broken = finding(PARAMS).replace("{{children}}", "{{nope}}");
+    for (const kit of ["x", "y"]) {
+      writeKit(path.join(root, "kits"), kit, `@${kit}/kit`, {
+        "components/finding.component.yaml": broken,
+        "components/other.component.yaml": componentYaml("other"),
+      });
+    }
+    writeTemplate('overrides: { "@x/kit": { other: { defaults: { a: b } } } }\n');
+    expect((await doctor("@y/kit")).findings).toHaveLength(2);
+    expect((await doctor("@x/kit")).findings).toHaveLength(1);
+  });
+
+  it("accepts {{label}} in an override that leaves the type to the kit", async () => {
+    const label = finding(PARAMS).replace("{{children}}", "{{children}} {{label}}");
+    writeTemplate(overrideFinding("@fixture/beta-kit"), { "f.yaml": label });
+    expect((await doctor()).findings).toEqual([]);
+  });
+
+  it.each(["", "ref: finding\n"])(
+    "reports {{label}} in an override when the kit's component has no type (file: '%s')",
+    async (ref) => {
+      writeKit(path.join(root, "kits"), "x", "@x/kit", {
+        "components/finding.component.yaml": finding(PARAMS),
+      });
+      const label = finding(PARAMS + ref).replace("{{children}}", "{{children}} {{label}}");
+      writeTemplate(overrideFinding("@x/kit"), { "f.yaml": label });
+      expect((await doctor()).findings).toEqual([
+        {
+          severity: "error",
+          component: "finding",
+          message: expect.stringContaining(
+            "the original component of kit '@x/kit' has no reference type",
+          ),
+        },
+      ]);
+    },
+  );
 
   it("reports an invalid override once", async () => {
     writeTemplate('overrides: { "@fixture/beta-kit": { finding: null } }\n');

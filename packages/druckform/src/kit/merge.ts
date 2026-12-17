@@ -1,5 +1,11 @@
 import path from "node:path";
-import type { ComponentDef, Finding, FrontmatterSpec, StyleConfig } from "../sdk/types.js";
+import type {
+  ComponentDef,
+  ComponentOverrideSpec,
+  Finding,
+  FrontmatterSpec,
+  StyleConfig,
+} from "../sdk/types.js";
 import { tokenMacro } from "../style/compiler.js";
 import { discoverComponents } from "../template/discover.js";
 import type { KitRef, MergedEntry } from "../template/merged-entry.js";
@@ -319,15 +325,55 @@ export function extendsTarget(
   );
 }
 
-/** Throws when a template registers a name that belongs to an active kit. */
-export function assertNotKitComponent(layer: KitLayer, template: string, name: string): void {
+/** A map as YAML on one line. */
+function flowMap(map: Record<string, unknown>): string {
+  const pairs = Object.entries(map).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`);
+  return `{ ${pairs.join(", ")} }`;
+}
+
+/** `spec` as an `overrides` entry, when it only refines the component `names` stand for. */
+function refinement(spec: ComponentOverrideSpec, names: string[]): string | undefined {
+  const target = spec.extends?.slice(spec.extends.lastIndexOf(".") + 1);
+  if (spec.source || (target !== undefined && !names.includes(target))) return undefined;
+  const { defaults, description, example } = spec;
+  const parts = [
+    ...(defaults ? [`defaults: ${flowMap(defaults)}`] : []),
+    ...(description !== undefined ? [`description: ${JSON.stringify(description)}`] : []),
+    ...(example !== undefined ? [`example: ${JSON.stringify(example)}`] : []),
+  ];
+  if (parts.length > 0) return `{ ${parts.join(", ")} }`;
+  return target !== undefined ? "{ defaults: { <param>: <value> } }" : undefined;
+}
+
+/**
+ * Throws when a template registers a name that belongs to an active kit. `spec` is its
+ * entry in template.yaml, absent for an auto-discovered file.
+ */
+export function assertNotKitComponent(
+  layer: KitLayer,
+  template: string,
+  name: string,
+  spec?: ComponentOverrideSpec | null,
+): void {
   const kit = layer.components.get(name)?.kit;
   if (!kit) return;
   const localName = withoutPrefix(kit, name);
+  const override = (entry: string) =>
+    `under \`overrides: { "${kit.name}": { ${localName}: ${entry} } }\` in template.yaml`;
+  const redraw = override(`{ source: components/${localName}.ts }`);
+  if (spec === null) {
+    throw new OwnEntryClashError(
+      `Template '${template}' cannot remove '${name}': it is a component of the active kit '${kit.name}', ` +
+        `and a kit's components cannot be removed. Delete the entry, or redraw the component ${redraw}.`,
+    );
+  }
+  const refined = spec && refinement(spec, [name, localName]);
   throw new OwnEntryClashError(
     `Template '${template}' has its own entry for '${name}', which is a component of the active kit '${kit.name}'. ` +
-      `To redraw it, declare it under \`overrides: { "${kit.name}": { ${localName}: { source: components/${localName}.ts } } }\` ` +
-      "in template.yaml instead. To keep both, rename the template's component or give the kit another prefix in 'use'.",
+      (refined
+        ? `To change its defaults or texts, declare it ${override(refined)} instead.`
+        : `To redraw it, declare it ${redraw} instead. ` +
+          "To keep both, rename the template's component or give the kit another prefix in 'use'."),
   );
 }
 
