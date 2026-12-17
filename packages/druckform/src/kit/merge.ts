@@ -1,11 +1,5 @@
 import path from "node:path";
-import type {
-  ComponentDef,
-  ComponentOverrideSpec,
-  Finding,
-  FrontmatterSpec,
-  StyleConfig,
-} from "../sdk/types.js";
+import type { ComponentOverrideSpec, Finding, FrontmatterSpec, StyleConfig } from "../sdk/types.js";
 import { tokenMacro } from "../style/compiler.js";
 import { discoverComponents } from "../template/discover.js";
 import type { KitRef, MergedEntry } from "../template/merged-entry.js";
@@ -17,9 +11,6 @@ export class KitClashError extends UseError {}
 
 /** A template has its own entry for a component of an active kit. */
 export class OwnEntryClashError extends UseError {}
-
-/** Types the engine and `base` write themselves. */
-export const ENGINE_REF_TYPES: readonly string[] = ["fig", "tab", "section"];
 
 /** What `base` defines; kits may add to it but not change it. */
 export interface BaseLayer {
@@ -66,7 +57,7 @@ export function withoutPrefix(kit: KitRef, name: string): string {
 }
 
 /** Tells the author how to use both kits: `first` as it is, `kit` under a new prefix. */
-function prefixHint(first: KitRef, kit: KitRef): string {
+export function prefixHint(first: KitRef, kit: KitRef): string {
   const firstEntry =
     first.prefix === undefined
       ? `"${first.name}"`
@@ -378,47 +369,4 @@ export function assertNotKitComponent(
         : `To redraw it, declare it ${redraw} instead. ` +
           "To keep both, rename the template's component or give the kit another prefix in 'use'."),
   );
-}
-
-/**
- * The reference types each kit's own component files declare, without prefix.
- * Throws when one is the engine's, or when two kits share one after prefixing.
- */
-export function collectKitRefTypes(
-  components: Iterable<{ name: string; kit: KitRef; def: ComponentDef }>,
-): Map<string, Set<string>> {
-  const declaredTypes = new Map<string, Set<string>>();
-  const owners = new Map<string, KitRef>();
-  for (const { name, kit, def } of components) {
-    const declared = def.meta.ref;
-    if (declared === undefined) continue;
-    if (ENGINE_REF_TYPES.includes(declared)) {
-      throw new UseError(
-        `Kit '${kit.name}': component '${withoutPrefix(kit, name)}' declares the reference type '${declared}', which druckform uses itself. ` +
-          "Choose another `ref`, e.g. the component's name.",
-      );
-    }
-    const type = withPrefix(kit.prefix, declared);
-    const owner = owners.get(type);
-    if (owner && owner.name !== kit.name) {
-      throw new KitClashError(
-        `Kits '${owner.name}' and '${kit.name}' both declare the reference type '${type}'. ${prefixHint(owner, kit)}`,
-      );
-    }
-    owners.set(type, kit);
-    declaredTypes.set(kit.name, (declaredTypes.get(kit.name) ?? new Set()).add(declared));
-  }
-  return declaredTypes;
-}
-
-/**
- * The default `kind` a kit wrote for an alias of `ref`, as the document names the
- * type: a type the kit declares itself carries the kit's prefix.
- */
-export function kitRefKind(
-  kit: KitRef,
-  kind: string,
-  declaredTypes: ReadonlyMap<string, ReadonlySet<string>>,
-): string {
-  return declaredTypes.get(kit.name)?.has(kind) ? withPrefix(kit.prefix, kind) : kind;
 }

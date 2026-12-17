@@ -5,15 +5,13 @@ import type { KitEntry } from "../kit/loader.js";
 import {
   assertNotKitComponent,
   buildKitLayer,
-  collectKitRefTypes,
-  ENGINE_REF_TYPES,
   extendsTarget,
   type KitLayer,
-  kitRefKind,
   kitWarnings,
   withPrefix,
 } from "../kit/merge.js";
 import { activeOverrides, readOverrides } from "../kit/overrides.js";
+import { collectKitRefTypes, ENGINE_REF_TYPES, kitRefKind } from "../kit/ref-types.js";
 import type { KitUse } from "../kit/use.js";
 import type {
   ComponentDef,
