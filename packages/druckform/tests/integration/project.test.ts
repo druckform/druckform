@@ -147,6 +147,22 @@ describe("the template of a document", () => {
     expect(marks()).toBeNull();
   });
 
+  it.each(["{ name: document }", "[document]", "[]"])("cannot be %s", async (value) => {
+    writeFiles(root, { "p/druckform.yaml": "template: project" });
+    const expected = {
+      severity: "error",
+      component: "template",
+      message: "'template' in the document's frontmatter must be the name of a template.",
+    };
+    const file = writeDoc(`template: ${value}`);
+    expect(await onlyError(file)).toEqual(expected);
+    expect(await onlyError(writeDoc(`template: ${value}`, "Text", "outside/doc.md"))).toEqual(
+      expected,
+    );
+    // -t replaces the document's value, so it is not looked at.
+    expect((await render(file, { template: "option" })).out.status).toBe("ok");
+  });
+
   it("names druckform.yaml when the project's template does not exist", async () => {
     writeFiles(root, { "p/druckform.yaml": "template: gone" });
     expect(await onlyError(writeDoc())).toEqual({

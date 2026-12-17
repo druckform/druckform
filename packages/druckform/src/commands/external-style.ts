@@ -1,15 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { DiagramThemeDirs } from "../diagram/types.js";
 import type { Project } from "../project/project.js";
 import type { StyleConfig } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { loadStyle } from "../style/validate.js";
-
-/** The folders that the theme files of each diagram language are looked up in. */
-export interface DiagramThemeDirs {
-  mermaid: string;
-  plantuml: string;
-}
 
 /** The style from outside the template. */
 export interface ExternalStyle {

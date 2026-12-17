@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { prerenderDiagrams } from "../diagram/pre-render.js";
+import { ThemeFileError } from "../diagram/theme-file.js";
+import type { DiagramThemeDirs } from "../diagram/types.js";
 import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
@@ -31,7 +33,6 @@ import type {
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
-import type { DiagramThemeDirs } from "./external-style.js";
 import { formatFinding } from "./finding-format.js";
 import {
   formatProfileLine,
@@ -91,7 +92,21 @@ async function renderToFileInner(
       ...doc,
       nodes: filterVisible(doc.nodes, effective, resolved.components),
     };
-    const diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, themeDirs);
+    let diagramMap: Awaited<ReturnType<typeof prerenderDiagrams>>;
+    try {
+      diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, themeDirs);
+    } catch (err) {
+      if (!(err instanceof ThemeFileError)) throw err;
+      return {
+        schemaVersion: "1",
+        status: "error",
+        pdf: null,
+        error: {
+          summary: err.message,
+          findings: [{ severity: "error", component: "style", message: err.message }],
+        },
+      };
+    }
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
     try {

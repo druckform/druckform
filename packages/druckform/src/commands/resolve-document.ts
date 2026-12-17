@@ -33,6 +33,13 @@ export async function resolveForDocument(
     error: { severity: "error" as const, component, message },
   });
   const { project } = catalog;
+  const written = doc.frontmatterData?.template;
+  if (!templateArg && written !== undefined && typeof written !== "string") {
+    return error(
+      "template",
+      "'template' in the document's frontmatter must be the name of a template.",
+    );
+  }
   // `||`: an empty value counts as not set.
   const ownTemplate = templateArg || doc.frontmatter.template;
   const name = ownTemplate || project?.template || "base";

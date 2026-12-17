@@ -1,8 +1,8 @@
-import type { DiagramThemeDirs } from "../commands/external-style.js";
 import type { ParsedDocument, StyleConfig } from "../sdk/types.js";
 import { parseMaxHeightFraction } from "./fence-info.js";
 import { renderMermaid } from "./mermaid.js";
 import { renderPlantUML } from "./plantuml.js";
+import type { DiagramThemeDirs } from "./types.js";
 
 const MERMAID_FENCE = /^```mermaid( [^\n]*)?\n([\s\S]*?)```$/m;
 const PLANTUML_FENCE = /^```plantuml( [^\n]*)?\n([\s\S]*?)```$/m;
