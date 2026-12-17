@@ -462,6 +462,12 @@ See clause :ref[liability]{kind=clause}.
 - A component that overrides another one and declares no type keeps the type of the original. A template's override of a kit's component always keeps the kit's type.
 - Under a kit prefix the type gets the prefix too (`kind=acme-clause`), and `ctx.label` and `{{label}}` include it. A component never writes the type itself.
 
+**Older templates.** Before reference types, components wrote labels like `\label{finding:…}` themselves, and a template added kinds with a `ref` component of its own. Now `:ref{kind=finding}` is an error unless a component declares the type. To update such a template:
+
+1. Declare the type in each component that writes a label: `meta.ref: "finding"`, or `ref: finding` in YAML.
+2. Replace the fixed label with `ctx.label(params.id)`, or `\label{{{label}}}` in YAML.
+3. Remove your own `ref` component. The one from `base` finds every declared type.
+
 `\ref` prints the number of the last `\refstepcounter`. A component without a counter has to set the printed text itself: `finding` of the consulting kit puts its id into `\@currentlabel`, so `:ref[F-01]{kind=finding}` prints `F-01`. See `kits/consulting/components/finding.ts`.
 
 ---
@@ -1241,7 +1247,7 @@ So render a document with every redrawn component as well.
 
 #### Kits in `doctor`
 
-`doctor` activates the kits that `overrides` names, so overrides are always checked. `--use` adds a second check with exactly the given kits, for example to find out whether your template and a kit fit together:
+`doctor` activates the available kits that the template names in `overrides` or in an alias (`extends: <kit>.<component>`), so both are always checked. `--use` adds a second check with exactly the given kits, for example to find out whether your template and a kit fit together:
 
 ```bash
 druck doctor --template acme --use consulting
@@ -1373,7 +1379,7 @@ components:
     defaults: { severity: critical }
 ```
 
-Such a template works only in documents that use the kit; without it the alias is an error. `druck doctor` checks the template without the kit first, so it reports that error too, also with `--use`. It passes when the template has `overrides` for the kit.
+Such a template works only in documents that use the kit; without it the alias is an error. `druck doctor` activates the kit itself, so it checks the alias but doesn't tell you that a document needs `use:`.
 
 ### 5.8 Overriding a kit's components
 

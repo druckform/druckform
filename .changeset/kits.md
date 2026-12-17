@@ -43,6 +43,13 @@ gives a warning. Use `template: base` and `use: [consulting]` instead.
   components under `components:` or with a file in `components/`.** Move replacements and
   new defaults to `overrides: { consulting: { finding: { source: … } } }`. Removing a
   component of a kit isn't possible.
+- **`:ref{kind=x}` works only when an active component declares the type `x`**, or for
+  `fig`, `tab` and `section`. Two kinds of templates need a change:
+  - A component of your own with a fixed label, e.g. `\label{finding:…}`: declare the type
+    with `meta.ref: "finding"` (in YAML `ref: finding`) and write the label with
+    `ctx.label(id)` (in YAML `\label{{{label}}}`, built from the param `id`).
+  - A `ref` component of your own with a longer `kind` list, as the guide used to advise:
+    do the same for the components it refers to, then remove your `ref`.
 - **Component contract version 3.** `RenderCtx` has two new required fields, `label` and
   `refTypes`. Only code that builds its own `RenderCtx`, such as a component test, has to
   add them.
@@ -58,3 +65,5 @@ gives a warning. Use `template: base` and `use: [consulting]` instead.
 - `druck lint` reports unknown inline components and invalid params of inline components.
   Before, only `druck render` failed on them.
 - The LaTeX preambles of components always come in the same order.
+- Slots of YAML components can have spaces: `{{ title }}`. Before, `druck doctor` accepted
+  them, but the PDF showed the slot's name.

@@ -181,6 +181,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
 - The label is `<type>:<sanitised id>`, with the kit's prefix if there is one. Never write the type into the LaTeX yourself.
 - `ctx.label` / `{{label}}` without a type is an error. An override keeps the original's type, so it needs no `ref` of its own; for a kit's component the kit's type always applies.
 - `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `kits/consulting/components/finding.ts` does.
+- **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum.
 - `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `3`).
 
 ## Template-Bundled Assets (`ctx.asset`, `ctx.templateDir`)
@@ -273,7 +274,7 @@ User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold
 | Remove a component of a parent template | `banner: null` (an error for everything in `base`) |
 | Redraw a kit's component | `overrides: { consulting: { finding: { source: components/finding.component.yaml } } }` |
 | Other defaults for a kit's component | `overrides: { consulting: { exec-summary: { defaults: { title: Summary } } } }` |
-| Alias of a kit's component | `extends: consulting.finding` + `defaults:` (works only in documents with that kit; `doctor` reports it as an error unless the template also has `overrides` for the kit) |
+| Alias of a kit's component | `extends: consulting.finding` + `defaults:` (works only in documents with that kit; `doctor` activates the kit itself, so it passes there) |
 | Override block renderer | `"block:table": { source: components/block-table.ts }` |
 
 ## Kits
