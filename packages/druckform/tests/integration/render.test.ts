@@ -88,7 +88,7 @@ describe("render integration", () => {
     expect(exits[0]).toBe(1);
 
     vi.restoreAllMocks();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     fs.unlinkSync(emptyStyle);
   });
 
@@ -439,7 +439,7 @@ describe("render integration", () => {
         { profile: "client" },
       ).catch(() => {});
       vi.restoreAllMocks();
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       return { out: JSON.parse(writes.join("")), exits };
     }
 
@@ -505,7 +505,7 @@ describe("render integration", () => {
       );
       vi.restoreAllMocks();
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       const out = JSON.parse(writes.join(""));
       expect(out.status).toBe("ok");
       expect(tex).toContain("Public outro");

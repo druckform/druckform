@@ -15,7 +15,7 @@ describe("lint integration", () => {
       return true;
     });
 
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     // Override bundled templates path via env for test isolation
     await lintCommand("base", path.join(FIXTURES, "documents/valid.md"), undefined, true);
 
@@ -295,7 +295,7 @@ describe("lint integration", () => {
         profile: "client",
       }).catch(() => {});
       vi.restoreAllMocks();
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       return { out: JSON.parse(writes.join("")), exits };
     }
 
@@ -407,7 +407,7 @@ describe("lint integration", () => {
         { profile: "client" },
       ).catch(() => {});
       vi.restoreAllMocks();
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       const out = JSON.parse(writes.join(""));
       expect(exits[0]).toBe(1);
       expect(

@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    setupFiles: ["tests/setup.ts"],
     // Vitest's 5s default is a unit-test budget, and several of these are
     // integration tests that esbuild-transpile every component of every
     // bundled template. Standalone they run in 1-3s, but the parallel pool
