@@ -1,7 +1,7 @@
 # Kits step 1: kit format, `use:` and reference types
 
 **Date:** 2026-12-17
-**Status:** Awaiting approval
+**Status:** Approved 2026-12-17
 **Builds on:** `2026-12-17-kits-overview.md`
 
 ## Intent
@@ -126,13 +126,16 @@ Today `base`'s `ref` has a fixed list that contains `finding`. Instead, a compon
 
 ## 6. Fixes this depends on
 
-Both were confirmed on main:
+Confirmed on main:
 
-- **Inline components get the wrong folder.** `ctx.templateDir` and `ctx.asset` point to the template of
-  the `document` shell. An inline kit component could not find its own files. Each inline component
-  gets its own context, as block components already do.
+- **Inline components and `block:*` elements get the wrong folder.** `ctx.templateDir` and `ctx.asset` point to the template of
+  the `document` shell. An inline kit component could not find its own files. Each gets its own
+  context, as `:::` components already do.
 - **Lint misses unknown inline components.** `:nope[x]` passes lint and then fails to render. Lint
   reports unknown inline components and invalid parameters, as it does for blocks.
+
+- **Component order varies between runs**, and with it the order of LaTeX preambles. It becomes the merge
+  order, so that output is reproducible.
 
 ## 7. Unknown components
 
@@ -183,7 +186,7 @@ LaTeX output of existing documents does not change.
   which overrides `finding`. `:ref` and `::findings-summary` resolve in both.
 - Two fixture kits that both define `finding`: error without a prefix. With one, both components and
   both reference types work in one document.
-- Every row of the table in section 3, every rule in section 4, and both fixes in section 6.
+- Every row of the table in section 3, every rule in section 4, and the fixes in section 6.
 - An override missing a parameter fails `doctor`.
 - The bundled-token, LaTeX prewarm and examples-gallery tests also cover bundled kits.
 - The Docker e2e renders the consulting document through `use:`.
