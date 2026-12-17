@@ -1096,7 +1096,7 @@ druck lint 2026/offer.md
 druck render 2026/offer.md      # writes 2026/offer.pdf
 ```
 
-`render` replaces an existing PDF. To write it elsewhere, add `--out`. The folder must exist:
+`render` replaces an existing PDF. To write it elsewhere, add `--out`. Missing folders are created:
 
 ```bash
 druck render 2026/offer.md --out offer-final.pdf

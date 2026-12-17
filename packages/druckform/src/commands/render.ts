@@ -8,7 +8,7 @@ import { MissingToolError } from "../engine/tool-error.js";
 import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
-import { runTectonic } from "../latex/tectonic.js";
+import { OutputError, runTectonic } from "../latex/tectonic.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
 import { chartFindings } from "../parse/chart-findings.js";
 import { codeFindings } from "../parse/code-findings.js";
@@ -142,7 +142,7 @@ async function renderToFileInner(
     try {
       tectonic = runTectonic(texPath, outPdf);
     } catch (err) {
-      if (!(err instanceof MissingToolError)) throw err;
+      if (!(err instanceof MissingToolError || err instanceof OutputError)) throw err;
       return {
         schemaVersion: "1",
         status: "error",
