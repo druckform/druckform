@@ -12,17 +12,21 @@ import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
+import { ProjectClashError } from "../project/components.js";
 import type {
   DocumentLayout,
   Finding,
   LintContract,
   RenderCtx,
   ResolvedTemplate,
+  StyleConfig,
 } from "../sdk/types.js";
 import { colorName } from "../style/compiler.js";
+import { mergeStyle } from "../style/merge.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { missingRefType } from "../template/ref-type.js";
 import { linearize, resolveTemplate } from "../template/resolver.js";
+import { loadExternalStyle } from "./external-style.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
 interface DeclYaml {
@@ -171,12 +175,16 @@ function checkHeadingOverride(resolved: ResolvedTemplate, findings: Finding[]): 
   });
 }
 
-function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): void {
+function checkDocumentShell(
+  resolved: ResolvedTemplate,
+  style: StyleConfig,
+  findings: Finding[],
+): void {
   const entry = resolved.components.document;
   if (!entry) return;
   const ctx: RenderCtx = {
     token: (n) => `\\druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
-    color: (n) => colorName(n, resolved.style?.tokens.colors ?? {}),
+    color: (n) => colorName(n, style.tokens.colors ?? {}),
     style: { colors: {}, fonts: {}, spacing: {}, page: {} },
     frontmatter: {},
     frontmatterData: {},
@@ -379,45 +387,86 @@ function kitsToCheck(
   return [...available];
 }
 
+interface DoctorOptions {
+  use?: string;
+  kitDirs?: string[];
+  cwd?: string;
+}
+
+/** What a template is checked with: the catalog and the style of the project, if there is one. */
+interface Context {
+  catalog: Catalog;
+  externalStyle?: StyleConfig;
+}
+
+function loadContext(opts: DoctorOptions): Context {
+  const catalog = loadCatalog({ ...opts, projectFrom: opts.cwd ?? process.cwd() });
+  const { style } = loadExternalStyle(undefined, catalog.project);
+  return { catalog, ...(style ? { externalStyle: style } : {}) };
+}
+
+function resolveUsing(
+  template: string,
+  { catalog: { templates, kits, project }, externalStyle }: Context,
+  use: KitUse[],
+): Promise<ResolvedTemplate> {
+  return resolveTemplate(template, templates, {
+    kits,
+    use,
+    ...(externalStyle ? { externalStyle } : {}),
+    ...(project ? { project } : {}),
+  });
+}
+
 /**
  * Resolves the template with every kit in `names` active. Kits that clash with each
- * other need prefixes in a document. Each of them is then tried without one in turn,
- * because a prefix would hide the template's own entry for one of its components.
+ * other or with the project need prefixes in a document. Each of them is then tried
+ * without one in turn, because a prefix would hide the template's own entry for one of
+ * its components. When the project clashes with each of them, all get a prefix.
  */
 async function resolveWithKits(
   template: string,
-  { templates, kits }: Catalog,
+  context: Context,
   names: string[],
 ): Promise<ResolvedTemplate> {
-  const resolveUsing = (use: KitUse[]) => resolveTemplate(template, templates, { kits, use });
+  const prefixed = names.map((kit, i) => ({ kit, prefix: `kit${i + 1}` }));
   try {
-    return await resolveUsing(names.map((kit) => ({ kit })));
+    return await resolveUsing(
+      template,
+      context,
+      names.map((kit) => ({ kit })),
+    );
   } catch (clash) {
-    if (!(clash instanceof KitClashError)) throw clash;
+    if (!(clash instanceof KitClashError || clash instanceof ProjectClashError)) throw clash;
     let resolved: ResolvedTemplate | undefined;
     let failure: unknown;
     for (const plain of names) {
-      const use = names.map((kit, i) => (kit === plain ? { kit } : { kit, prefix: `kit${i + 1}` }));
+      const use = prefixed.map((entry) => (entry.kit === plain ? { kit: plain } : entry));
       try {
-        const result = await resolveUsing(use);
+        const result = await resolveUsing(template, context, use);
         resolved ??= result;
       } catch (err) {
         if (err instanceof OwnEntryClashError) throw err;
         failure ??= err;
       }
     }
-    if (!resolved) throw failure;
-    return resolved;
+    if (resolved) return resolved;
+    if (failure instanceof ProjectClashError) return resolveUsing(template, context, prefixed);
+    throw failure;
   }
 }
 
-function checkResolved(resolved: ResolvedTemplate, findings: Finding[]): void {
+function checkResolved(
+  resolved: ResolvedTemplate,
+  { externalStyle }: Context,
+  findings: Finding[],
+): void {
   checkReservedNames(resolved, findings);
   checkEngineAttrParams(resolved, findings);
   checkMeta(resolved, findings);
   checkDeclarativeSlots(resolved, findings);
   checkTsSource(resolved, findings);
-  checkDocumentShell(resolved, findings);
+  checkDocumentShell(resolved, mergeStyle(resolved.style, externalStyle), findings);
   checkGeometryClash(resolved, findings);
   checkHeadingOverride(resolved, findings);
   checkOverrideCompat(resolved, findings);
@@ -430,13 +479,13 @@ interface Check {
 }
 
 /** What is wrong with the template together with the kits it overrides or activates. */
-async function checkWithOwnKits(template: string, opts: { kitDirs?: string[] }): Promise<Check> {
+async function checkWithOwnKits(template: string, opts: DoctorOptions): Promise<Check> {
   const findings: Finding[] = [];
   try {
-    const catalog = loadCatalog(opts);
-    const kits = kitsToCheck(template, catalog, findings);
-    const resolved = await resolveWithKits(template, catalog, kits);
-    checkResolved(resolved, findings);
+    const context = loadContext(opts);
+    const kits = kitsToCheck(template, context.catalog, findings);
+    const resolved = await resolveWithKits(template, context, kits);
+    checkResolved(resolved, context, findings);
     return { findings, resolved };
   } catch (err) {
     return { findings: [...findings, resolveErrorFinding(err)] };
@@ -444,19 +493,12 @@ async function checkWithOwnKits(template: string, opts: { kitDirs?: string[] }):
 }
 
 /** What is wrong with the template when a document uses exactly the kits in `use`. */
-async function checkWithUse(
-  template: string,
-  use: string,
-  opts: { kitDirs?: string[] },
-): Promise<Check> {
+async function checkWithUse(template: string, use: string, opts: DoctorOptions): Promise<Check> {
   try {
-    const { templates, kits } = loadCatalog(opts);
-    const resolved = await resolveTemplate(template, templates, {
-      kits,
-      use: parseUseOption(use),
-    });
+    const context = loadContext(opts);
+    const resolved = await resolveUsing(template, context, parseUseOption(use));
     const findings = [...resolved.warnings];
-    checkResolved(resolved, findings);
+    checkResolved(resolved, context, findings);
     return { findings, resolved };
   } catch (err) {
     return { findings: [resolveErrorFinding(err)] };
@@ -473,7 +515,7 @@ function problemKey({ component, message }: Finding, resolved: ResolvedTemplate 
 export async function doctorCommand(
   template: string,
   json: boolean,
-  opts: { use?: string; kitDirs?: string[] } = {},
+  opts: DoctorOptions = {},
 ): Promise<void> {
   const { findings, resolved } = await checkWithOwnKits(template, opts);
 

@@ -59,4 +59,15 @@ describe("component auto-discovery", () => {
     const resolved = await resolveTemplate("auto", loadAllTemplates(BUNDLED, dir));
     expect(resolved.components.widget?.defaults.tone).toBe("loud"); // explicit defaults applied
   });
+
+  it.each(["42", "true", "0", "[box]", "{ box: 1 }"])("rejects the name %s", async (name) => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "df-disc-"));
+    writeTemplate("auto", "name: auto\nextends: base\n", {
+      "box.component.yaml": `name: ${name}\ndescription: x\nemits: x\n`,
+    });
+    const file = path.join(dir, "auto/components/box.component.yaml");
+    await expect(resolveTemplate("auto", loadAllTemplates(BUNDLED, dir))).rejects.toThrow(
+      `component file ${file}: 'name' must be text.`,
+    );
+  });
 });

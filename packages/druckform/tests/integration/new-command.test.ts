@@ -13,7 +13,7 @@ beforeEach(() => {
   process.env.DRUCKFORM_TEMPLATES_DIR = root;
 });
 afterEach(() => {
-  process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+  Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   fs.rmSync(root, { recursive: true, force: true });
 });
 

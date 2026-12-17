@@ -7,20 +7,25 @@ import {
 } from "../sdk/types.js";
 import { loadCatalog } from "../template/catalog.js";
 import { resolveTemplate } from "../template/resolver.js";
+import { loadExternalStyle } from "./external-style.js";
 import { formatFinding } from "./finding-format.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
 export async function componentsCommand(
   template: string,
   json: boolean,
-  options: { use?: string; kitDirs?: string[] } = {},
+  options: { use?: string; kitDirs?: string[]; cwd?: string } = {},
 ): Promise<void> {
   let resolved: ResolvedTemplate;
   try {
-    const { templates, kits } = loadCatalog(options);
+    const projectFrom = options.cwd ?? process.cwd();
+    const { templates, kits, project } = loadCatalog({ ...options, projectFrom });
+    const { style } = loadExternalStyle(undefined, project);
     resolved = await resolveTemplate(template, templates, {
       kits,
       use: parseUseOption(options.use),
+      ...(style ? { externalStyle: style } : {}),
+      ...(project ? { project } : {}),
     });
   } catch (err) {
     const finding = resolveErrorFinding(err);

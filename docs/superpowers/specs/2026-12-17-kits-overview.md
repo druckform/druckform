@@ -135,11 +135,15 @@ with the exact replacement.
    shipped with approval only.
 1. **Kit format**, `use:`, reference types and template rules. `consulting` is converted but stays
    bundled.
-2. **Project config**, local folders, compile cache, short `render`.
+2. **Project config**, local folders, short `render`. The compile cache was dropped: it would save at most
+   0.07 s per run.
    Then, as its own step before 3: **LaTeX containment**.
 3. **`druck kit` commands**, lockfile, permissions, user-wide kits, Docker, LaTeX cache.
 4. **`@druckform/consulting-kit`** published separately from this repo, company plugins, old names
    removed, skills updated.
+
+All steps are released together. Steps 2 to 4 are collected on the branch `kits`, because step 2 runs
+project code without the protection that step 3 adds.
 
 ## Filled in without discussion
 

@@ -50,7 +50,7 @@ describe("druck doctor", () => {
         /unknown slot '\{\{titel\}\}'/i.test(f.message),
       ),
     ).toBe(true);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -65,7 +65,7 @@ describe("druck doctor", () => {
         f.component === "block:heading" && /\\label/.test(f.message),
     );
     expect(hits).toHaveLength(1);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -78,7 +78,7 @@ describe("druck doctor", () => {
     await doctorCommand("headingok", true).catch(() => undefined);
     const out = JSON.parse(writes.join(""));
     expect(out.findings.filter((f: { message: string }) => /\\label/.test(f.message))).toEqual([]);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -95,7 +95,7 @@ describe("druck doctor", () => {
         f.component === "block:heading" && /declarative/.test(f.message),
     );
     expect(hits).toHaveLength(1);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -108,7 +108,7 @@ describe("druck doctor", () => {
     expect(out.findings.some((f: { message: string }) => /token 'warning'/.test(f.message))).toBe(
       true,
     );
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -124,7 +124,7 @@ describe("druck doctor", () => {
     const out = JSON.parse(writes.join(""));
     expect(out.ok).toBe(true);
     expect(out.findings).toEqual([]);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -136,7 +136,7 @@ describe("druck doctor", () => {
     const out = JSON.parse(writes.join(""));
     expect(out.ok).toBe(true);
     expect(out.findings).toEqual([]);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -149,7 +149,7 @@ describe("druck doctor", () => {
     expect(out.findings.some((f: { message: string }) => /token 'warning'/.test(f.message))).toBe(
       true,
     );
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -162,7 +162,7 @@ describe("druck doctor", () => {
     expect(
       out.findings.some((f: { message: string }) => /body marker|DRUCKFORM_BODY/.test(f.message)),
     ).toBe(true);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -182,7 +182,7 @@ describe("druck doctor", () => {
           /threw during probe/i.test(f.message),
       ),
     ).toBe(true);
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 });
@@ -196,7 +196,7 @@ describe("druck doctor: geometry option clash", () => {
     await expect(doctorCommand("geoclash", true)).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
 
     expect(out.ok).toBe(false);
     const finding = out.findings.find((f: { message: string }) => /geometry/.test(f.message));
@@ -211,7 +211,7 @@ describe("druck doctor: geometry option clash", () => {
     await doctorCommand("customdoc", true);
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
 
     expect(out.findings.some((f: { message: string }) => /geometry/.test(f.message))).toBe(false);
   });
@@ -226,7 +226,7 @@ describe("druck doctor: reserved directive names", () => {
     await expect(doctorCommand("reservedinclude", true)).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; message: string }) =>
@@ -241,7 +241,7 @@ describe("druck doctor: reserved directive names", () => {
     await expect(doctorCommand("reserveddraft", true)).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; message: string }) =>
@@ -256,7 +256,7 @@ describe("druck doctor: reserved directive names", () => {
     await expect(doctorCommand("aliasaudiencebad", true)).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; component: string; message: string }) =>
@@ -273,7 +273,7 @@ describe("druck doctor: reserved directive names", () => {
     await doctorCommand("aliasvis", true).catch(() => undefined);
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.filter((f: { message: string }) => /audience|draft/.test(f.message)),
     ).toEqual([]);
@@ -285,7 +285,7 @@ describe("druck doctor: reserved directive names", () => {
     await expect(doctorCommand("audiencedrift", true)).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     restore();
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; component: string; message: string }) =>

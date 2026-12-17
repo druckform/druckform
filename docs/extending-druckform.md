@@ -17,8 +17,8 @@ document.md ──► parse ──► AST ──► compose ──► document.t
 The `druck` CLI is the interface for local rendering, scripting, CI, and authoring/debugging templates; the Claude Code skill shells out to it.
 
 The render pipeline (`druck render` calls `renderDocument`):
-1. Resolve template (walk the `extends` chain, add the kits of the document's `use:`, merge components).
-2. Load `style.yaml`, **check token coverage** (fails fast, before LaTeX).
+1. Find the project, if there is one, and resolve the template (walk the `extends` chain, add the kits of the document's `use:` and the project's components, merge components).
+2. Merge the styles, **check token coverage** (fails fast, before LaTeX).
 3. Parse `document.md` into an AST.
 4. Pre-render diagram fences (mermaid/plantuml → PDF images).
 5. Compose `.tex`: preamble (packages + style + component preambles) + body.
@@ -35,32 +35,38 @@ druck templates
 druck components --template base
 
 # Validate before rendering (cheap; catches unknown components, missing params, missing tokens)
-druck lint --template report --in document.md --style style.yaml
+druck lint document.md
 
-# Render to PDF
-druck render \
+# Render to PDF: writes document.pdf next to the document
+druck render document.md
+
+# The same with everything named
+druck render document.md \
   --template report \
   --style   style.yaml \
-  --in      document.md \
   --assets  ./assets \
   --out     out.pdf
 ```
 
+A `druckform.yaml` sets the template and the style for a whole folder and makes room for your own templates and components. See [Projects](authoring.md#projects) in the authoring guide.
+
 ### CLI reference
 
-| Command | Required flags | Optional flags | Output |
+| Command | Required | Optional flags | Output |
 |---------|---------------|----------------|--------|
 | `druck templates` | none | `--json` | template list |
 | `druck components` | `--template/-t` | `--use` (kits), `--json` | resolved components for a template |
 | `druck kit list` | none | `--json` | available kits (see [§5.7](#57-kits)) |
-| `druck lint` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json` | `LintContract` |
+| `druck lint [document]` | the document | `--template/-t` (else from the frontmatter, the project or `base`), `--style`, `--json` | `LintContract` |
 | `druck doctor` | `--template/-t` | `--use` (kits), `--json` | `LintContract` |
-| `druck render` | `--in`, `--out` | `--template/-t` (else from frontmatter), `--style` (overrides template style), `--assets` (default `.`), `--engine local\|docker\|auto` (default `auto`), `--json` | `RenderContract` + PDF on disk |
+| `druck render [document]` | the document | `--template/-t` (else from the frontmatter, the project or `base`), `--style` (overrides the style of the template and the project), `--out` (default: next to the document, with `.pdf`), `--assets` (default: the document's folder), `--engine local\|docker\|auto` (default `auto`), `--json` | `RenderContract` + PDF on disk |
 | `druck preview-component` | `--template/-t`, `--name`, `--out` | `--use` (kits), `--params` (JSON), `--children`, `--style`, `--engine local\|docker\|auto` (default `auto`), `--watch`, `--json` | `RenderContract` + PDF on disk |
-| `druck new component` | `--name`, `--template` | `--format ts\|yaml` (default `ts`), `--accepts-children` | emits component boilerplate under the template's `components/` dir |
-| `druck new template` | `--name` | `--extends` | emits `template.yaml` boilerplate in `$DRUCKFORM_TEMPLATES_DIR/<name>/`; without `--extends` it extends `base` |
+| `druck new component` | `--name`; outside a project also `--template` | `--template`, `--format ts\|yaml` (default `ts`), `--accepts-children` | emits component boilerplate under the template's `components/` dir, without `--template` under the project's |
+| `druck new template` | `--name` | `--extends` | emits `template.yaml` boilerplate in `templates/<name>/` of the project; outside a project in `$DRUCKFORM_TEMPLATES_DIR/<name>/`, or in `./templates/<name>/` if that isn't set. Without `--extends` it extends `base` |
 
 `--json` makes every command emit a stable machine-readable contract (see [§8](#8-contracts--types)). `render`/`lint`/`preview-component` exit non-zero on findings.
+
+`render` and `lint` also take the document as `--in <file>`, but not both ways at once.
 
 `render` and `lint` read the kits from the document's `use:`. The commands without a document take `--use <kit>`: names separated by commas, or the option several times. `--use` has no prefixes.
 
@@ -113,7 +119,7 @@ The Docker image defaults to `ghcr.io/druckform/druckform:<cli-version>` (the in
 
 In `auto` mode, a boot report (which of `tectonic`/`rsvg-convert`/`mmdc`/`java` were found, their resolved paths, and which engine was picked) is printed to **stderr**. This keeps `--json` output on stdout machine-readable even when the auto-probe runs.
 
-**Identity mounts:** when relaying to Docker, druckform bind-mounts the current working directory, the parent directories of the file inputs `--in`/`--out`/`--style`, and the `--assets` directory (and `DRUCKFORM_TEMPLATES_DIR`, if set) itself at the **same absolute path** inside the container as outside, and runs with the current directory as `-w` (working directory). Relative paths you pass on the command line therefore resolve the same way whether the render happens locally or in the container; no path rewriting needed.
+**Identity mounts:** when relaying to Docker, druckform bind-mounts the current working directory, the parent directories of the document, `--out` and `--style`, the `--assets` directory, the project folder and the folder of the project's style file (if it exists), and `DRUCKFORM_TEMPLATES_DIR` (if set) at the **same absolute path** inside the container as outside, and runs with the current directory as `-w` (working directory). Relative paths on the command line and in `druckform.yaml` therefore resolve the same way whether the render happens locally or in the container; no path rewriting needed.
 
 This engine selection applies **only** to `render` and `preview-component`. All other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
@@ -250,7 +256,7 @@ Alice -> Bob: Hello
 ```
 ````
 
-PlantUML skins: put a `.puml` file in `assets/` and reference it from `style.yaml` via `diagrams.plantuml.skinRef`.
+PlantUML skins: put a `.puml` file next to `style.yaml` and reference it there via `diagrams.plantuml.skinRef`.
 
 **Mermaid labels are plain text.** druckform sets `htmlLabels:false`, because the
 SVG→PDF step (`rsvg-convert`/librsvg) cannot render the HTML that Mermaid emits in
@@ -510,7 +516,7 @@ tokens:
     margin: "2.5cm"             # all four sides; per-side top/bottom/left/right override it
 diagrams:                       # optional
   mermaid:  { theme: "neutral" }
-  plantuml: { skinRef: "skin.puml" }   # path relative to assets/
+  plantuml: { skinRef: "skin.puml" }   # path relative to this file
 ```
 
 `tokens` is required. `diagrams` is optional. Colors must be `#RRGGBB`.
@@ -691,7 +697,7 @@ only in raw LaTeX and never declared this way will silently skip coverage checki
 render succeeds even if the style is missing that color, and you only find out from a
 LaTeX-level "undefined color" failure.
 
-### 3.5 Where style comes from (template style + optional override)
+### 3.5 Where style comes from (template style + optional overrides)
 
 A template **carries its own style**. Declare it inline in `template.yaml`:
 
@@ -708,16 +714,16 @@ style:
 Resolution, lowest → highest precedence:
 
 ```
-base.style  →  …each template in the extends chain…  →  leaf.style  →  external --style (if any)
+base.style  →  …each template in the extends chain…  →  leaf.style  →  style of the project  →  --style
 ```
 
 - Styles **merge down the `extends` chain** (per-token; child wins), exactly like component defaults.
-- The external `--style` file is now **optional**; when given, it merges on top of the template's style. Omit it and you get the template's own style.
+- The `style` in `druckform.yaml` ([Projects](authoring.md#projects)) and the `--style` file are **optional**. They merge on top of the template's style in this order. Without them you get the template's own style.
 - Token coverage (§3.4) runs against the **fully merged** effective style.
 
 ```bash
-druck render -t report --in doc.md --out out.pdf            # template's style
-druck render -t report --in doc.md --style brand.yaml --out out.pdf   # brand.yaml overrides
+druck render doc.md -t report                      # template's style
+druck render doc.md -t report --style brand.yaml   # brand.yaml overrides
 ```
 
 ---
@@ -746,11 +752,14 @@ druck new component --template acme --name banner --accepts-children
 
 # Declarative YAML:
 druck new component --template acme --name banner --format yaml
+
+# For all documents of the project, whatever their template:
+druck new component --name signature --format yaml
 ```
 
-The generated file appears at `<templateDir>/components/banner.ts` (or `.component.yaml`). A TS component is registered under its filename stem, so keep `meta.name` the same. Explicit `template.yaml` entries still override auto-discovered ones.
+The generated file appears at `<templateDir>/components/banner.ts` (or `.component.yaml`), without `--template` in the project's `components/`. A TS component is registered under its filename stem, so keep `meta.name` the same. Explicit `template.yaml` entries still override auto-discovered ones.
 
-A component file lives under a template's directory and is either auto-discovered (see [§5.3](#53-the-extends-chain)) or registered in that template's `template.yaml` `components:` map.
+A component file lives under a template's directory and is either auto-discovered (see [§5.3](#53-the-extends-chain)) or registered in that template's `template.yaml` `components:` map. A file in a project's `components/` is always auto-discovered; its name must be new, see [Components of a project](authoring.md#components-of-a-project).
 
 ### 4.1 Declarative component (`*.component.yaml`)
 
@@ -802,7 +811,7 @@ Notes:
 
 A `.ts` component **must export** `schema`, `meta`, `render` (and optionally `preamble`). It is bundled with esbuild and imported at load time.
 
-> **Where a TS component may live.** `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the component's own directory, so TS components load fine from a standalone external `DRUCKFORM_TEMPLATES_DIR` with no local `node_modules`. Two constraints do apply:
+> **Where a TS component may live.** `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the component's own directory, so TS components load fine from a project or a standalone external `DRUCKFORM_TEMPLATES_DIR` with no local `node_modules`. Two constraints do apply:
 >
 > - **Other bare imports stay external.** Only `zod` and `@druckform/core` are resolved for you; anything else (`lodash`, say) is left as a runtime import and must be resolvable from the component's location. Standalone template directories should stick to the two blessed imports.
 > - **The directory must be writable.** Each component is bundled to a temporary `.druckform-tmp-*.mjs` file beside its source and removed afterwards, so a read-only templates directory (e.g. a `:ro` bind-mount) cannot load TS components. YAML components have neither constraint.
@@ -944,7 +953,8 @@ template directory:
   (`brew install librsvg` on macOS). Resolution is against the **defining**
   template's dir, i.e. the template that declares the component, which may be
   a parent in the `extends` chain, not necessarily the leaf template being
-  rendered. SVG→PDF conversions are memoized per render (same source path never
+  rendered. For a component in a project's `components/` it is the project
+  folder. SVG→PDF conversions are memoized per render (same source path never
   reconverted twice).
 - **`ctx.templateDir`**: the raw absolute template root, for `\input`, a
   bundled `.sty` file, or fontspec `Path=...`.
@@ -1019,24 +1029,27 @@ So a document that uses only `base` components works with every template.
 
 ### 5.2 Discovery: bundled vs user templates
 
-```ts
-loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR)
-```
-
 - **Bundled**: shipped under the package's `templates/` dir (`base`; `report` and `examples`, which extend it). `consulting` is deprecated: its components are now the kit `@druckform/consulting-kit`. The name still works and gives a warning (see [§5.7](#57-kits)).
-- **User**: every immediate subdirectory of `$DRUCKFORM_TEMPLATES_DIR` that contains a `template.yaml`.
+- **User**: every immediate subdirectory with a `template.yaml` in the project's `templates/` and in `$DRUCKFORM_TEMPLATES_DIR`. Both are read.
 - **Kit**: the templates inside a kit. The bundled kit has none.
 
-So to add your own templates without forking the package:
+For equal names the project wins over `$DRUCKFORM_TEMPLATES_DIR`, and both win over the bundled templates.
+
+To add your own templates, make the folder of your documents a [project](authoring.md#projects):
+
+```bash
+cd offers                         # the folder with druckform.yaml
+druck new template --name acme    # writes templates/acme/template.yaml
+druck templates                   # now lists acme
+```
+
+`DRUCKFORM_TEMPLATES_DIR` is still supported. Use it for templates that documents outside a project need as well:
 
 ```bash
 export DRUCKFORM_TEMPLATES_DIR=/path/to/my-templates
 # /path/to/my-templates/acme/template.yaml
 # /path/to/my-templates/acme/components/*.ts
-druck templates           # → your `acme` template now appears
 ```
-
-Use `druck new template --name acme --extends base` to scaffold the directory structure automatically.
 
 #### Auto-discovery of components
 
@@ -1236,6 +1249,8 @@ druck doctor --template acme --json   # machine-readable LintContract
 - **Document-shell body marker**: a `document` override that doesn't emit `DRUCKFORM_BODY` in its output (caught without running tectonic).
 - **Overrides**: a component that replaces one of `base`, of a parent template or of a kit still works for documents written for the original.
 
+In a project, `doctor` also checks the project's components and uses its style.
+
 Any finding, also a warning, makes `doctor` exit non-zero. Use it as a lightweight authoring gate in CI or before handing a template off to others.
 
 #### What the override check finds
@@ -1278,14 +1293,14 @@ use: [consulting]
 
 `druck kit list` shows the available kits. **Today these are only the bundled ones**, which is `@druckform/consulting-kit` (short: `consulting`). Installing a kit from outside druckform, or loading one from a folder of your own, doesn't exist yet. The format below is what bundled kits use. How documents use kits, including prefixes, is in the [authoring guide](authoring.md#kits).
 
-The order is `base`, then the kits in the order of `use:`, then the rest of the template chain. So the template has the last word on looks.
+The order is `base`, then the kits in the order of `use:`, then the components of the [project](authoring.md#components-of-a-project), then the rest of the template chain. So the template has the last word on looks.
 
 | Situation | Result |
 |---|---|
 | Two kits have the same component name or reference type | Error; give one of them a prefix |
 | The template has its own component with the name of an active kit component | Error; use `overrides` ([§5.8](#58-overriding-a-kits-components)) or rename it |
 | Two kits give one token different defaults | Warning; the first kit in `use:` wins |
-| The template's style or `--style` sets a kit's token | That value wins |
+| The style of the template or the project, or `--style`, sets a kit's token | That value wins |
 | The kit isn't available | Error that names the available kits |
 
 Only the `use:` of the main document counts. A template can't activate a kit, and an included file can't either.
@@ -1460,7 +1475,7 @@ GFM block-level Markdown is rendered by built-in components in the **`base`** te
 | `block:hr` | `---` → `\rule` | none |
 
 `block:image` resolves each Markdown image `src` against the document's **assets
-root** (the `--assets <dir>` CLI flag, default `"."`; see the [CLI reference](#cli-reference))
+root** (the `--assets <dir>` CLI flag, default: the document's folder; see the [CLI reference](#cli-reference))
 to an absolute path via `resolveAssetPath`
 before emitting `\includegraphics`. It also caps the image height at
 `\druckImageMaxHeight` (default `0.82\textheight`, overridable per-document or
@@ -1552,12 +1567,15 @@ The engine highlights code (highlight.js scopes, mapped onto colour groups) and 
 
 ## 7. Worked example: a custom template end-to-end
 
+Start with a [project](authoring.md#projects), the folder for your documents and your template:
+
 ```bash
-mkdir -p ~/druck-templates/acme/components
-export DRUCKFORM_TEMPLATES_DIR=~/druck-templates
+mkdir offers && cd offers
+echo "template: acme" > druckform.yaml
+druck new template --name acme
 ```
 
-`~/druck-templates/acme/template.yaml`:
+The last command writes `templates/acme/template.yaml`. Replace its content:
 
 ```yaml
 name: acme
@@ -1573,7 +1591,9 @@ components:
     source: components/banner.component.yaml
 ```
 
-`~/druck-templates/acme/components/banner.component.yaml`:
+For `templates/acme/components/block-table.ts`, copy the code of [`fancy-table`](examples-gallery.md#fancy-table-blocktable-structured-element-override).
+
+`templates/acme/components/banner.component.yaml`:
 
 ```yaml
 name: banner
@@ -1589,12 +1609,24 @@ emits: |
   \begin{tcolorbox}[colback={{bg}},colframe={{bg}},title={{title}}]\end{tcolorbox}
 ```
 
-Lint and render: no `--style` needed (the template carries its own; pass `--style` only to override):
+`doc.md`:
+
+```markdown
+:::banner{title="Offer"}
+:::
+
+| Item     | Days |
+|----------|------|
+| Workshop | 2    |
+```
+
+Check the template, then lint and render. No `-t` is needed, because `druckform.yaml` names the template, and no `--style`, because the template carries its own:
 
 ```bash
-druck lint   -t acme --in doc.md
-druck render -t acme --in doc.md --out acme.pdf
-druck render -t acme --in doc.md --style client-brand.yaml --out acme.pdf   # optional override
+druck doctor -t acme
+druck lint doc.md
+druck render doc.md                              # writes doc.pdf
+druck render doc.md --style client-brand.yaml    # optional override
 ```
 
 (Remember: a `token`- or `color`-typed param like `bg: accent` makes `accent` a *required* token; the effective style must define `colors.accent`.)
@@ -1611,11 +1643,11 @@ interface Finding { severity: "error" | "warning"; component: string; message: s
 interface TemplatesContract  { schemaVersion: "1"; templates: Array<{ name; extends: string|null; origin: "bundled"|"user"|"kit"; description? }>; error? }
 interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[] }>; error? }
 interface ComponentsContract { schemaVersion: "1"; template: string; components: Array<{ name; description; params; acceptsChildren; example?; source?: string; acceptsElement: boolean; form: "inline" | "leaf" | "container"; contractVersion: string; defaults; ref?: string; kit?: string }>; error? }
-interface LintContract       { schemaVersion: "1"; ok: boolean; findings: Finding[]; }
-interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; }
+interface LintContract       { schemaVersion: "1"; ok: boolean; findings: Finding[]; project?: string }
+interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; log?: string; project?: string }
 ```
 
-`error` (`{ summary; findings: Finding[] }`) is set when the templates or kits can't be loaded; the list is then empty. In `ComponentsContract`, `ref` is the component's reference type and `kit` the full name of the kit it comes from.
+`error` (`{ summary; findings: Finding[] }`) is set when the templates or kits can't be loaded; the list is then empty. `project` is the path of the `druckform.yaml` that `lint` or `render` used. `log` is the path of the LaTeX log, written only when LaTeX fails. In `ComponentsContract`, `ref` is the component's reference type and `kit` the full name of the kit it comes from.
 
 SDK surface importable from `@druckform/core` (for TS components):
 
@@ -1641,7 +1673,7 @@ re-exported from `@druckform/core`; reference it structurally as `{ name: string
 
 | Var | Default | Purpose |
 |-----|---------|---------|
-| `DRUCKFORM_TEMPLATES_DIR` | none | extra dir scanned for **user** templates |
+| `DRUCKFORM_TEMPLATES_DIR` | none | extra dir scanned for **user** templates, also outside a project (see [§5.2](#52-discovery-bundled-vs-user-templates)) |
 | `DRUCK_ENGINE` | `auto` | execution engine for `render` and `preview-component`: `local`, `docker`, or `auto` (probes for tools; uses Docker if any are missing) |
 | `DRUCK_DOCKER_IMAGE` | `ghcr.io/druckform/druckform:<version>` | Docker image override (where `<version>` is the installed @druckform/core package version) |
 | `DRUCK_DOCKER_PLATFORM` | none | force the container platform when relaying to Docker (e.g. `linux/amd64`); passed as `docker run --platform` |

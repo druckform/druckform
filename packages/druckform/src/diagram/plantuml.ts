@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { missingToolError } from "../engine/tool-error.js";
-import { resolveAssetPath } from "../sdk/asset-path.js";
 import type { StyleConfig } from "../sdk/types.js";
+import { readThemeFile } from "./theme-file.js";
 
 const PLANTUML_JAR = process.env.PLANTUML_JAR ?? "/usr/local/lib/plantuml.jar";
 
@@ -22,9 +22,8 @@ export function renderPlantUML(
   let fullContent = content;
   const skinRef = styleConfig.diagrams?.plantuml?.skinRef;
   if (skinRef) {
-    const root = styleDir ?? workDir;
-    const safeSkinPath = resolveAssetPath(root, skinRef);
-    fullContent = `!include ${safeSkinPath}\n${content}`;
+    const skin = readThemeFile(styleDir ?? workDir, skinRef, "diagrams.plantuml.skinRef");
+    fullContent = `!include ${skin.file}\n${content}`;
   }
   fs.writeFileSync(inputFile, fullContent, "utf8");
 

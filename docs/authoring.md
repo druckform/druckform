@@ -20,11 +20,17 @@ Children content — also Markdown.
 :::
 ```
 
-See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md`.
+See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md` and render it:
+
+```bash
+druck render document.md      # writes document.pdf next to it
+```
+
+The document gets the template `base` unless its frontmatter names another one (`template: report`). Images are looked up in the document's folder; `--assets <folder>` names another one. For your own template and style, set up a [project](#projects).
 
 ## Multi-file documents
 
-A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:
+A document can be split across several Markdown files. The root file (the one you render) carries the frontmatter and pulls the others in with `::include`:
 
 ```markdown
 ---
@@ -792,7 +798,7 @@ Bob --> Alice : Hi
 ```
 ````
 
-Place `.puml` skin files in the `assets/` folder and reference them in your style file via `diagrams.plantuml.skinRef`.
+Place `.puml` skin files next to your style file and reference them in it via `diagrams.plantuml.skinRef`.
 
 ## Code
 
@@ -976,11 +982,13 @@ The template decides how a document looks. Use `druck templates --json` to list 
 | `examples` | `base` | Shows how to override tables, see the [examples gallery](examples-gallery.md) |
 | `consulting` | `base` | Deprecated: use another template with `use: [consulting]`, see [Kits](#kits) |
 
+In a [project](#projects) the list also has the project's own templates.
+
 Every template has all components of `base`, so a document that uses only those can switch to any template. A template can redraw them and add its own. Components for a special purpose come from [kits](#kits).
 
 ## Style file
 
-Every document needs a style YAML file. Create `style.yaml` next to your document:
+A style file sets colours, fonts, spacing and page size. It is optional, because a template can have a style of its own. Pass it with `--style`, or name it in the `druckform.yaml` of a [project](#projects):
 
 ```yaml
 $schema: "style-v1"
@@ -1005,7 +1013,7 @@ diagrams:
   mermaid:
     theme: "neutral"           # mermaid theme name
   plantuml:
-    skinRef: "skin.puml"       # relative to assets/
+    skinRef: "skin.puml"       # relative to this style file
 ```
 
 **Token rules:**
@@ -1018,12 +1026,129 @@ diagrams:
 - A font can also be `{ name, options }` instead of a bare string, e.g. `main: { name: "Noto Sans", options: "AutoFakeBold=2.2" }`, useful for variable fonts where `\bfseries` would otherwise render as Regular weight. See `docs/extending-druckform.md` §3.1 for details.
 - `page.size` is `a4` or `letter`, default **a4**. `page.margin` sets all four margins at once; the per-side `page.top`/`page.bottom`/`page.left`/`page.right` override it individually. All `page` fields are optional. This compiles to `\geometry{…}`, applied after the engine loads `geometry` bare — a custom document shell must call `\geometry{...}` too, never `\usepackage[...]{geometry}` (that raises LaTeX's "Option clash").
 
+## Projects
+
+A project is a folder with a `druckform.yaml`. It sets the template and the style for the documents in it, and has room for your own templates and components:
+
+```
+offers/
+  druckform.yaml
+  brand.yaml
+  templates/acme/template.yaml
+  components/signature.component.yaml
+  2026/offer.md
+```
+
+### Set up a project
+
+`druckform.yaml` has two keys, both optional. An empty file is enough to make a folder a project. Any other key is an error.
+
+```yaml
+template: acme       # for documents that name none
+style: brand.yaml    # a style file, relative to druckform.yaml
+```
+
+`brand.yaml` is a normal [style file](#style-file):
+
+```yaml
+tokens:
+  colors:
+    accent: "#7A1F7A"
+```
+
+Run this command in the folder `offers` to create the template. It writes `templates/acme/template.yaml`, which you can then [adapt](extending-druckform.md#5-creating--overriding-templates):
+
+```bash
+druck new template --name acme
+```
+
+`components/signature.component.yaml` is a component for all documents of the project:
+
+```yaml
+name: signature
+description: "Line for a signature."
+form: leaf
+params:
+  name: { type: string, required: true }
+emits: |
+  \par\vspace{2em}\noindent\rule{6cm}{0.4pt}\par
+  \noindent {{name}}\par
+example: |
+  ::signature{name="Ada Lovelace"}
+```
+
+`2026/offer.md` needs no frontmatter for any of this:
+
+```markdown
+# Offer
+
+:::callout{title="Scope"}
+Two workshops and a report.
+:::
+
+::signature{name="Ada Lovelace"}
+```
+
+Check and render it:
+
+```bash
+druck lint 2026/offer.md
+druck render 2026/offer.md      # writes 2026/offer.pdf
+```
+
+`render` replaces an existing PDF. To write it elsewhere, add `--out`. Missing folders are created:
+
+```bash
+druck render 2026/offer.md --out offer-final.pdf
+```
+
+### Which project is used
+
+`lint` and `render` look for `druckform.yaml` in the document's folder and then in the folders above it. The nearest one counts, so you can start them from any folder. Commands without a document, such as `druck templates` or `druck new`, start in the current folder.
+
+`lint` and `render` print the file they found as `project: <path>`. With `--json` it is in the field `project`.
+
+A style file that is missing or invalid is an error in every command that uses the style. `druck templates`, `druck kit list` and `druck new` don't read it.
+
+### What wins
+
+| | Weakest to strongest |
+|---|---|
+| Template | `base`, `druckform.yaml`, the document's frontmatter, `--template` |
+| Style | defaults of the kits, template, `druckform.yaml`, `--style` |
+
+Only one template is used. Styles are merged, so a stronger one replaces only the values it sets. The exceptions are `mermaid` and `plantuml` under `diagrams`: a style that has one of them replaces that whole section of the weaker style, not single values.
+
+A diagram theme file (`themeVariablesRef` or `skinRef`) that a style file names is looked up next to that style file. One that a template names is looked up in the assets folder, or next to the `--style` file if you pass one.
+
+### Components of a project
+
+The components in `components/` work in every document of the project, with any template and without `use:`. `druck new component --name <name>` creates one there. How to write them is in the [extending guide](extending-druckform.md#4-creating-a-component).
+
+Their names must be new:
+
+| A project component has the name of | What to do |
+|---|---|
+| a component of `base`, e.g. `callout` | Rename it, or move it into a template of the project, which then redraws `callout` |
+| a component of a kit the document uses, e.g. `finding` | Give the kit a [prefix](#prefixes), or delete the project component and redraw the kit's under [`overrides`](extending-druckform.md#58-overriding-a-kits-components) in a template |
+| a component of the document's template | Rename one of them |
+
+Names that druckform reserves are not allowed either: `document` (the page), `block:…` (Markdown elements) and the directives `raw`, `include`, `internal` and `draft`.
+
+The same goes for the `:ref` kinds they declare: a kind of druckform or of a kit in use is an error.
+
+### Projects from someone else
+
+TypeScript and JavaScript components are programs. They run on your computer when you render a document in the project, and also with `lint` and the other commands that load components. Before you use a folder from someone else, read the `.ts`, `.js` and `.mjs` files in it.
+
 ## Validate before rendering
 
 Run a lint pass to catch authoring errors before triggering the LaTeX pipeline:
 
 ```bash
-druck lint --template base --in document.md --style style.yaml --json
+druck lint document.md --style style.yaml --json
 ```
 
 A `findings` array with `severity: "error"` means the document will fail to render, and `druck lint` exits non-zero. Warnings are informational and do not change the exit code unless you pass `--strict`. In multi-file documents each finding carries a `file` (relative to the root document's directory) next to `line`.
+
+If LaTeX itself fails, `druck render` reports the errors as findings and writes the full log to `<name>.druck.log`, next to where the PDF would be. The output names it as `Log: <path>`, and with `--json` it is in the field `log`.

@@ -5,10 +5,13 @@ import { formatFinding } from "./finding-format.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
 /** Lists the kits a document can name in `use:`. */
-export function kitListCommand(json: boolean, options: { kitDirs?: string[] } = {}): void {
+export function kitListCommand(
+  json: boolean,
+  options: { kitDirs?: string[]; cwd?: string } = {},
+): void {
   let catalog: Catalog;
   try {
-    catalog = loadCatalog(options);
+    catalog = loadCatalog({ ...options, projectFrom: options.cwd ?? process.cwd() });
   } catch (err) {
     const finding = resolveErrorFinding(err);
     if (json) {

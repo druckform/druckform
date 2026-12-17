@@ -2,8 +2,27 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { missingToolError } from "../engine/tool-error.js";
-import { resolveAssetPath } from "../sdk/asset-path.js";
 import type { StyleConfig } from "../sdk/types.js";
+import { DiagramError } from "./diagram-error.js";
+import { readThemeFile } from "./theme-file.js";
+
+const THEME_KEY = "diagrams.mermaid.themeVariablesRef";
+
+function loadThemeVariables(dir: string, ref: string): Record<string, string> {
+  const { file, text } = readThemeFile(dir, ref, THEME_KEY);
+  const invalid = (reason: string) =>
+    new DiagramError("style", `${THEME_KEY}: the theme file '${file}' is not valid: ${reason}`);
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (err) {
+    throw invalid((err as Error).message);
+  }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    throw invalid("it must be a JSON object.");
+  }
+  return data as Record<string, string>;
+}
 
 export function renderMermaid(
   content: string,
@@ -26,17 +45,7 @@ export function renderMermaid(
   // Brand colours: inline themeVariables win; otherwise load themeVariablesRef.
   let themeVariables = mermaidCfg?.themeVariables;
   if (!themeVariables && mermaidCfg?.themeVariablesRef) {
-    const root = styleDir ?? workDir;
-    const refPath = resolveAssetPath(root, mermaidCfg.themeVariablesRef);
-    try {
-      themeVariables = JSON.parse(fs.readFileSync(refPath, "utf8")) as Record<string, string>;
-    } catch (err) {
-      throw new Error(
-        `Failed to load mermaid themeVariablesRef '${mermaidCfg.themeVariablesRef}': ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      );
-    }
+    themeVariables = loadThemeVariables(styleDir ?? workDir, mermaidCfg.themeVariablesRef);
   }
 
   // htmlLabels:false forces SVG <text> labels (librsvg cannot render the HTML in

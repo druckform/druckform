@@ -15,7 +15,7 @@ async function runComponents(template: string) {
     await componentsCommand(template, true);
     return JSON.parse(writes.join(""));
   } finally {
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     vi.restoreAllMocks();
   }
 }

@@ -157,16 +157,25 @@ export function kitComponentNames(kit: KitEntry): Set<string> {
   return new Set([...Object.keys(kit.config.components ?? {}), ...componentFileNames(kit)]);
 }
 
-/** Names no kit may define: the document shell, Markdown elements and the parser's directives. */
+/** The document shell and Markdown elements, which only a template can define. */
+function isTemplateOnly(name: string): boolean {
+  return name === "document" || name.startsWith("block:");
+}
+
+/** Names no kit or project may define: those only for templates and the parser's directives. */
+export function isReservedName(name: string): boolean {
+  return isTemplateOnly(name) || RESERVED_DIRECTIVES.has(name);
+}
+
 function checkComponentNames(kit: KitEntry): void {
   for (const name of kitComponentNames(kit)) {
-    if (name === "document" || name.startsWith("block:")) {
+    if (isTemplateOnly(name)) {
       throw new Error(
         `Kit '${kit.name}' cannot define '${name}': the page and Markdown elements belong to the ` +
           "template. Define it in one of the kit's templates instead.",
       );
     }
-    if (RESERVED_DIRECTIVES.has(name)) {
+    if (isReservedName(name)) {
       throw new Error(
         `Kit '${kit.name}' cannot define '${name}': it is a reserved directive name. Choose another name.`,
       );

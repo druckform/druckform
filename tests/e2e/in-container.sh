@@ -400,7 +400,34 @@ druck render --template consulting --in consulting-old.md \
 assert_json "deprecated template contract" "$OUT/render-consulting-old.json" \
   "d.status === 'ok' && d.warnings.length === 1 && d.warnings[0].message.includes('use: [consulting]')"
 
-# --- 6. failure paths survive the relay -------------------------------------
+# --- 6. render: a project, with only the document named ----------------------
+
+# Outside $WORK, so nothing but the project mount brings druckform.yaml and the
+# folders next to it into the container when the current folder is elsewhere.
+banner "A project renders with only the document named"
+unset DRUCKFORM_TEMPLATES_DIR
+PROJECT=/opt/druckform-project
+cp -r /fixtures/project "$PROJECT"
+
+# assert_project_render <label> <current folder> <document>
+assert_project_render() {
+  local label="$1" from="$2" document="$3"
+  local pdf="$PROJECT/2026/offer.pdf" log="$OUT/render-$1.log"
+  (cd "$from" && druck render "$document") > "$log" 2>&1 \
+    || { cat "$log" >&2; fail "render of $document in $from failed"; }
+  assert_contains "$label log" "$log" "project: $PROJECT/druckform.yaml"
+  [ -f "$pdf" ] || fail "$label: no PDF next to the document"
+  # Moved, so the next render cannot pass with this PDF.
+  mv "$pdf" "$OUT/$label.pdf"
+  assert_pdf "$OUT/$label.pdf" 1 \
+    "Scope of the offer" "PROJECTTEMPLATE" "PROJECTSIGNATURE Ada Lovelace" \
+    -- "${UNIVERSAL_FORBIDDEN[@]}"
+}
+assert_project_render project-root "$PROJECT" 2026/offer.md
+assert_project_render project-subfolder "$PROJECT/2026" offer.md
+assert_project_render project-outside "$WORK" "$PROJECT/2026/offer.md"
+
+# --- 7. failure paths survive the relay -------------------------------------
 
 banner "Invalid document is rejected through the relay"
 unset DRUCKFORM_TEMPLATES_DIR

@@ -48,6 +48,8 @@ export interface MountSpec {
   templatesDir?: string | undefined;
   /** Extra files whose parent directories must be visible in the container. */
   extraFiles?: string[] | undefined;
+  /** Extra directories that must be visible in the container. */
+  extraDirs?: string[] | undefined;
 }
 
 /** Absolute, deduped directories to bind-mount identically into the container. */
@@ -65,6 +67,7 @@ export function collectMountDirs(m: MountSpec): string[] {
   for (const f of m.extraFiles ?? []) fileParent(f);
   dir(m.assets);
   dir(m.templatesDir);
+  for (const d of m.extraDirs ?? []) dir(d);
   return [...dirs];
 }
 

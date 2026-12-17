@@ -29,46 +29,60 @@ Run this preflight once at the start of a druckform task, before the first rende
 
 ## CLI Commands
 
-| Command | Required flags | Optional flags | Output |
+| Command | Required | Optional flags | Output |
 |---------|----------------|-----------------|--------|
 | `druck templates` | — | `--json` | list of available templates |
 | `druck kit list` | — | `--json` | available kits (name, `shortName`, description, components, templates) |
 | `druck components -t <template>` | `--template/-t` | `--use <kits>`, `--json` | resolved components for a template (name, description, params, `acceptsChildren`, `example`, `source`, `acceptsElement`, `form`, `contractVersion`, and `ref` / `kit` where they apply) |
-| `druck lint --in <md>` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
+| `druck lint <md>` | the document | `--template/-t`, `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
 | `druck doctor -t <template>` | `--template/-t` | `--use <kits>`, `--json` | `LintContract` — validates a template's components (exports, slots, declared tokens, overrides); no document or style needed |
-| `druck render` | `--in`, `--out` | `--template/-t`, `--style`, `--assets` (default `.`), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
+| `druck render <md>` | the document | `--template/-t`, `--style`, `--out` (default: next to the document, with `.pdf`), `--assets` (default: the document's folder), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
 | `druck preview-component` | `--template/-t`, `--name`, `--out` | `--use <kits>`, `--params` (JSON), `--children`, `--style`, `--watch`, `--engine`, `--json` | `RenderContract` + PDF on disk — fast one-component preview |
-| `druck new component --template <t> --name <n>` | `--name`, `--template` | `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
+| `druck new component --name <n>` | `--name`; outside a project also `--template` | `--template`, `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
 | `druck new template --name <n>` | `--name` | `--extends` | scaffolds a `template.yaml` |
 
-**`lint` vs `doctor`:** `lint` validates a *document* (`--in`) against a template. `doctor` validates a *template's components* (`--template/-t`) with no document or style. Author components against `doctor`; run `lint` before rendering a document.
+Without `--template`, `lint` and `render` take the template from the document's frontmatter, else from the project (see Projects below), else `base`. `--in <md>` still works instead of `<md>`.
+
+**`lint` vs `doctor`:** `lint` validates a *document* against a template. `doctor` validates a *template's components* (`--template/-t`) with no document or style. Author components against `doctor`; run `lint` before rendering a document.
 
 **Component authoring:** for authoring components or templates, invoke the `druckform-authoring` skill — it encodes the full component/template contract, the scaffold → doctor → preview loop, and the examples gallery.
 
 ## Workflow
 
-1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (kits with more components). If a kit fits the task, e.g. `consulting` for findings, plan to add it with `use:` (see Kits below). Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
+1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (kits with more components). If a kit fits the task, e.g. `consulting` for findings, plan to add it with `use:` (see Kits below). If there is a `druckform.yaml` in the document's folder or above it, the document belongs to a project: read that file and run these commands in its folder. Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
 
-2. **Write the document** — a Markdown file with optional YAML frontmatter and `:::` component fences (see Document Format below). Put any images/diagram skins in an assets directory.
+2. **Write the document** — a Markdown file with optional YAML frontmatter and `:::` component fences (see Document Format below). Put images next to it, or in a folder below it; image paths are relative to the document's folder.
 
 3. **Validate (cheap, recommended)**:
    ```bash
-   druck lint --template report --in document.md --style style.yaml
+   druck lint document.md
    ```
    Fix any findings before rendering.
 
 4. **Render**:
    ```bash
-   druck render \
-     --template report \
-     --style   style.yaml \
-     --in      document.md \
-     --assets  ./assets \
-     --out     out.pdf
+   druck render document.md      # writes document.pdf next to it, replacing an older one
    ```
-   `--style` is optional if the template carries its own style — pass it only to override. `--template` is optional if the document's frontmatter declares `template:`.
+   Put the template into the frontmatter (`template: report`) or the project. Pass `--template`, `--style`, `--out` or `--assets` only to override something, and the same `--template` and `--style` to `lint`.
 
-That's the whole loop — `render` writes the PDF directly to `--out`; there is no separate upload/download step.
+That's the whole loop — `render` writes the PDF directly; there is no separate upload/download step.
+
+## Projects
+
+A folder with a `druckform.yaml` is a project. Set one up when the user has several documents in the same look, or needs own templates or components:
+
+```yaml
+# druckform.yaml: both keys are optional
+template: acme       # for documents that name none
+style: brand.yaml    # relative to this file
+```
+
+- `templates/<name>/` holds the project's templates, `components/` its components. Those work in every document of the project without `use:`. To write them, use the `druckform-authoring` skill.
+- `lint` and `render` search from the document's folder upwards and print `project: <path>` (`project` in the JSON). Commands without a document start in the current folder.
+- Template, weakest to strongest: `base`, project, frontmatter, `--template`. Style: kits, template, project, `--style`.
+- **Code in a project runs.** TypeScript and JavaScript components run when a document in the project is rendered, and also with `lint`, `components`, `doctor` and `preview-component`. If the folder comes from someone else, such as a download or an archive, read its `.ts`, `.js` and `.mjs` files before the first of these commands, and ask the user if something looks wrong.
+
+Details are in `docs/authoring.md` (Projects).
 
 ## Heading ids, links and section references
 
@@ -100,7 +114,7 @@ Documents render in the `client` profile by default: `:::internal`, `audience=in
 - `--engine docker` — relay the same command into a Docker container (default image `ghcr.io/druckform/druckform:<cli-version>`; override with `DRUCK_DOCKER_IMAGE`, or set `DRUCK_DOCKER_PLATFORM` such as `linux/amd64` to force the container platform).
 - `--engine auto` (default) — probe for the four local tools; if all are present, run locally, otherwise relay to Docker automatically. The `DRUCK_ENGINE` environment variable sets the same choice (`local`/`docker`/`auto`) when `--engine` isn't passed.
 
-In `auto` mode a boot report (which tools were found/missing and which engine was chosen) is printed to **stderr**, so `--json` output on stdout stays clean. When relaying to Docker, paths are mounted identically (same path inside the container as outside), so `--in`/`--out`/`--assets`/`--style` need no rewriting. This applies only to `render` and `preview-component` — all other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
+In `auto` mode a boot report (which tools were found/missing and which engine was chosen) is printed to **stderr**, so `--json` output on stdout stays clean. When relaying to Docker, paths are mounted identically (same path inside the container as outside), so the document, `--out`, `--assets`, `--style` and the paths in `druckform.yaml` need no rewriting. This applies only to `render` and `preview-component` — all other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
 ## Document Format
 
@@ -147,7 +161,7 @@ A container fence may have more than three colons; its closing line needs at lea
 
 ## Multi-file documents
 
-A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:
+A document can be split across several Markdown files. The root file (the one you render) carries the frontmatter and pulls the others in with `::include`:
 
 ```markdown
 ---
@@ -277,7 +291,7 @@ Alice -> Bob: Hello
 ```
 ````
 
-Place any `.puml` skin files in `assets/` and reference them in `style.yaml` via `diagrams.plantuml.skinRef`.
+Place any `.puml` skin files next to `style.yaml` and reference them there via `diagrams.plantuml.skinRef`.
 
 ## Code
 
@@ -310,11 +324,20 @@ Numbers use the document's decimal separator and no thousands separator (`1000`,
 ## Directory Layout
 
 ```
-document.md       # the source document
-style.yaml        # optional — overrides the template's own style
-assets/           # optional
-├── logo.png
-└── skin.puml
+document.md       # the source document; document.pdf is written here
+style.yaml        # optional — overrides the template's own style, with --style
+images/           # optional — used as ![](images/logo.png)
+└── logo.png
+```
+
+For several documents, or with own templates and components, use a project:
+
+```
+druckform.yaml
+brand.yaml                              # named by `style:` in druckform.yaml
+templates/acme/template.yaml
+components/signature.component.yaml
+2026/offer.md
 ```
 
 ## Style File (style.yaml)
@@ -336,7 +359,7 @@ tokens:
     margin: "2.5cm"
 diagrams:
   mermaid:  { theme: "neutral" }
-  plantuml: { skinRef: "skin.puml" }  # path relative to assets/
+  plantuml: { skinRef: "skin.puml" }  # path relative to this file
 ```
 
 All color values must be `#RRGGBB` (6 hex digits). The `tokens` block is required. `diagrams` is optional. `page` is optional; `size` defaults to `a4` — bundled templates render US Letter only if you explicitly set `size: letter`. `margin` sets all four sides; per-side `top`/`bottom`/`left`/`right` override it individually. Page setup compiles to `\geometry{…}`; a custom `document` shell override must call `\geometry{...}` too, never `\usepackage[...]{geometry}` (LaTeX's "Option clash" — `druck doctor` reports it).
@@ -351,6 +374,6 @@ Common errors:
 - Missing required param → `druck lint` catches this before LaTeX runs
 - Unknown component name → `druck lint` reports it as an error finding, and names the kit to add to `use:` if one has it
 - Unknown reference type in `:ref{kind=…}` → error that lists the valid kinds
-- LaTeX compile failure → `druck render` returns findings attributed to source lines
+- LaTeX compile failure → `druck render` returns findings attributed to source lines. If they are not enough, read the full log in `<name>.druck.log` next to where the PDF would be (`log` in the JSON)
 
 Always run `druck lint` before `druck render` to catch authoring errors cheaply.

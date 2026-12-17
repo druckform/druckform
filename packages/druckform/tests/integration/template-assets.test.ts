@@ -40,6 +40,6 @@ describe("template-bundled assets end-to-end", () => {
     expect(texContent).toContain(`% logo=${path.join(LOGO_DIR, "logo.pdf")}`);
     expect(texContent).toContain(`% dir=${LOGO_DIR}`);
 
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   });
 });

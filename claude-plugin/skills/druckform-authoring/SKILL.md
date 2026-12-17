@@ -9,6 +9,23 @@ Author and validate custom components and templates for the druckform render pip
 
 Requires the `druck` CLI (`doctor`, `preview-component`). If it is missing or outdated, run the **druckform** skill's "Setup and updates" preflight (`npm install -g @druckform/core`) before starting.
 
+## Where Components and Templates Live
+
+Put them in a **project**, a folder with a `druckform.yaml` (an empty file is enough):
+
+```
+druckform.yaml                        # template: acme
+templates/acme/template.yaml          # a template, with its own components/
+components/signature.component.yaml   # for all documents of the project
+```
+
+- Run the commands below in the project's folder; they find `druckform.yaml` from the current folder upwards.
+- A component in the project's `components/` works with every template and without `use:`. Use it for something the documents need whatever they look like. Put it into the template if it belongs to that design.
+- A project component can't have the name of a component of `base`, of an active kit or of the document's template. To redraw one of `base` or of a kit, do it in a template.
+- **Code in a project runs.** TypeScript and JavaScript components run when a document in the project is rendered, and also with `lint`, `doctor`, `components` and `preview-component`. Read the `.ts`, `.js` and `.mjs` files of a folder from someone else before the first of these commands.
+
+Details are in `docs/authoring.md` (Projects). `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml` is still supported for templates outside a project; for equal names the project wins.
+
 ## The Author Loop
 
 ```
@@ -17,7 +34,7 @@ scaffold → edit → doctor → preview → iterate
 
 | Step | Command |
 |------|---------|
-| Scaffold | `druck new component --template <t> --name <n>` |
+| Scaffold | `druck new template --name <t>`, `druck new component --template <t> --name <n>` (without `--template`: into the project's `components/`) |
 | Validate | `druck doctor --template <t>` |
 | Preview | `druck preview-component -t <t> --name <n> --out /tmp/p.pdf` |
 | Inspect | `druck components -t <t> --json` — returns `source`, `acceptsElement`, `form`, `contractVersion`, `ref` (reference type) and `kit` in addition to the consume fields |
@@ -37,12 +54,12 @@ isolation — iterate on them with a full `render` against a small test document
 To iterate on a `block:table` override, render a one-table document:
 
 ```bash
-cat > /tmp/t.md <<'EOF'
+cat > t.md <<'EOF'      # in the project's folder, so that the template is found
 | Name | Role |
 | --- | --- |
 | Ada | Author |
 EOF
-druck render -t <template> --in /tmp/t.md --out /tmp/t.pdf
+druck render t.md -t <template>
 ```
 
 For a `document` shell, give the test doc frontmatter (`title:` etc.) so the title block is exercised. `render` has no `--watch`, so re-run it after each edit. (Full `render` flags: see the `druckform` skill.)
@@ -141,7 +158,7 @@ Declarative: `bg: { type: color, default: calloutBg }` → `{{bg}}` emits `druck
 
 `.ts` components are bundled with esbuild and imported at load time, no separate build step. `z` and `tokenRef` are both re-exported from `@druckform/core`, so schema and helpers come from one import (`import { z } from "zod"` also works).
 
-**User templates:** `.ts` components load fine from an external `$DRUCKFORM_TEMPLATES_DIR` with no local `node_modules` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not the template dir. Two real constraints: only those two bare imports are resolved this way (anything else stays an external runtime import, so avoid other deps in standalone template dirs), and the templates dir must be **writable**, because each TS component is bundled to a temporary `.druckform-tmp-*.mjs` beside its source. A read-only templates dir loads YAML components but not TS ones.
+**User templates:** `.ts` components load fine from a project or an external `$DRUCKFORM_TEMPLATES_DIR` with no local `node_modules` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not the template dir. Two real constraints: only those two bare imports are resolved this way (anything else stays an external runtime import, so avoid other deps), and the folder must be **writable**, because each TS component is bundled to a temporary `.druckform-tmp-*.mjs` beside its source. A read-only folder loads YAML components but not TS ones.
 
 ## Declarative Component Contract (`*.component.yaml`)
 
@@ -190,6 +207,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
   **absolute** path (use directly in `\includegraphics`), auto-converts `.svg` → PDF.
   Requires `rsvg-convert` for SVG (hard error if missing — `brew install librsvg`).
   Memoized per render; throws if the file doesn't exist.
+- For a component in a project's `components/`, both start from the project folder.
 - `ctx.templateDir` — the raw absolute template root (for `\input`, a bundled `.sty`, fontspec `Path=...`).
 
 ```ts
@@ -260,9 +278,7 @@ Drop a file in a template's `components/` directory — no `template.yaml` edit 
 
 Explicit `template.yaml` entries win over auto-discovered files (use for `defaults:` or partial `extends:`). A file that `overrides:` names is not registered as the template's own component.
 
-User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold with `druck new template --name acme` (writes `extends: base`).
-
-**Template rules:** every template extends `base`, directly or through another template. It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base` or declare a frontmatter field `use`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
+**Template rules:** every template extends `base`, directly or through another template (`druck new template` writes `extends: base`). It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base` or declare a frontmatter field `use`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
 
 ## Quick Reference: Template Override Mechanisms
 

@@ -5,13 +5,18 @@ import type { ComponentOverrideSpec } from "../sdk/types.js";
 
 /** The `name` in a declarative component file, or null when it has none. */
 function readComponentName(file: string): string | null {
+  let parsed: { name?: unknown } | null;
   try {
-    const parsed = loadYaml(fs.readFileSync(file, "utf8")) as { name?: string } | null;
-    return parsed?.name ?? null;
+    parsed = loadYaml(fs.readFileSync(file, "utf8")) as { name?: unknown } | null;
   } catch (err) {
     if (!(err instanceof YAMLException)) throw err;
     throw new Error(`component file ${file} is not valid YAML: ${err.message}`);
   }
+  const name = parsed?.name ?? null;
+  if (name !== null && typeof name !== "string") {
+    throw new Error(`component file ${file}: 'name' must be text.`);
+  }
+  return name;
 }
 
 /** A template or kit folder: its `components/` files and the entries its YAML declares. */
