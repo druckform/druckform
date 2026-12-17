@@ -45,8 +45,12 @@ export function loadProject(file: string): Project {
   try {
     raw = loadYaml(fs.readFileSync(file, "utf8"));
   } catch (err) {
-    if (!(err instanceof YAMLException)) throw err;
-    throw new ProjectError(`${file} is not valid YAML: ${err.reason}`);
+    if (err instanceof YAMLException) {
+      throw new ProjectError(`${file} is not valid YAML: ${err.reason}`);
+    }
+    throw new ProjectError(
+      `${file} cannot be read: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
   if (raw !== undefined && raw !== null && (typeof raw !== "object" || Array.isArray(raw))) {
     throw new ProjectError(`${file} must contain keys such as \`template: report\`.`);
@@ -71,4 +75,11 @@ export function loadProject(file: string): Project {
     ...(typeof template === "string" ? { template } : {}),
     ...(typeof style === "string" ? { stylePath: path.resolve(dir, style) } : {}),
   };
+}
+
+/** The path of a project's folder, which need not exist; a file in its place is an error. */
+export function projectFolder(project: Project, name: "templates" | "components"): string {
+  const dir = path.join(project.dir, name);
+  if (isFile(dir)) throw new ProjectError(`${dir} is a file, but must be a folder.`);
+  return dir;
 }

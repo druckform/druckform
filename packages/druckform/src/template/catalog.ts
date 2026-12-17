@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type KitEntry, loadAllKits } from "../kit/loader.js";
-import { findProjectFile, loadProject, type Project } from "../project/project.js";
+import { findProjectFile, loadProject, type Project, projectFolder } from "../project/project.js";
 import { loadAllTemplates, type TemplateEntry } from "./loader.js";
 
 /** Everything a document can name: templates (kit templates included) and kits. */
@@ -34,7 +34,7 @@ export function loadCatalog(
   const templates = loadAllTemplates(
     BUNDLED_TEMPLATES_DIR,
     opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR,
-    project && path.join(project.dir, "templates"),
+    project && projectFolder(project, "templates"),
   );
   const kits = loadAllKits(opts.kitDirs ?? [path.join(PACKAGE_DIR, "kits")]);
   for (const kit of kits.values()) {

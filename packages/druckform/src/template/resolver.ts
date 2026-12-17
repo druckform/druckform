@@ -166,8 +166,9 @@ function redraw(
 
 /**
  * Resolves a template: `base`, then the kits named by `opts.use` in that order
- * (after those that a bundled template still activates itself), then the rest of the `extends` chain. `opts.externalStyle` (from `--style`) is not
- * merged; it only settles kits' token clashes, as a template's style does.
+ * (after those that a bundled template still activates itself), then the rest of the
+ * `extends` chain. `opts.externalStyle` (from the project and `--style`) is not merged;
+ * it only settles kits' token clashes, as a template's style does.
  */
 export async function resolveTemplate(
   name: string,

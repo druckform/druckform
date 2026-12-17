@@ -83,6 +83,12 @@ describe("loadProject", () => {
     expect(() => load('template: "a')).toThrow(ProjectError);
     expect(() => load('template: "a')).toThrow(`${file()} is not valid YAML: `);
   });
+
+  it("names a file that cannot be read", () => {
+    // A folder fails for every user, also for root, who ignores permissions.
+    expect(() => loadProject(root)).toThrow(ProjectError);
+    expect(() => loadProject(root)).toThrow(`${root} cannot be read: `);
+  });
 });
 
 describe("loadCatalog with a project", () => {
@@ -120,6 +126,13 @@ describe("loadCatalog with a project", () => {
     });
     expect(catalog.templates.get("acme")?.dir).toBe(path.join(project(), "templates/acme"));
     expect(catalog.templates.get("other")?.dir).toBe(path.join(root, "env/other"));
+  });
+
+  it("rejects a file in place of the templates folder", () => {
+    writeFiles(root, { "project/druckform.yaml": "", "project/templates": "" });
+    expect(() => loadCatalog({ projectFrom: project(), kitDirs: [] })).toThrow(
+      new ProjectError(`${path.join(project(), "templates")} is a file, but must be a folder.`),
+    );
   });
 
   it("has no project without projectFrom", () => {

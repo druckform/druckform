@@ -305,6 +305,25 @@ describe("errors", () => {
     });
   });
 
+  it.skipIf(process.getuid?.() === 0)("an unreadable druckform.yaml is one finding", async () => {
+    writeFiles(root, { "p/druckform.yaml": "" });
+    fs.chmodSync(projectFile(), 0o000);
+    expect(await onlyError(writeDoc())).toEqual({
+      severity: "error",
+      component: "project",
+      message: expect.stringContaining(`${projectFile()} cannot be read: `),
+    });
+  });
+
+  it("a file in place of the templates folder is one finding", async () => {
+    writeFiles(root, { "p/druckform.yaml": "", "p/templates": "" });
+    expect(await onlyError(writeDoc())).toEqual({
+      severity: "error",
+      component: "project",
+      message: `${at("p/templates")} is a file, but must be a folder.`,
+    });
+  });
+
   describe.each([
     ["a missing document", "missing.md", (file: string) => `Document not found: ${file}`],
     ["a folder", "folder", (file: string) => `${file} is a folder, not a document.`],
