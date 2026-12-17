@@ -181,7 +181,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
 - The label is `<type>:<sanitised id>`, with the kit's prefix if there is one. Never write the type into the LaTeX yourself.
 - `ctx.label` / `{{label}}` without a type is an error. An override keeps the original's type, so it needs no `ref` of its own; for a kit's component the kit's type always applies.
 - `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `kits/consulting/components/finding.ts` does.
-- **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum.
+- **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum. To keep a restyled `ref`, use `kind: z.string().default("fig")` and throw when `ctx.refTypes` doesn't include it.
 - `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `3`).
 
 ## Template-Bundled Assets (`ctx.asset`, `ctx.templateDir`)
@@ -262,7 +262,7 @@ Explicit `template.yaml` entries win over auto-discovered files (use for `defaul
 
 User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold with `druck new template --name acme` (writes `extends: base`).
 
-**Template rules:** every template extends `base`, directly or through another template. It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
+**Template rules:** every template extends `base`, directly or through another template. It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base` or declare a frontmatter field `use`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
 
 ## Quick Reference: Template Override Mechanisms
 
@@ -281,7 +281,7 @@ User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold
 
 A kit adds components to any template; the document activates it with `use: [consulting]`. A template can't activate a kit. It can redraw its components with `overrides:` (kit name → the kit's own component name, never a prefix → `source` and/or `defaults`). Overrides have no effect while the kit isn't active. A plain `finding:` entry or a `components/finding.ts` that `overrides:` doesn't name is an error while the kit is active. `null` is not allowed.
 
-**An override of `finding` must also** write its label (`{{label}}` / `ctx.label`), set `\@currentlabel`, and add the `\addcontentsline{fnd}{finding}{…}` entry for `::findings-summary`. `doctor` can't check that: render a document with a finding, a `:ref` and the summary. It also can't compare two regex patterns or params behind `z.preprocess`.
+**An override of `finding` must also** write its label (`{{label}}` / `ctx.label`, never a fixed `\label{finding:…}`, which breaks `:ref` under a kit prefix), set `\@currentlabel`, and add the `\addcontentsline{fnd}{finding}{…}` entry for `::findings-summary`. `doctor` can't check that: render a document with a finding, a `:ref` and the summary. It also can't compare two regex patterns or params behind `z.preprocess`.
 
 **Kit format** (today only for kits bundled in `packages/druckform/kits/`; kits from outside can't be installed yet): `package.json` (`name`, `version`, `description`), optional `kit.yaml` (`tokens.colors`, `tokens.spacing`, `frontmatter`, `components`), `components/`, optional `templates/<name>/`. A kit can't define `document`, `block:*`, reserved directives, or anything `base` has. It must not change the page through raw LaTeX, and should prefix its macros, environments and counters with its name. See `docs/extending-druckform.md` §5.7 and §5.8.
 

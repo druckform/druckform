@@ -30,10 +30,15 @@ original component accepts, such as a missing param or value. A template that pa
 now have findings.
 
 `template: consulting` is deprecated. It still works and the output is the same, but it
-gives a warning. Use `template: base` and `use: [consulting]` instead.
+gives a warning. `druck lint --strict` therefore fails for such documents, and for
+documents whose template extends `consulting`. Use `template: base` and
+`use: [consulting]` in the document instead, and let your own template extend `base`.
 
 **Breaking changes**
 
+- **`use` is a reserved frontmatter key.** A document that used it for something else fails
+  with "Kit '…' is not available", and a template that declares a field `use` is an error.
+  Rename the field in both.
 - **Every template extends `base`**, directly or through another template. Add
   `extends: base` to a template without `extends`. `druck new template` now writes it.
 - **Components of `base` can't be removed.** `<name>: null` on one is an error; redraw
@@ -41,8 +46,10 @@ gives a warning. Use `template: base` and `use: [consulting]` instead.
 - **A user template can't be named `base`.**
 - **A template that extends `consulting` can't replace, refine or remove (`null`) its
   components under `components:` or with a file in `components/`.** Move replacements and
-  new defaults to `overrides: { consulting: { finding: { source: … } } }`. Removing a
-  component of a kit isn't possible.
+  new defaults to `overrides: { consulting: { finding: { source: … } } }`. In the moved file,
+  write the label with `ctx.label(id)` (in YAML `\label{{{label}}}`) instead of a fixed
+  `\label{finding:…}`, which breaks `:ref` when the document gives the kit a prefix.
+  Removing a component of a kit isn't possible.
 - **`:ref{kind=x}` works only when an active component declares the type `x`**, or for
   `fig`, `tab` and `section`. Two kinds of templates need a change:
   - A component of your own with a fixed label, e.g. `\label{finding:…}`: declare the type
@@ -50,6 +57,10 @@ gives a warning. Use `template: base` and `use: [consulting]` instead.
     `ctx.label(id)` (in YAML `\label{{{label}}}`, built from the param `id`).
   - A `ref` component of your own with a longer `kind` list, as the guide used to advise:
     do the same for the components it refers to, then remove your `ref`.
+
+  If your `ref` only looks different, you can keep it, but `druck doctor` rejects the old
+  list: declare `kind` as `z.string().default("fig")` and throw an error when
+  `ctx.refTypes` doesn't include it.
 - **Component contract version 3.** `RenderCtx` has two new required fields, `label` and
   `refTypes`. Only code that builds its own `RenderCtx`, such as a component test, has to
   add them.

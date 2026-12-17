@@ -460,6 +460,7 @@ Credentials are recoverable by anyone with read access.
 Kits from outside druckform can't be installed yet.
 
 - `use:` takes a name or a list of names, short (`consulting`) or full. Put a full name in quotes, because YAML doesn't allow a plain value to start with `@`: `use: ["@druckform/consulting-kit"]`.
+- `use` is a reserved frontmatter key in every template. Don't use it for a field of your own; a template that declares one is an error.
 - Only the `use:` of the main document counts. In an included file it is ignored, like all frontmatter there.
 - A component of a kit that the document doesn't use is an error, and the message says what to add.
 - Commands without a document take `--use consulting` instead: `druck components`, `druck doctor` and `druck preview-component`. Separate several kits with commas. `--use` has no prefixes.

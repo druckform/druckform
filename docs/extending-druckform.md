@@ -338,7 +338,7 @@ frontmatter:
   date:   { default: "n.d." }
 ```
 
-`druck lint` reports missing required frontmatter; schema `default`s are applied before components see the values. The frontmatter schema **merges down the `extends` chain** (like style). `ctx.frontmatter` values are strings.
+`druck lint` reports missing required frontmatter; schema `default`s are applied before components see the values. A field can't be named `use`, because that key names the document's kits ([§5.7](#57-kits)). The frontmatter schema **merges down the `extends` chain** (like style). `ctx.frontmatter` values are strings.
 
 ```ts
 // a TS component reading frontmatter
@@ -467,6 +467,18 @@ See clause :ref[liability]{kind=clause}.
 1. Declare the type in each component that writes a label: `meta.ref: "finding"`, or `ref: finding` in YAML.
 2. Replace the fixed label with `ctx.label(params.id)`, or `\label{{{label}}}` in YAML.
 3. Remove your own `ref` component. The one from `base` finds every declared type.
+
+If your `ref` only looks different, you can keep it. With the old `z.enum([...])` for `kind`, `druck doctor` rejects it and it can't find new types. Accept any string and check it yourself:
+
+```ts
+// schema
+kind: z.string().default("fig"),
+
+// first lines of render
+if (!ctx.refTypes.includes(params.kind)) {
+  throw new Error(`Unknown reference type '${params.kind}'; known types: ${ctx.refTypes.join(", ")}`);
+}
+```
 
 `\ref` prints the number of the last `\refstepcounter`. A component without a counter has to set the printed text itself: `finding` of the consulting kit puts its id into `\@currentlabel`, so `:ref[F-01]{kind=finding}` prints `F-01`. See `kits/consulting/components/finding.ts`.
 
@@ -1425,6 +1437,7 @@ example: |
 - Write the kit's own component names, without a prefix. The override works with any prefix.
 - It has no effect while the kit isn't active, so one template can carry overrides for several kits.
 - The component keeps the kit's reference type. `ref:` isn't needed for `{{label}}`.
+- Write the label with `{{label}}` or `ctx.label(id)`, also in a file that you move here from `components/`. A fixed `\label{finding:…}` breaks `:ref` when the document gives the kit a prefix.
 - In a chain of templates, a later `source` replaces the kit's component again; a later entry without `source` refines the parent's override.
 - A plain entry under `components:`, or a file in `components/` that `overrides` doesn't name, is an error while the kit is active.
 
