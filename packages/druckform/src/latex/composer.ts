@@ -252,6 +252,7 @@ export function composeDocument(
       let latex = mdToLatex(text, {
         template,
         ctx: { ...shellCtx, resolveSection: sectionResolver(node.sourceFile) },
+        ctxFor: (entry) => ctxFor(entry, node.sourceFile),
         assetsRoot,
         headingLabels: headings.labelsFor(node),
         resolve: (t: string) => headings.resolve(node.sourceFile ?? doc.rootFile, t),
@@ -402,6 +403,7 @@ export function composeDocument(
     const opts: EmitOpts = {
       template,
       ctx,
+      ctxFor: (e) => ctxFor(e, block.sourceFile),
       assetsRoot,
       ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
       ...(rootDir ? { rootDir } : {}),

@@ -1,0 +1,6 @@
+name: ctxchild
+description: "Fixture: overrides only the document shell of ctxparent."
+extends: ctxparent
+components:
+  document:
+    source: components/document.ts
