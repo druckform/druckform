@@ -190,7 +190,7 @@ The figure is provisional:footnote[Measured on 2026-08-17.].
 
 ---
 
-The sections below are the components of the bundled kit `@druckform/consulting-kit`. Any template can use them: add `use: [consulting]` to the document's frontmatter. Each snippet is copied verbatim from that component's `example`/`meta.example`.
+The sections below are the components of the bundled kit `@druckform/consulting-kit`. Any template can use them: add `use: [consulting]` to the document's frontmatter (see [Kits](authoring.md#kits)). Each snippet is copied verbatim from that component's `example`/`meta.example`.
 
 ## finding
 

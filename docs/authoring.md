@@ -227,6 +227,7 @@ To discover all components available for a template, run:
 
 ```bash
 druck components --template base --json
+druck components --template base --use consulting --json   # with the components of a kit
 ```
 
 ## Directive components
@@ -329,13 +330,15 @@ Figures (and captioned charts) float: LaTeX places them at the top of a page or 
 
 ### `ref`
 
-Inline cross-reference to a `figure` id.
+Inline cross-reference to the id of a figure, a table, a heading or another component that writes a label.
 
 ```markdown
 See :ref[arch] for the layout.
 ```
 
-The bracketed content is the target id (`\ref{fig:arch}`). `kind=tab` refers to a captioned table (`:ref[shortlist]{kind=tab}`, see [Tables](#tables)). `kind=section` references a heading instead; see [Heading ids, links and section references](#heading-ids-links-and-section-references).
+The bracketed content is the target id. `kind` says what it belongs to; without it, `ref` looks for a figure (`\ref{fig:arch}`). `kind=tab` refers to a captioned table (`:ref[shortlist]{kind=tab}`, see [Tables](#tables)). `kind=section` references a heading instead; see [Heading ids, links and section references](#heading-ids-links-and-section-references).
+
+Other components can add kinds. `finding` of the consulting kit adds `finding`: `:ref[F-01]{kind=finding}`. `druck components --json` shows a component's kind as `ref`. A kind that no active component has is an error that lists the valid ones.
 
 ### `list-of-figures` / `list-of-tables`
 
@@ -433,9 +436,68 @@ The figure is provisional:footnote[Measured on 2026-08-17.].
 
 No `{...}` params.
 
-## `consulting` template components
+## Kits
 
-The `consulting` template extends `base` (so it also has everything above) and adds a family for audit/assessment findings.
+A kit is a package of additional components. `use:` in the frontmatter adds it to the document, with any template:
+
+```markdown
+---
+template: report
+use: [consulting]
+---
+
+:::finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
+Credentials are recoverable by anyone with read access.
+:::
+```
+
+`druck kit list` shows the available kits, `druck kit list --json` also their components. Today that is one, which comes with druckform:
+
+| Kit | Short name | Components |
+|-----|------------|------------|
+| `@druckform/consulting-kit` | `consulting` | `finding`, `impact`, `evidence`, `recommendation`, `findings-summary`, `exec-summary`, `appendix` |
+
+Kits from outside druckform can't be installed yet.
+
+- `use:` takes a name or a list of names, short (`consulting`) or full. Put a full name in quotes, because YAML doesn't allow a plain value to start with `@`: `use: ["@druckform/consulting-kit"]`.
+- Only the `use:` of the main document counts. In an included file it is ignored, like all frontmatter there.
+- A component of a kit that the document doesn't use is an error, and the message says what to add.
+- Commands without a document take `--use consulting` instead: `druck components`, `druck doctor` and `druck preview-component`. Separate several kits with commas. `--use` has no prefixes.
+
+### Prefixes
+
+Two kits can have a component of the same name. Then druckform asks for a prefix. You can also choose one to make clear where a component comes from:
+
+```markdown
+---
+template: report
+use:
+  - { kit: consulting, prefix: audit }
+---
+
+:::audit-finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
+:::audit-impact
+Credentials are recoverable by anyone with read access.
+:::
+:::
+
+See :ref[F-01]{kind=audit-finding}.
+```
+
+The prefix applies to every component of that kit, also to nested ones, and to its `:ref` kinds. The names without prefix don't exist then. The same kit with two prefixes is an error.
+
+### Instead of `template: consulting`
+
+The kit's components used to be the template `consulting`. `template: consulting` still works, but is deprecated and gives a warning. Write this instead; the document looks the same:
+
+```yaml
+template: base
+use: [consulting]
+```
+
+## Components of the `consulting` kit
+
+Components for audit and assessment findings. They need `use: [consulting]` in the frontmatter.
 
 ### `finding`
 
@@ -452,7 +514,7 @@ Credentials are recoverable by anyone with read access.
 | Param | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `severity` | `critical` \| `high` \| `medium` \| `low` | yes | none | Severity, each mapped to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`) |
-| `id` | string | yes | none | Author-assigned identity, e.g. `F-01`. Findings keep the id the author assigns — inserting or removing a finding never renumbers the others, unlike a LaTeX counter. Referenced as `:ref[F-01]{kind=finding}` (see [`extending-druckform.md`](extending-druckform.md#26-cross-references-figure--ref)); it renders the finding's id, not a page number |
+| `id` | string | yes | none | Author-assigned identity, e.g. `F-01`. Findings keep the id the author assigns — inserting or removing a finding never renumbers the others, unlike a LaTeX counter. Referenced as `:ref[F-01]{kind=finding}`; it renders the finding's id, not a page number |
 | `title` | string | yes | none | Finding title |
 
 The `impact`/`evidence`/`recommendation` sub-components below are meant to go inside a `:::finding` block, but nothing enforces that — each also renders standalone.
@@ -904,15 +966,16 @@ Series use the style's colour tokens `chart1` … `chart8`; without them a built
 
 ## Templates
 
-Templates define which components are available. Use `druck templates --json` to list all:
+The template decides how a document looks. Use `druck templates --json` to list all:
 
 | Name | Extends | Description |
 |------|---------|-------------|
 | `base` | none | Foundational components for all documents |
 | `report` | `base` | Extends base; defaults `infobox`'s accent to the `warning` token |
-| `consulting` | `base` | Client-facing reports and assessments: `finding` with severity, plus `impact`/`evidence`/`recommendation`, `findings-summary`, `exec-summary`, `appendix` |
+| `examples` | `base` | Shows how to override tables, see the [examples gallery](examples-gallery.md) |
+| `consulting` | `base` | Deprecated: use another template with `use: [consulting]`, see [Kits](#kits) |
 
-The `report` template inherits all components from `base` and adds or overrides its own. Template extensions are transitive.
+Every template has all components of `base`, so a document that uses only those can switch to any template. A template can redraw them and add its own. Components for a special purpose come from [kits](#kits).
 
 ## Style file
 

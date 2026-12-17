@@ -17,7 +17,7 @@ document.md ──► parse ──► AST ──► compose ──► document.t
 The `druck` CLI is the interface for local rendering, scripting, CI, and authoring/debugging templates; the Claude Code skill shells out to it.
 
 The render pipeline (`druck render` calls `renderDocument`):
-1. Resolve template (walk the `extends` chain, merge components).
+1. Resolve template (walk the `extends` chain, add the kits of the document's `use:`, merge components).
 2. Load `style.yaml`, **check token coverage** (fails fast, before LaTeX).
 3. Parse `document.md` into an AST.
 4. Pre-render diagram fences (mermaid/plantuml → PDF images).
@@ -51,15 +51,18 @@ druck render \
 | Command | Required flags | Optional flags | Output |
 |---------|---------------|----------------|--------|
 | `druck templates` | none | `--json` | template list |
-| `druck components` | `--template/-t` | `--json` | resolved components for a template |
+| `druck components` | `--template/-t` | `--use` (kits), `--json` | resolved components for a template |
+| `druck kit list` | none | `--json` | available kits (see [§5.7](#57-kits)) |
 | `druck lint` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json` | `LintContract` |
-| `druck doctor` | `--template/-t` | `--json` | `LintContract` |
+| `druck doctor` | `--template/-t` | `--use` (kits), `--json` | `LintContract` |
 | `druck render` | `--in`, `--out` | `--template/-t` (else from frontmatter), `--style` (overrides template style), `--assets` (default `.`), `--engine local\|docker\|auto` (default `auto`), `--json` | `RenderContract` + PDF on disk |
-| `druck preview-component` | `--template/-t`, `--name`, `--out` | `--params` (JSON), `--children`, `--style`, `--engine local\|docker\|auto` (default `auto`), `--watch`, `--json` | `RenderContract` + PDF on disk |
+| `druck preview-component` | `--template/-t`, `--name`, `--out` | `--use` (kits), `--params` (JSON), `--children`, `--style`, `--engine local\|docker\|auto` (default `auto`), `--watch`, `--json` | `RenderContract` + PDF on disk |
 | `druck new component` | `--name`, `--template` | `--format ts\|yaml` (default `ts`), `--accepts-children` | emits component boilerplate under the template's `components/` dir |
-| `druck new template` | `--name` | `--extends` | emits `template.yaml` boilerplate in `$DRUCKFORM_TEMPLATES_DIR/<name>/` |
+| `druck new template` | `--name` | `--extends` | emits `template.yaml` boilerplate in `$DRUCKFORM_TEMPLATES_DIR/<name>/`; without `--extends` it extends `base` |
 
 `--json` makes every command emit a stable machine-readable contract (see [§8](#8-contracts--types)). `render`/`lint`/`preview-component` exit non-zero on findings.
+
+`render` and `lint` read the kits from the document's `use:`. The commands without a document take `--use <kit>`: names separated by commas, or the option several times. `--use` has no prefixes.
 
 #### Preview a component
 
@@ -112,7 +115,7 @@ In `auto` mode, a boot report (which of `tectonic`/`rsvg-convert`/`mmdc`/`java` 
 
 **Identity mounts:** when relaying to Docker, druckform bind-mounts the current working directory, the parent directories of the file inputs `--in`/`--out`/`--style`, and the `--assets` directory (and `DRUCKFORM_TEMPLATES_DIR`, if set) itself at the **same absolute path** inside the container as outside, and runs with the current directory as `-w` (working directory). Relative paths you pass on the command line therefore resolve the same way whether the render happens locally or in the container; no path rewriting needed.
 
-This engine selection applies **only** to `render` and `preview-component`. All other commands (`templates`, `components`, `lint`, `doctor`, `new`) always run locally.
+This engine selection applies **only** to `render` and `preview-component`. All other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
 ---
 
@@ -181,7 +184,7 @@ Body.
 
 The inline rule (`src/latex/inline-directive.ts`) only fires at a `:` when: the name is letter-initial (`[A-Za-z][\w-]*`), and it is **immediately** followed by `[content]` and/or `{attrs}`; at least one of the two is required. This is deliberate: it's what keeps ordinary prose colons (`10:30`, `localhost:8080`) from being parsed as directives: a bare `:word` with nothing bracketed after it is left as literal text. To escape a colon that would otherwise start a directive-looking token, use `\:`; this is standard Markdown backslash-escaping (`:` is an escapable punctuation character), so markdown-it consumes the escaped colon as literal text before the directive rule sees it; no directive-specific escape logic is involved.
 
-An inline/leaf/container name that resolves to no registered component in the active template is a hard error (`Unknown component '<name>' at line N` from the composer); there's no silent passthrough.
+An inline/leaf/container name that resolves to no registered component in the active template is a hard error in `lint` and `render` (`Unknown component '<name>'`, with file and line); there's no silent passthrough. Both report all unknown names at once, and name the kit when an available one has the component.
 
 **Form/output contract:** inline components must return inline-safe LaTeX (no paragraph breaks); leaf and container components emit block-level LaTeX. The composer itself doesn't branch on `form`; it just calls `render` for `block.name/params/children` as before, so this is a contract on the component author, not a runtime check.
 
@@ -416,11 +419,50 @@ Markdown links between files and `:ref{kind=section}` are resolved by the engine
 
 Inside a component, `ctx.resolveSection(target)` returns the LaTeX label of the heading that `target` (`id`, `file.md#id` or `file.md`) points to, resolved relative to the file being rendered, or `undefined`. For an inline directive, `ctx.directiveContent` holds the raw `[content]` text (the `ref` component uses both). Code that builds its own `RenderCtx` must supply `resolveSection`.
 
-`ref` (`templates/base/components/ref.ts`) is the inline cross-reference: `:ref[arch]` emits `\ref{fig:arch}`. Which namespace it targets is `params.kind`, a zod enum (`z.enum(["fig", "finding"]).default("fig")`), not a free string — a typo'd kind would otherwise produce a dangling `\ref` that LaTeX renders as `??` with only a warning, rather than a lint-time error.
+`ref` (`templates/base/components/ref.ts`) is the inline cross-reference: `:ref[arch]` emits `\ref{fig:arch}`. `kind` names the **reference type**, the part before the colon; without it the type is `fig`.
 
-`kind` is an enum each template family extends when it introduces its own referenceable thing: `consulting`'s `finding` component adds the `"finding"` case, so `:ref[F-01]{kind=finding}` emits `\ref{finding:F-01}`. Because a finding's id is author-assigned rather than a LaTeX counter, `\ref` there prints the id itself back (`F-01`), not a page number — page numbers for findings are what `::findings-summary` lists, via the ordinary `\pageref` machinery underneath `\@starttoc`.
+#### Reference types
 
-Both sides of a label go through `sanitizeLabelId` (`@druckform/core`) — `figure`/`finding` when they emit `\label{...}`, `ref` when it emits `\ref{...}` — so the two agree on the same sanitised identifier even if the author's id contains characters LaTeX can't use in a label.
+A component that writes a label declares its own type. There is no list to extend:
+
+| | Declares the type | Writes the label |
+|---|---|---|
+| TypeScript | `meta.ref: "clause"` | `ctx.label(params.id)` |
+| YAML | `ref: clause` | `{{label}}`, built from the param `id` |
+
+```yaml
+# components/clause.component.yaml
+name: clause
+description: "A numbered clause."
+ref: clause
+params:
+  id:    { type: string, required: true }
+  title: { type: string, required: true }
+slots:
+  children: true
+preamble: |
+  \newcounter{acmeclause}
+emits: |
+  \par\medskip\refstepcounter{acmeclause}\label{{{label}}}%
+  \noindent\textbf{\theacmeclause\enspace {{title}}}\par
+  {{children}}
+```
+
+```markdown
+:::clause{id="liability" title="Liability"}
+Each party is liable for damage it causes.
+:::
+
+See clause :ref[liability]{kind=clause}.
+```
+
+- The label is `<type>:<id>`. The id goes through `sanitizeLabelId` (`@druckform/core`), on both sides, so `ref` finds it even if the id contains characters LaTeX can't use in a label.
+- `ctx.label` throws in a component without a type. `{{label}}` does the same, and `druck doctor` reports it. Without an `id`, `{{label}}` is empty.
+- `ctx.refTypes` lists the types in this render: those of all components plus `fig`, `tab` and `section`, which druckform writes itself. `:ref` with another `kind` is an error in `lint` and `render` that lists them. `druck components --json` shows a component's type as `ref`.
+- A component that overrides another one and declares no type keeps the type of the original. A template's override of a kit's component always keeps the kit's type.
+- Under a kit prefix the type gets the prefix too (`kind=acme-clause`), and `ctx.label` and `{{label}}` include it. A component never writes the type itself.
+
+`\ref` prints the number of the last `\refstepcounter`. A component without a counter has to set the printed text itself: `finding` of the consulting kit puts its id into `\@currentlabel`, so `:ref[F-01]{kind=finding}` prints `F-01`. See `kits/consulting/components/finding.ts`.
 
 ---
 
@@ -509,16 +551,20 @@ At render time components get a `RenderCtx`:
 ```ts
 interface RenderCtx {
   token(name: string): string;   // "accent" → "\\druckAccent"  (the macro NAME)
+  color(name: string): string;   // "accent" → "druckAccent"  (the colour name)
   style: StyleTokens;            // raw values: { colors, fonts, spacing }
   frontmatter: Record<string, string>;   // document frontmatter, defaults applied
   templateDir: string;           // absolute root dir of the defining template
   asset(ref: string): string;    // resolve a template-bundled file to an absolute path
   profile: "client" | "internal"; // effective visibility profile of this render
   includeDrafts: boolean;        // true when draft content is rendered
+  label(id: string): string;     // "<type>:<id>" of this component's reference type
+  refTypes: readonly string[];   // types that `:ref` accepts in this render
+  // … resolveSection, glossary and others, see §2.5 and §2.6
 }
 ```
 
-`profile` and `includeDrafts` are required fields: code that builds its own `RenderCtx` must supply them. Hidden content (`audience`, `draft`, `:::internal`) is removed before components run, so a component only needs `ctx.profile` to vary its own output (for example an "Internal" running header). `composeDocument` takes an optional trailing `visibility` argument (default `client`, drafts hidden); callers must pre-filter the tree with `filterVisible`.
+`label` and `refTypes` are required since component contract version `3`: code that builds its own `RenderCtx`, for example in a test, must supply them. `profile` and `includeDrafts` are required fields: code that builds its own `RenderCtx` must supply them. Hidden content (`audience`, `draft`, `:::internal`) is removed before components run, so a component only needs `ctx.profile` to vary its own output (for example an "Internal" running header). `composeDocument` takes an optional trailing `visibility` argument (default `client`, drafts hidden); callers must pre-filter the tree with `filterVisible`.
 
 Reserved names: the directives `raw`, `include`, `internal` and `draft` cannot be component names, and the params `audience` and `draft` cannot be declared in a component schema (the engine removes them before the component sees its params; `druck doctor` reports an error). A registration's `defaults` may set them (for an always-internal alias); the directive's own attributes win, and an invalid `audience` there is an error in `render`, `lint` and `druck doctor`. `todo` and `todo-summary` are engine-managed by identity (`meta.name`): a template's own `todo` or an alias of it renders nothing in `client` and is a lint error there. `filterVisible(nodes, visibility, components?)` takes the resolved components so defaults and todo aliases count. A template with its own `document` shell does not get the base watermark: add the frontmatter `watermark` text yourself, only when `ctx.profile === "internal"`.
 
@@ -684,7 +730,7 @@ druck new component --template acme --name banner --accepts-children
 druck new component --template acme --name banner --format yaml
 ```
 
-The generated file appears at `<templateDir>/components/banner.ts` (or `.component.yaml`). For TS components the filename stem must match `meta.name` for auto-discovery to pick it up (doctor flags a mismatch). Explicit `template.yaml` entries still override auto-discovered ones for `defaults`/partial overrides/tombstones.
+The generated file appears at `<templateDir>/components/banner.ts` (or `.component.yaml`). A TS component is registered under its filename stem, so keep `meta.name` the same. Explicit `template.yaml` entries still override auto-discovered ones.
 
 A component file lives under a template's directory and is either auto-discovered (see [§5.3](#53-the-extends-chain)) or registered in that template's `template.yaml` `components:` map.
 
@@ -727,6 +773,7 @@ Interpolation rules for `emits`:
 | `{{name}}` | `token` | `ctx.token(resolvedTokenName)` → a macro like `\druckAccent` (raw) |
 | `{{name}}` | `color` | `ctx.color(resolvedTokenName)` → a bare colour name like `druckAccent` (raw) |
 | `{{children}}` | (slots.children) | the pre-rendered child LaTeX (raw) |
+| `{{label}}` | (`ref:` and a param `id`) | the component's label, e.g. `clause:liability` (raw), see [§2.6](#26-cross-references-figure--ref) |
 
 Notes:
 - A `token` param defaults to its own name if no `default` is given, and **auto-adds that token to `requiredTokens`** (so coverage is checked).
@@ -797,6 +844,8 @@ interface ComponentMeta {
   name: string;
   description: string;
   acceptsChildren: boolean;
+  form?: "inline" | "leaf" | "container";   // default "container"
+  ref?: string;                 // reference type of the labels it writes (see §2.6)
   example?: string;
   requiredTokens?: string[];    // legacy — prefer tokenRef() (below); still honored & unioned
 }
@@ -900,11 +949,11 @@ Each component may export a `preamble` (LaTeX) injected **once** before `\begin{
 
 **Auto-discovery (recommended):** any file dropped in a template's `components/` directory is registered automatically; no `template.yaml` edit needed:
 
-- **TS component** (`*.ts`): registered under the filename stem (e.g. `banner.ts` → `banner`). The stem must equal `meta.name`; `druck doctor` flags a mismatch.
+- **TS component** (`*.ts`): registered under the filename stem (e.g. `banner.ts` → `banner`). Keep `meta.name` the same as the stem.
 - **YAML component** (`*.component.yaml`): registered under its `name:` field.
 - **`block:*` components** are never auto-discovered; they must be registered explicitly.
 
-Explicit `template.yaml` entries always win over auto-discovered files (useful for `defaults:`, partial `extends:` overrides, and tombstones).
+Explicit `template.yaml` entries always win over auto-discovered files (useful for `defaults:` and partial `extends:` overrides). A file that the template's `overrides:` names is not registered as a component of its own.
 
 **Explicit registration**: needed only when you want to override defaults or use a non-standard path:
 
@@ -927,7 +976,7 @@ The `source` path is **relative to the template's directory**.
 ```yaml
 name: <string>                 # required — the template id used everywhere
 description: <string>          # optional
-extends: <templateName>        # optional — inherit another template's components
+extends: <templateName>        # required — `base` or a template that extends it
 style:                         # optional — inline default style, merged down the chain (see §3.5)
   tokens: { colors: { accent: "#2E5AAC" } }
 components:
@@ -937,7 +986,18 @@ components:
     extends: <parent>.<comp>   # partial override: keep parent source, only change defaults
     defaults:
       <param>: <value>         # default param values merged down the chain
+overrides:                     # optional — redraw components of kits (see §5.8)
+  <kitName>:
+    <componentName>: { source: <path> }
 ```
+
+Three rules hold for every template:
+
+- It extends `base`, directly or through another template. A template without `extends` is an error. `druck new template` writes `extends: base` unless you pass `--extends`.
+- It keeps every component of `base`. It can redraw them, but `<name>: null` on one is an error.
+- It cannot be named `base`.
+
+So a document that uses only `base` components works with every template.
 
 ### 5.2 Discovery: bundled vs user templates
 
@@ -945,8 +1005,9 @@ components:
 loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR)
 ```
 
-- **Bundled**: shipped under the package's `templates/` dir (`base`; `report`, which extends it; `examples`; and `consulting`, which extends `base` with `finding`/`impact`/`evidence`/`recommendation`, `findings-summary`, `exec-summary` and `appendix` for client-facing reports).
+- **Bundled**: shipped under the package's `templates/` dir (`base`; `report` and `examples`, which extend it). `consulting` is deprecated: its components are now the kit `@druckform/consulting-kit`. The name still works and gives a warning (see [§5.7](#57-kits)).
 - **User**: every immediate subdirectory of `$DRUCKFORM_TEMPLATES_DIR` that contains a `template.yaml`.
+- **Kit**: the templates inside a kit. The bundled kit has none.
 
 So to add your own templates without forking the package:
 
@@ -963,11 +1024,11 @@ Use `druck new template --name acme --extends base` to scaffold the directory st
 
 Within any template directory, druckform scans the `components/` subdirectory and auto-registers files it finds there:
 
-- `*.ts` → registered under the filename stem (stem must equal `meta.name`).
+- `*.ts` → registered under the filename stem (keep `meta.name` the same).
 - `*.component.yaml` → registered under the `name:` field declared inside.
 - `block:*` names are **never** auto-registered; they require explicit `template.yaml` entries.
 
-Explicit `template.yaml` component entries always take precedence over auto-discovered files, so you can still override `defaults:`, use partial `extends:`, or tombstone (`null`) an auto-discovered component from a parent template.
+Explicit `template.yaml` component entries always take precedence over auto-discovered files, so you can still override `defaults:`, use partial `extends:`, or remove (`null`) an auto-discovered component of a parent template other than `base`.
 
 > **Note for external template directories:** TS components load fine from a standalone external `DRUCKFORM_TEMPLATES_DIR` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the template directory, so no local `node_modules` is needed. See [§4.2](#42-typescript-component-ts) for the two constraints that do apply (other bare imports stay external; the directory must be writable).
 
@@ -1007,30 +1068,48 @@ components:
     defaults: { variant: warn }
 ```
 
-The target must be declared **earlier in the same file** (or inherited from a parent template) — `callout` above `warning`, not below it. A target that resolves to nothing (a typo, or a component removed with `<name>: null`) is a load-time error, not a silent no-op.
+The target must be declared **earlier in the same file** (or inherited from a parent template) — `callout` above `warning`, not below it. A target that resolves to nothing (a typo, or a component that a parent template removed with `<name>: null`) is a load-time error, not a silent no-op.
 
-**An alias follows its target to the end of the chain.** Aliases are resolved after every template in the chain is merged, so a child template that overrides `callout` (with `source:` or a file in its `components/` directory) gets its own callout behind `note`, `tip`, `warning`, `danger` and `infobox` too, with each alias's `variant` default kept. There is no need to re-declare the aliases. Defaults merge target → alias; re-declaring an alias in a child merges its new defaults over the inherited alias's. A child that gives an alias its own `source:` replaces it outright. Removing the target (`callout: null`) removes only the name `callout`: aliases that point at it keep the implementation they resolved to at that point, so `note`, `warning` and the others keep working. A same-name entry (`infobox: extends base.infobox`) refines whatever `infobox` currently is, so `report`'s `infobox` keeps following `callout` as well.
+**An alias follows its target to the end of the chain.** Aliases are resolved after every template in the chain is merged, so a child template that overrides `callout` (with `source:` or a file in its `components/` directory) gets its own callout behind `note`, `tip`, `warning`, `danger` and `infobox` too, with each alias's `variant` default kept. There is no need to re-declare the aliases. Defaults merge target → alias; re-declaring an alias in a child merges its new defaults over the inherited alias's. A child that gives an alias its own `source:` replaces it outright. Removing the target of an alias with `<name>: null` (possible only outside `base`) removes only that name: the alias keeps the implementation it had at that point. A same-name entry (`infobox: extends base.infobox`) refines whatever `infobox` currently is, so `report`'s `infobox` keeps following `callout` as well.
 
-### 5.4 Two ways to override
+### 5.4 Ways to override
 
 | Goal | Mechanism | Example |
 |------|-----------|---------|
 | Change only default params of an inherited component | `extends: parent.comp` + `defaults:` | `report`'s `infobox` |
 | Replace a component's implementation | `source:` (new file, same name) | `fancy`'s `block:table` |
-| **Remove** an inherited component | `<name>: null` (tombstone) | `infobox: null` |
+| Remove a component of a parent template other than `base` | `<name>: null` | `banner: null` |
+| Redraw a component of a kit | `overrides:` | see [§5.8](#58-overriding-a-kits-components) |
 
-Removing an inherited component:
+Components of `base` that the child does not mention are inherited 1:1. They can't be removed, so a document keeps working when it changes the template. Redraw a component that doesn't fit instead. A file with its name in `components/` is enough:
 
 ```yaml
-# template.yaml — drop base's infobox entirely from this template
-extends: base
-components:
-  infobox: null
+# components/infobox.component.yaml
+name: infobox
+description: "Info box as an indented block with a coloured title."
+params:
+  title:  { type: string, required: true }
+  accent: { type: color,  required: false, default: accent }
+slots:
+  children: true
+emits: |
+  \begin{quote}
+  \textcolor{{{accent}}}{\textbf{{{title}}}}\par
+  {{children}}
+  \end{quote}
 ```
 
-Components present in `base` but not mentioned by the child are inherited 1:1.
-Nulling a built-in `block:*` component is **rejected at load time**; those are
-required by the Markdown renderer.
+An override must accept everything the original accepts, or documents break with this template. `druck doctor` checks that (see [§5.6](#56-validate-a-template-with-druck-doctor)). Here `accent` has to stay. `variant` may go, because the alias `infobox` sets it itself.
+
+A component that only a parent template adds can be removed:
+
+```yaml
+# template.yaml — the parent `acme` (§7) has a banner, this template doesn't
+name: acme-plain
+extends: acme
+components:
+  banner: null
+```
 
 Full-override example: `fancy` swaps how tables render:
 
@@ -1130,21 +1209,226 @@ druck doctor --template acme
 druck doctor --template acme --json   # machine-readable LintContract
 ```
 
-`doctor` resolves the full `extends` chain and checks:
+`doctor` resolves the full `extends` chain and checks, among other things:
 
-- **Missing exports**: every registered `.ts` component exports `schema`, `meta`, and `render`.
-- **Declarative slot/param mismatches**: every `{{slot}}` in a declarative component's `emits` refers to a declared param or `children`; unused params are flagged too.
-- **Token drift**: `meta.requiredTokens` entries that are never referenced by `ctx.token()` or a `tokenRef` param in the schema (possible dead declarations or renamed tokens).
+- **Template rules**: the template extends `base`, removes none of its components, and every component file loads.
+- **Declarative slots**: every `{{slot}}` in a declarative component's `emits` refers to a declared param, `children`, `label` or `fm.*`.
+- **Undeclared tokens**: a TS component that calls `ctx.token("x")` or `ctx.color("x")` without declaring the token (`tokenRef` or `meta.requiredTokens`).
 - **Unescaped param interpolation**: TS components that splice `params.*` strings directly into LaTeX without `escapeTeX` or `Tex`.
 - **Document-shell body marker**: a `document` override that doesn't emit `DRUCKFORM_BODY` in its output (caught without running tectonic).
+- **Overrides**: a component that replaces one of `base`, of a parent template or of a kit still works for documents written for the original.
 
-`doctor` exits zero and prints nothing when all checks pass. Any finding exits non-zero. Use it as a lightweight authoring gate in CI or before handing a template off to others.
+Any finding, also a warning, makes `doctor` exit non-zero. Use it as a lightweight authoring gate in CI or before handing a template off to others.
+
+#### What the override check finds
+
+`doctor` reports an override that
+
+- has another form (`leaf` instead of `container`),
+- does not accept content although the original does,
+- lacks a param, or an allowed value of a param,
+- accepts fewer values, for example only numbers,
+- requires a param that was optional or didn't exist, unless the registration gives it a default.
+
+It reports only what it can prove. It does not notice
+
+- two different patterns (`regex`) for one param, or a check written as code (`refine`), when none of its sample texts shows the difference,
+- params of a schema whose object is wrapped in something that can change them, such as `z.preprocess(…)`,
+- what the LaTeX does: an override of `finding` that forgets `{{label}}` or the entry for `::findings-summary` passes, but `:ref` then prints `??`,
+- overrides of a kit that isn't available. `doctor` warns about those.
+
+So render a document with every redrawn component as well.
+
+#### Kits in `doctor`
+
+`doctor` activates the kits that `overrides` names, so overrides are always checked. `--use` adds a second check with exactly the given kits, for example to find out whether your template and a kit fit together:
+
+```bash
+druck doctor --template acme --use consulting
+```
+
+### 5.7 Kits
+
+A kit adds components to any template. The document chooses it:
+
+```yaml
+---
+template: report
+use: [consulting]
+---
+```
+
+`druck kit list` shows the available kits. **Today these are only the bundled ones**, which is `@druckform/consulting-kit` (short: `consulting`). Installing a kit from outside druckform, or loading one from a folder of your own, doesn't exist yet. The format below is what bundled kits use. How documents use kits, including prefixes, is in the [authoring guide](authoring.md#kits).
+
+The order is `base`, then the kits in the order of `use:`, then the rest of the template chain. So the template has the last word on looks.
+
+| Situation | Result |
+|---|---|
+| Two kits have the same component name or reference type | Error; give one of them a prefix |
+| The template has its own component with the name of an active kit component | Error; use `overrides` ([§5.8](#58-overriding-a-kits-components)) or rename it |
+| Two kits give one token different defaults | Warning; the first kit in `use:` wins |
+| The template's style or `--style` sets a kit's token | That value wins |
+| The kit isn't available | Error that names the available kits |
+
+Only the `use:` of the main document counts. A template can't activate a kit, and an included file can't either.
+
+#### The kit format
+
+```
+legal/
+  package.json            name (required), version, description
+  kit.yaml                optional
+  components/             auto-discovered, as in a template
+  templates/<name>/       optional, each with a template.yaml
+```
+
+`package.json` gives the kit its name:
+
+```json
+{
+  "name": "@acme/legal-kit",
+  "version": "1.0.0",
+  "description": "Numbered clauses for contracts."
+}
+```
+
+Only official kits have a short name: `x` stands for `@druckform/x-kit`.
+
+`kit.yaml` describes the components. It takes `tokens`, `frontmatter` and `components`, nothing else:
+
+```yaml
+tokens:
+  colors: { clauseRule: "#5A6B7B" }     # colors and spacing only
+frontmatter:                            # as in template.yaml
+  jurisdiction: { default: "n.a." }
+components:                             # as in template.yaml
+  penalty:                              # alias of the kit's own component
+    extends: clause
+    defaults: { title: Penalty }
+    description: "Clause with the title Penalty."
+  hint:                                 # alias of a base component
+    extends: base.callout
+    defaults: { variant: tip }
+```
+
+`components/clause.component.yaml`:
+
+```yaml
+name: clause
+description: "A clause with an id and a title."
+ref: clause
+params:
+  id:    { type: string, required: true }
+  title: { type: string, required: true }
+  rule:  { type: color,  required: false, default: clauseRule }
+slots:
+  children: true
+preamble: |
+  \newcounter{acmelegalclause}
+emits: |
+  \par\medskip\refstepcounter{acmelegalclause}\label{{{label}}}%
+  \noindent\textcolor{{{rule}}}{\rule{1em}{0.6em}}\enspace
+  \textbf{\theacmelegalclause\enspace {{title}}}\par
+  {{children}}
+example: |
+  :::clause{id="liability" title="Liability"}
+  Each party is liable for damage it causes.
+  :::
+```
+
+#### Rules for kits
+
+The design belongs to the template. A kit only adds components. These are errors:
+
+- A component named `document`, `block:*`, like a reserved directive (`include`, `raw`, …) or like a component of `base`.
+- A token or frontmatter field that `base` already has.
+- `fonts`, `page` or other style settings in `kit.yaml`.
+- `extends` to anything but the kit's own components and those of `base`.
+- The reference types `fig`, `tab` and `section`.
+
+Two rules druckform can't check:
+
+- **A kit must not change the page through raw LaTeX.** A preamble runs in every document that uses the kit, even if no component of it appears. Don't touch margins, fonts, headers or the commands of other packages there. `\usepackage` for what the components need is fine.
+- **Prefix your LaTeX macros, environments and counters** with the kit's name, e.g. `\acmelegalclause`. Two kits that both define `\clausetitle` can't be used together, and a prefix in `use:` doesn't help: it renames components and reference types, not LaTeX names.
+
+Use `ctx.label` / `{{label}}` for labels and never write the type into the LaTeX yourself, or the component breaks under a prefix.
+
+#### Templates in a kit
+
+A kit can bring templates. They follow the rules of [§5.1](#51-templateyaml-structure). A document names them by the kit:
+
+- `template: "@acme/legal-kit"`: the kit's only template, or the one in `templates/default/`.
+- `template: "@acme/legal-kit/letter"`: the one in `templates/letter/`, when there are several.
+
+Neither activates the kit's components. For those the document still needs `use:`.
+
+#### A kit component under another name
+
+A template can add an alias of a kit's component. Name the kit, so that the alias works whatever prefix the document chooses:
+
+```yaml
+components:
+  blocker:
+    extends: "@druckform/consulting-kit.finding"    # or consulting.finding
+    defaults: { severity: critical }
+```
+
+Such a template works only in documents that use the kit; without it the alias is an error. `druck doctor` checks the template without the kit first, so it reports that error too, also with `--use`. It passes when the template has `overrides` for the kit.
+
+### 5.8 Overriding a kit's components
+
+A template redraws a kit's component under `overrides`:
+
+```yaml
+name: house
+description: "House style."
+extends: base
+overrides:
+  "@druckform/consulting-kit":                                # or consulting
+    finding: { source: components/finding.component.yaml }    # redraw it
+    exec-summary: { defaults: { title: Summary } }            # change only defaults
+```
+
+`components/finding.component.yaml`:
+
+```yaml
+name: finding
+description: "A finding in the house style."
+params:
+  severity: { type: string, required: true }
+  id:       { type: string, required: true }
+  title:    { type: string, required: true }
+slots:
+  children: true
+preamble: |
+  \makeatletter
+  \newcommand{\housefindinglabel}[1]{\def\@currentlabel{#1}}
+  \makeatother
+emits: |
+  \par\medskip\noindent\textbf{{{id}} ({{severity}}): {{title}}}\par
+  \begingroup\housefindinglabel{{{id}}}\label{{{label}}}\endgroup
+  \addcontentsline{fnd}{finding}{\protect\findingentry{{{id}}}{{{severity}}}{{{title}}}}
+  {{children}}
+example: |
+  :::finding{severity="high" id="F-01" title="Leaked key"}
+  The key is in the log.
+  :::
+```
+
+- An entry takes `source`, `defaults`, `description` and `example`. `null` and `extends` are errors: a kit's component can't be removed.
+- Write the kit's own component names, without a prefix. The override works with any prefix.
+- It has no effect while the kit isn't active, so one template can carry overrides for several kits.
+- The component keeps the kit's reference type. `ref:` isn't needed for `{{label}}`.
+- In a chain of templates, a later `source` replaces the kit's component again; a later entry without `source` refines the parent's override.
+- A plain entry under `components:`, or a file in `components/` that `overrides` doesn't name, is an error while the kit is active.
+
+This also goes for a template that extends the deprecated `consulting`: the kit is active there, so a `finding` of its own has to move to `overrides`. Better let it extend `base` and put `use: [consulting]` into the documents.
 
 ---
 
 ## 6. Built-in block elements (GFM)
 
-GFM block-level Markdown is rendered by built-in components in the **`base`** template under the reserved **`block:`** namespace. Because they're ordinary components, **any template can override them** through the `extends` chain (as in [§5.4](#54-two-ways-to-override)).
+GFM block-level Markdown is rendered by built-in components in the **`base`** template under the reserved **`block:`** namespace. Because they're ordinary components, **any template can override them** through the `extends` chain (as in [§5.4](#54-ways-to-override)).
 
 | Component | Renders | Default preamble |
 |-----------|---------|------------------|
@@ -1234,7 +1518,7 @@ interface ChartData {
 }
 ```
 
-The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, dataFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. This payload is why the component contract version is `2`.
+The engine has already validated the data when `render` runs: every value cell `cols` names parses with `parseChartNumber(cell, dataFormat)`. A custom `chart` can draw everything itself, or reuse `renderChart(params, data, ctx)` and `CHART_PREAMBLE` (pgfplots, the polar library and the fallback colours). Validation reads base's attribute names, so an override keeps them and may add its own. The payload came with component contract version `2`; the current version is `3` (see [§3.3](#33-how-components-reference-tokens)).
 
 ### 6.4 Code (`block:codeblock`, `code`, inline)
 
@@ -1262,7 +1546,7 @@ description: "ACME house style."
 extends: base
 style:                      # inline house style, merged over base (see §3.5)
   tokens:
-    colors: { accent: "#0A7" }
+    colors: { accent: "#00AA77" }
 components:
   "block:table":            # override GFM tables with a branded look
     source: components/block-table.ts
@@ -1305,11 +1589,14 @@ All `--json` outputs share `schemaVersion: "1"`.
 ```ts
 interface Finding { severity: "error" | "warning"; component: string; message: string; line?: number; }
 
-interface TemplatesContract  { schemaVersion: "1"; templates: Array<{ name; extends: string|null; origin: "bundled"|"user"; description? }>; }
-interface ComponentsContract { schemaVersion: "1"; template: string; components: Array<{ name; description; params; acceptsChildren; example?; source: string; acceptsElement: boolean; form: "inline" | "leaf" | "container"; contractVersion: string }>; }
+interface TemplatesContract  { schemaVersion: "1"; templates: Array<{ name; extends: string|null; origin: "bundled"|"user"|"kit"; description? }>; error? }
+interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[] }>; error? }
+interface ComponentsContract { schemaVersion: "1"; template: string; components: Array<{ name; description; params; acceptsChildren; example?; source?: string; acceptsElement: boolean; form: "inline" | "leaf" | "container"; contractVersion: string; defaults; ref?: string; kit?: string }>; error? }
 interface LintContract       { schemaVersion: "1"; ok: boolean; findings: Finding[]; }
 interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; }
 ```
+
+`error` (`{ summary; findings: Finding[] }`) is set when the templates or kits can't be loaded; the list is then empty. In `ComponentsContract`, `ref` is the component's reference type and `kit` the full name of the kit it comes from.
 
 SDK surface importable from `@druckform/core` (for TS components):
 
@@ -1320,7 +1607,7 @@ import { escapeTeX, Tex, raw, RawTeX, resolveAssetPath, z, tokenRef } from "@dru
 import type {
   Component, ComponentDef, ComponentMeta, RenderCtx, BlockElement, DocumentLayout,
   StyleConfig, StyleTokens, Finding,
-  ResolvedTemplate, LintContract, RenderContract, TemplatesContract, ComponentsContract,
+  ResolvedTemplate, LintContract, RenderContract, TemplatesContract, ComponentsContract, KitsContract,
 } from "@druckform/core";
 ```
 
@@ -1371,7 +1658,11 @@ re-exported from `@druckform/core`; reference it structurally as `{ name: string
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | `Missing required style token 'X'` | component needs token `X` not in style | add it to `style.yaml` (fonts → `fontMain`/`fontMono`) |
-| `Unknown component 'foo' at line N` | `::: foo` not in resolved template | check name / template / `extends` |
+| `Unknown component 'foo'` | `::: foo` not in resolved template | check name / template / `extends`; if the message names a kit, add it to `use:` |
+| `Unknown reference type 'foo'` | `:ref{kind=foo}`, but no component declares that type | use one of the listed types, or activate the kit that has it |
+| `Template 'x' must extend 'base'` | `template.yaml` without `extends` | add `extends: base` |
+| `cannot remove 'x': it is a component of 'base'` | `x: null` | remove the entry or redraw the component ([§5.4](#54-ways-to-override)) |
+| `has its own entry for 'x', which is a component of the active kit` | the template defines a kit's component itself | move it to `overrides` ([§5.8](#58-overriding-a-kits-components)) or rename it |
 | `reserved 'block:' namespace … unknown component` | user template defined a non-builtin `block:*` | rename without the `block:` prefix |
 | `Component X extends unknown parent` | `extends: base.X` but parent has no `X`, or the target isn't declared earlier in the file | fix the `extends` target, reorder the entries, or add a `source` |
 | LaTeX `Option clash for package geometry` | a `document` shell (or component) loads geometry with options, e.g. `\usepackage[a4paper,margin=2.5cm]{geometry}` — the engine core already loaded it bare | replace the package load with `\geometry{...}`; `druck doctor` reports this without needing to compile |
