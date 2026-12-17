@@ -1,7 +1,7 @@
 # Kits step 2: projects and short `render`
 
 **Date:** 2026-12-17
-**Status:** Draft, waiting for approval
+**Status:** Approved 2026-12-17
 **Builds on:** `2026-12-17-kits-overview.md`, `2026-12-17-kit-format-design.md`
 
 ## Intent
