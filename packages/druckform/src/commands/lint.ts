@@ -7,6 +7,7 @@ import { codeFindings } from "../parse/code-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
 import { glossaryFindings } from "../parse/glossary-usage.js";
+import { walkInline } from "../parse/inline-walk.js";
 import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
@@ -24,6 +25,7 @@ import type {
   LintContract,
   ParsedDocument,
   ProfileInfo,
+  ResolvedComponentEntry,
   ResolvedTemplate,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
@@ -46,6 +48,62 @@ const BUNDLED_TEMPLATES = fs.existsSync(_t1)
   ? _t1
   : path.resolve(new URL("../templates", import.meta.url).pathname);
 
+/** The message for a directive name no component in the template answers to. */
+function unknownComponentMessage(name: string): string {
+  return `Unknown component '${name}'`;
+}
+
+/** The finding for parameters the component's schema rejects, or undefined when they are valid. */
+function paramFinding(
+  name: string,
+  entry: ResolvedComponentEntry,
+  params: Record<string, string>,
+  location: Pick<Finding, "file" | "line">,
+): Finding | undefined {
+  try {
+    entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...params }));
+    return undefined;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { severity: "error", component: name, message, ...location };
+  }
+}
+
+/** Checks the inline directives of a text node the way the renderer resolves them. */
+function lintInline(
+  node: Extract<ASTNode, { type: "text" }>,
+  resolved: ResolvedTemplate,
+  findings: Finding[],
+  rootDir?: string,
+): void {
+  walkInline(node, (token, at) => {
+    const meta = token.meta as { name: string; params: Record<string, string> };
+    // `raw` is the one inline directive the emitter handles itself.
+    if (meta.name === "raw") return true;
+    const entry = resolved.components[meta.name];
+    const location = at(rootDir);
+    if (!entry) {
+      findings.push({
+        severity: "error",
+        component: meta.name,
+        message: unknownComponentMessage(meta.name),
+        ...location,
+      });
+    } else if (entry.def.meta.form !== "inline") {
+      findings.push({
+        severity: "error",
+        component: meta.name,
+        message: `Component '${meta.name}' cannot be used inline`,
+        ...location,
+      });
+    } else {
+      const found = paramFinding(meta.name, entry, meta.params, location);
+      if (found) findings.push(found);
+    }
+    return true;
+  });
+}
+
 // Recursive AST walker for linting — visits all levels of nesting
 function lintNodes(
   nodes: ASTNode[],
@@ -62,6 +120,10 @@ function lintNodes(
     line: block.sourceLine,
   });
   for (const node of nodes) {
+    if (node.type === "text") {
+      lintInline(node, resolved, findings, rootDir);
+      continue;
+    }
     if (node.type !== "component") continue;
     // `raw` is a reserved directive the composer handles itself; it is never a
     // registered component, so name/param validation must skip it (mirrors the
@@ -90,25 +152,17 @@ function lintNodes(
       findings.push({
         severity: "error",
         component: node.block.name,
-        message: `Unknown component '${node.block.name}'`,
+        message: unknownComponentMessage(node.block.name),
         ...at(node.block),
       });
     } else {
-      // Validate required params
-      const entry = resolved.components[node.block.name];
-      if (entry) {
-        try {
-          entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...node.block.params }));
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          findings.push({
-            severity: "error",
-            component: node.block.name,
-            message: msg,
-            ...at(node.block),
-          });
-        }
-      }
+      const found = paramFinding(
+        node.block.name,
+        resolved.components[node.block.name] as ResolvedComponentEntry,
+        node.block.params,
+        at(node.block),
+      );
+      if (found) findings.push(found);
     }
     // Recurse into children
     lintNodes(node.block.children, resolved, findings, rootDir);
