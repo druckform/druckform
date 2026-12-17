@@ -102,6 +102,8 @@ export interface LintContract {
   ok: boolean;
   findings: Finding[];
   profile?: ProfileInfo;
+  /** Absolute path of the project's druckform.yaml; absent outside a project. */
+  project?: string;
 }
 
 export interface RenderContract {
@@ -111,6 +113,8 @@ export interface RenderContract {
   error?: ContractError;
   warnings?: Finding[];
   profile?: ProfileInfo;
+  /** Absolute path of the project's druckform.yaml; absent outside a project. */
+  project?: string;
 }
 
 // ── Style ───────────────────────────────────────────────────────────────────

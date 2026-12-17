@@ -18,6 +18,7 @@ import { parseDocument } from "../parse/parser.js";
 import { tableFindings } from "../parse/table-findings.js";
 import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
+import { findProjectFile } from "../project/project.js";
 import type {
   Finding,
   ParsedDocument,
@@ -30,6 +31,7 @@ import type {
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
+import type { DiagramThemeDirs } from "./external-style.js";
 import { formatFinding } from "./finding-format.js";
 import {
   formatProfileLine,
@@ -51,19 +53,11 @@ export async function renderToFile(
   styleConfig: StyleConfig,
   assetsDir: string,
   outPdf: string,
-  diagramSkinBase: string,
+  themeDirs: DiagramThemeDirs,
   visibility?: Visibility,
 ): Promise<RenderContract> {
   return withWarnings(
-    await renderToFileInner(
-      doc,
-      resolved,
-      styleConfig,
-      assetsDir,
-      outPdf,
-      diagramSkinBase,
-      visibility,
-    ),
+    await renderToFileInner(doc, resolved, styleConfig, assetsDir, outPdf, themeDirs, visibility),
     doc,
   );
 }
@@ -74,7 +68,7 @@ async function renderToFileInner(
   styleConfig: StyleConfig,
   assetsDir: string,
   outPdf: string,
-  diagramSkinBase: string,
+  themeDirs: DiagramThemeDirs,
   visibility?: Visibility,
 ): Promise<RenderContract> {
   // Required-token check before invoking LaTeX
@@ -97,7 +91,7 @@ async function renderToFileInner(
       ...doc,
       nodes: filterVisible(doc.nodes, effective, resolved.components),
     };
-    const diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, diagramSkinBase);
+    const diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, themeDirs);
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
     try {
@@ -157,6 +151,12 @@ export async function renderCommand(
   json: boolean,
   options: { profile?: string; includeDrafts?: boolean; kitDirs?: string[] } = {},
 ): Promise<void> {
+  const projectFrom = path.dirname(path.resolve(inFile));
+  // Looked up before anything can fail, so every contract names the project.
+  const project = findProjectFile(projectFrom);
+  const emit = (contract: RenderContract): void =>
+    emitResult({ ...contract, ...(project && { project }) }, json);
+
   let doc: ParsedDocument;
   try {
     doc = parseDocument(inFile);
@@ -165,16 +165,13 @@ export async function renderCommand(
     // The root file's frontmatter still decides the profile, so the contract reports it.
     const profile = tryResolveProfile(options, readRootFrontmatter(inFile));
     const finding = documentErrorToFinding(err);
-    emitResult(
-      {
-        schemaVersion: "1",
-        status: "error",
-        pdf: null,
-        error: { summary: err.message, findings: [finding] },
-        ...(profile && { profile }),
-      },
-      json,
-    );
+    emit({
+      schemaVersion: "1",
+      status: "error",
+      pdf: null,
+      error: { summary: err.message, findings: [finding] },
+      ...(profile && { profile }),
+    });
     process.exit(1);
   }
 
@@ -183,7 +180,7 @@ export async function renderCommand(
     profile = resolveProfile(options, doc.frontmatter);
   } catch (err) {
     if (!(err instanceof DocumentError)) throw err;
-    emitResult(
+    emit(
       withWarnings(
         {
           schemaVersion: "1",
@@ -196,29 +193,28 @@ export async function renderCommand(
         },
         doc,
       ),
-      json,
     );
     process.exit(1);
   }
 
   let catalog: Catalog;
   try {
-    catalog = loadCatalog(options);
+    catalog = loadCatalog({ ...options, projectFrom });
   } catch (err) {
-    emitError(resolveErrorFinding(err), json, doc, profile);
+    emit(errorContract(resolveErrorFinding(err), doc, profile));
     process.exit(1);
   }
   const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
   if ("error" in result) {
-    emitError(result.error, json, doc, profile);
+    emit(errorContract(result.error, doc, profile));
     process.exit(1);
   }
-  const { resolved, externalStyle } = result;
+  const { resolved, external } = result;
   doc.findings.push(...resolved.warnings);
   // An invalid audience in a component's defaults would leave its content visible.
   const badDefaults = invalidAudienceDefaults(resolved.components);
   if (badDefaults.length > 0) {
-    emitResult(
+    emit(
       withWarnings(
         {
           schemaVersion: "1",
@@ -229,7 +225,6 @@ export async function renderCommand(
         },
         doc,
       ),
-      json,
     );
     process.exit(1);
   }
@@ -237,7 +232,7 @@ export async function renderCommand(
     applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
   ).errors;
   if (settingsErrors.length > 0) {
-    emitResult(
+    emit(
       withWarnings(
         {
           schemaVersion: "1",
@@ -255,7 +250,6 @@ export async function renderCommand(
         },
         doc,
       ),
-      json,
     );
     process.exit(1);
   }
@@ -291,7 +285,7 @@ export async function renderCommand(
     ),
   ];
   if (blocking.length > 0) {
-    emitResult(
+    emit(
       withWarnings(
         {
           schemaVersion: "1",
@@ -302,21 +296,19 @@ export async function renderCommand(
         },
         doc,
       ),
-      json,
     );
     process.exit(1);
   }
-  // Effective style = template's declared style, with the external --style merged on top.
-  const styleConfig = mergeStyle(resolved.style, externalStyle);
+  // Effective style = the template's, with the project's and then --style merged on top.
+  const styleConfig = mergeStyle(resolved.style, external.style);
 
-  const diagramSkinBase = stylePath ? path.dirname(stylePath) : assetsDir;
   const rendered = await renderToFile(
     doc,
     resolved,
     styleConfig,
     assetsDir,
     outPdf,
-    diagramSkinBase,
+    external.themeDirs(assetsDir),
     visibility,
   );
   // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
@@ -333,31 +325,27 @@ export async function renderCommand(
   ];
   const contract: RenderContract =
     gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
-  emitResult({ ...contract, profile }, json);
+  emit({ ...contract, profile });
   if (contract.status === "error") process.exit(1);
 }
 
-function emitError(
+function errorContract(
   finding: Finding,
-  json: boolean,
   doc: ParsedDocument,
   profile: ProfileInfo,
-): void {
-  emitResult(
-    withWarnings(
-      {
-        schemaVersion: "1",
-        status: "error",
-        pdf: null,
-        error: {
-          summary: finding.message,
-          findings: [finding],
-        },
-        profile,
+): RenderContract {
+  return withWarnings(
+    {
+      schemaVersion: "1",
+      status: "error",
+      pdf: null,
+      error: {
+        summary: finding.message,
+        findings: [finding],
       },
-      doc,
-    ),
-    json,
+      profile,
+    },
+    doc,
   );
 }
 
@@ -366,6 +354,7 @@ function emitResult(contract: RenderContract, json: boolean): void {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
     return;
   }
+  if (contract.project) console.error(`project: ${contract.project}`);
   if (contract.profile) console.error(formatProfileLine(contract.profile));
   if (contract.status === "ok") {
     console.log(`\u2713 PDF written to ${contract.pdf}`);

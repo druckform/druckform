@@ -86,6 +86,11 @@ describe("loadProject", () => {
 });
 
 describe("loadCatalog with a project", () => {
+  // The developer's own templates must not take part.
+  beforeEach(() => {
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+  });
+
   const project = () => path.join(root, "project");
 
   it("loads the project's templates as user templates", () => {

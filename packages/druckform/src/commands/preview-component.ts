@@ -93,6 +93,7 @@ export async function previewComponentCommand(
     return fail(failure(err instanceof Error ? err.message : String(err)));
   }
   const assetsDir = stylePath ? path.dirname(stylePath) : process.cwd();
+  const themeDirs = { mermaid: assetsDir, plantuml: assetsDir };
 
   /** Reads the templates and kits, and returns the function that renders the preview. */
   const load = async (): Promise<(() => Promise<RenderContract>) | { error: RenderContract }> => {
@@ -118,7 +119,7 @@ export async function previewComponentCommand(
       return () => {
         const doc = parseMarkdownString(md);
         doc.findings.push(...resolved.warnings);
-        return renderToFile(doc, resolved, styleConfig, assetsDir, outPdf, assetsDir);
+        return renderToFile(doc, resolved, styleConfig, assetsDir, outPdf, themeDirs);
       };
     } catch (err) {
       const finding = resolveErrorFinding(err);

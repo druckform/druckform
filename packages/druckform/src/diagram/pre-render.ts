@@ -1,3 +1,4 @@
+import type { DiagramThemeDirs } from "../commands/external-style.js";
 import type { ParsedDocument, StyleConfig } from "../sdk/types.js";
 import { parseMaxHeightFraction } from "./fence-info.js";
 import { renderMermaid } from "./mermaid.js";
@@ -15,7 +16,7 @@ export async function prerenderDiagrams(
   doc: ParsedDocument,
   styleConfig: StyleConfig,
   workDir: string,
-  styleDir?: string,
+  themeDirs?: DiagramThemeDirs,
 ): Promise<Map<string, { pdfPath: string; maxHeight?: string }>> {
   const results = new Map<string, { pdfPath: string; maxHeight?: string }>();
   let mermaidIdx = 0;
@@ -27,7 +28,13 @@ export async function prerenderDiagrams(
       const maxHeight = parseMaxHeightFraction(match[1]);
       const content = match[2] ?? "";
       if (!results.has(fence)) {
-        const pdfPath = renderMermaid(content, styleConfig, workDir, mermaidIdx++, styleDir);
+        const pdfPath = renderMermaid(
+          content,
+          styleConfig,
+          workDir,
+          mermaidIdx++,
+          themeDirs?.mermaid,
+        );
         results.set(fence, { pdfPath, ...(maxHeight ? { maxHeight } : {}) });
       }
     }
@@ -36,7 +43,13 @@ export async function prerenderDiagrams(
       const maxHeight = parseMaxHeightFraction(match[1]);
       const content = match[2] ?? "";
       if (!results.has(fence)) {
-        const pdfPath = renderPlantUML(content, styleConfig, workDir, plantumlIdx++, styleDir);
+        const pdfPath = renderPlantUML(
+          content,
+          styleConfig,
+          workDir,
+          plantumlIdx++,
+          themeDirs?.plantuml,
+        );
         results.set(fence, { pdfPath, ...(maxHeight ? { maxHeight } : {}) });
       }
     }

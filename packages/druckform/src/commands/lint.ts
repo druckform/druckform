@@ -19,6 +19,7 @@ import {
   stripEngineAttrs,
 } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
+import { findProjectFile } from "../project/project.js";
 import type {
   ASTNode,
   Finding,
@@ -176,6 +177,12 @@ export async function lintCommand(
     kitDirs?: string[];
   } = {},
 ): Promise<void> {
+  const projectFrom = path.dirname(path.resolve(inFile));
+  // Looked up before anything can fail, so every contract names the project.
+  const project = findProjectFile(projectFrom);
+  const emit = (contract: LintContract): void =>
+    emitLint({ ...contract, ...(project && { project }) }, json);
+
   let doc: ParsedDocument;
   try {
     doc = parseDocument(inFile);
@@ -183,15 +190,12 @@ export async function lintCommand(
     if (!(err instanceof DocumentError)) throw err;
     // The root file's frontmatter still decides the profile, so the contract reports it.
     const profile = tryResolveProfile(options, readRootFrontmatter(inFile));
-    emitLint(
-      {
-        schemaVersion: "1",
-        ok: false,
-        findings: [documentErrorToFinding(err)],
-        ...(profile && { profile }),
-      },
-      json,
-    );
+    emit({
+      schemaVersion: "1",
+      ok: false,
+      findings: [documentErrorToFinding(err)],
+      ...(profile && { profile }),
+    });
     process.exit(1);
   }
 
@@ -200,49 +204,40 @@ export async function lintCommand(
     profile = resolveProfile(options, doc.frontmatter);
   } catch (err) {
     if (!(err instanceof DocumentError)) throw err;
-    emitLint(
-      {
-        schemaVersion: "1",
-        ok: false,
-        findings: [
-          ...doc.findings,
-          { severity: "error", component: "frontmatter", message: err.message },
-        ],
-      },
-      json,
-    );
+    emit({
+      schemaVersion: "1",
+      ok: false,
+      findings: [
+        ...doc.findings,
+        { severity: "error", component: "frontmatter", message: err.message },
+      ],
+    });
     process.exit(1);
   }
 
   let catalog: Catalog;
   try {
-    catalog = loadCatalog(options);
+    catalog = loadCatalog({ ...options, projectFrom });
   } catch (err) {
-    emitLint(
-      { schemaVersion: "1", ok: false, findings: [resolveErrorFinding(err)], profile },
-      json,
-    );
+    emit({ schemaVersion: "1", ok: false, findings: [resolveErrorFinding(err)], profile });
     process.exit(1);
   }
   const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
   if ("error" in result) {
-    emitLint({ schemaVersion: "1", ok: false, findings: [result.error], profile }, json);
+    emit({ schemaVersion: "1", ok: false, findings: [result.error], profile });
     process.exit(1);
   }
-  const { resolved, externalStyle } = result;
+  const { resolved, external } = result;
   doc.findings.push(...resolved.warnings);
   // An invalid audience in a component's defaults would leave its content visible.
   const badDefaults = invalidAudienceDefaults(resolved.components);
   if (badDefaults.length > 0) {
-    emitLint(
-      {
-        schemaVersion: "1",
-        ok: false,
-        findings: [...escalateUnclosedFences(doc.findings), ...badDefaults],
-        profile,
-      },
-      json,
-    );
+    emit({
+      schemaVersion: "1",
+      ok: false,
+      findings: [...escalateUnclosedFences(doc.findings), ...badDefaults],
+      profile,
+    });
     process.exit(1);
   }
   const findings: Finding[] = escalateUnclosedFences(doc.findings);
@@ -264,9 +259,9 @@ export async function lintCommand(
     }),
   );
 
-  // The effective style: the template's, with the external --style merged on top.
+  // The effective style: the template's, with the project's and then --style merged on top.
   const styleConfig =
-    resolved.style || externalStyle ? mergeStyle(resolved.style, externalStyle) : undefined;
+    resolved.style || external.style ? mergeStyle(resolved.style, external.style) : undefined;
 
   // Broken links and section references (warnings), checked against what the profile renders.
   const visibleNodes = filterVisible(
@@ -318,7 +313,7 @@ export async function lintCommand(
     profile,
   };
 
-  emitLint(contract, json);
+  emit(contract);
   if (!contract.ok) process.exit(1);
 }
 
@@ -327,6 +322,7 @@ function emitLint(contract: LintContract, json: boolean): void {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
     return;
   }
+  if (contract.project) console.error(`project: ${contract.project}`);
   if (contract.profile) console.error(formatProfileLine(contract.profile));
   if (contract.findings.length === 0) {
     console.log("\u2713 No issues found.");
