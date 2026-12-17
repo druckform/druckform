@@ -4,6 +4,7 @@ import path from "node:path";
 import { DiagramError } from "../diagram/diagram-error.js";
 import { prerenderDiagrams } from "../diagram/pre-render.js";
 import type { DiagramThemeDirs } from "../diagram/types.js";
+import { MissingToolError } from "../engine/tool-error.js";
 import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
@@ -137,7 +138,22 @@ async function renderToFileInner(
     }
     const texPath = path.join(workDir, "document.tex");
     fs.writeFileSync(texPath, tex, "utf8");
-    const { ok, log } = runTectonic(texPath, outPdf);
+    let tectonic: ReturnType<typeof runTectonic>;
+    try {
+      tectonic = runTectonic(texPath, outPdf);
+    } catch (err) {
+      if (!(err instanceof MissingToolError)) throw err;
+      return {
+        schemaVersion: "1",
+        status: "error",
+        pdf: null,
+        error: {
+          summary: err.message,
+          findings: [{ severity: "error", component: "document", message: err.message }],
+        },
+      };
+    }
+    const { ok, log } = tectonic;
     if (ok) {
       return { schemaVersion: "1", status: "ok", pdf: outPdf };
     }
