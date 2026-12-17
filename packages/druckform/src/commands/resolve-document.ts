@@ -4,13 +4,14 @@ import { ProjectError } from "../project/project.js";
 import type { Finding, ParsedDocument, ResolvedTemplate } from "../sdk/types.js";
 import type { Catalog } from "../template/catalog.js";
 import { resolveTemplate } from "../template/resolver.js";
-import { type ExternalStyle, loadExternalStyle } from "./external-style.js";
+import { type ExternalStyle, loadExternalStyle, StyleError } from "./external-style.js";
 
-/** The finding for an error while loading or resolving the project, templates and kits. */
+/** The finding for an error while loading or resolving the project, its style, templates and kits. */
 export function resolveErrorFinding(err: unknown): Finding {
   let component = "template";
   if (err instanceof UseError) component = "use";
   if (err instanceof ProjectError) component = "project";
+  if (err instanceof StyleError) component = "style";
   return {
     severity: "error",
     component,
@@ -50,13 +51,8 @@ export async function resolveForDocument(
     return error("template", `Template not found: '${name}'${source}`);
   }
 
-  let external: ExternalStyle;
   try {
-    external = loadExternalStyle(stylePath, project);
-  } catch (err) {
-    return error("style", err instanceof Error ? err.message : String(err));
-  }
-  try {
+    const external = loadExternalStyle(stylePath, project);
     const use = parseUse(doc.frontmatterData?.use);
     const resolved = await resolveTemplate(name, catalog.templates, {
       kits: catalog.kits,

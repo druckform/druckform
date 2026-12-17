@@ -14,18 +14,30 @@ vi.mock("../../src/latex/tectonic.js", () => ({
 vi.mock("../../src/diagram/mermaid.js", () => ({ renderMermaid: vi.fn(() => "/tmp/m.pdf") }));
 vi.mock("../../src/diagram/plantuml.js", () => ({ renderPlantUML: vi.fn(() => "/tmp/p.pdf") }));
 
+import { componentsCommand } from "../../src/commands/components.js";
+import { doctorCommand } from "../../src/commands/doctor.js";
 import { loadExternalStyle } from "../../src/commands/external-style.js";
+import { kitListCommand } from "../../src/commands/kit-list.js";
 import { lintCommand } from "../../src/commands/lint.js";
+import { previewComponentCommand, watchDirs } from "../../src/commands/preview-component.js";
 import { renderCommand } from "../../src/commands/render.js";
 import { resolveForDocument } from "../../src/commands/resolve-document.js";
+import { templatesCommand } from "../../src/commands/templates.js";
 import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { renderPlantUML } from "../../src/diagram/plantuml.js";
 import { parseDocument } from "../../src/parse/parser.js";
 import type { Project } from "../../src/project/project.js";
-import type { Finding, LintContract, RenderContract } from "../../src/sdk/types.js";
-import { loadCatalog } from "../../src/template/catalog.js";
+import type {
+  ComponentsContract,
+  Finding,
+  KitsContract,
+  LintContract,
+  RenderContract,
+  TemplatesContract,
+} from "../../src/sdk/types.js";
+import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../../src/template/catalog.js";
 import { run } from "../helpers/run-command.js";
-import { writeFiles, writeKit } from "../helpers/temp-kit.js";
+import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 let root: string;
 let kits: string;
@@ -451,5 +463,269 @@ describe("the folders of diagram themes", () => {
     await render(file, { style: at("option/style.yaml") });
     expect(vi.mocked(renderMermaid).mock.lastCall?.[4]).toBe(at("option"));
     expect(vi.mocked(renderPlantUML).mock.lastCall?.[4]).toBe(at("p"));
+  });
+});
+
+describe("commands without a document", () => {
+  interface Opts {
+    use?: string;
+    style?: string;
+    cwd?: string;
+  }
+  // Always a subfolder, so the project has to be searched for.
+  const options = ({ use, cwd }: Opts) => ({
+    kitDirs: [kits],
+    cwd: cwd ?? at("p/2026"),
+    ...(use !== undefined ? { use } : {}),
+  });
+  const templates = (o: Opts = {}) =>
+    run<TemplatesContract>(() => templatesCommand(true, options(o)));
+  const kitList = (o: Opts = {}) => run<KitsContract>(() => kitListCommand(true, options(o)));
+  const components = (template: string, o: Opts = {}) =>
+    run<ComponentsContract>(() => componentsCommand(template, true, options(o)));
+  const doctor = (template: string, o: Opts = {}) =>
+    run<LintContract>(() => doctorCommand(template, true, options(o)));
+  const preview = (template: string, name: string, o: Opts = {}, children?: string) =>
+    run<RenderContract>(() =>
+      previewComponentCommand(
+        template,
+        name,
+        undefined,
+        children,
+        o.style,
+        at("out.pdf"),
+        true,
+        false,
+        options(o),
+      ),
+    );
+
+  const ink = (hex: string) => `tokens: { colors: { ink: "#${hex}" } }\n`;
+  beforeEach(() => {
+    writeFiles(root, {
+      "p/druckform.yaml": "",
+      "p/2026/x.txt": "",
+      "outside/x.txt": "",
+      "p/templates/acme/template.yaml": "name: acme\nextends: base\n",
+      "p/components/signature.component.yaml": componentYaml("signature"),
+    });
+  });
+
+  it("know the templates and components of the project", async () => {
+    const acme = { name: "acme", extends: "base", origin: "user" };
+    expect((await templates()).out.templates).toContainEqual(acme);
+    const names = async (o?: Opts) =>
+      (await components("base", o)).out.components.map(({ name }) => name);
+    expect(await names()).toContain("signature");
+
+    const outside = { cwd: at("outside") };
+    expect((await templates(outside)).out.templates).not.toContainEqual(acme);
+    expect(await names(outside)).not.toContain("signature");
+  });
+
+  it("start in the current folder", async () => {
+    vi.spyOn(process, "cwd").mockReturnValue(at("p/2026"));
+    const { out } = await run<TemplatesContract>(() => templatesCommand(true));
+    expect(out.templates.map(({ name }) => name)).toContain("acme");
+  });
+
+  it("report an invalid druckform.yaml as one finding", async () => {
+    writeFiles(root, { "p/druckform.yaml": "kits: {}" });
+    const expected = [
+      {
+        severity: "error",
+        component: "project",
+        message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style'.`,
+      },
+    ];
+    for (const command of [
+      templates,
+      kitList,
+      () => components("base"),
+      () => preview("base", "infobox"),
+    ]) {
+      const { out, code } = await command();
+      expect(code).toBe(1);
+      expect(out.error?.findings).toEqual(expected);
+    }
+    for (const o of [{}, { use: "" }]) {
+      expect(await doctor("base", o)).toMatchObject({ code: 1, out: { findings: expected } });
+    }
+  });
+
+  it("report a missing project style as one finding when they use it", async () => {
+    writeFiles(root, { "p/druckform.yaml": "style: missing.yaml" });
+    const message = `${projectFile()}: the style file '${at("p/missing.yaml")}' does not exist.`;
+    const expected = [{ severity: "error", component: "style", message }];
+    const failed = { code: 1, out: { error: { summary: message, findings: expected } } };
+    expect(await components("base")).toMatchObject(failed);
+    expect(await preview("base", "infobox")).toMatchObject(failed);
+    for (const o of [{}, { use: "" }]) {
+      expect(await doctor("base", o)).toMatchObject({ code: 1, out: { findings: expected } });
+    }
+    expect((await templates()).code).toBe(0);
+    expect((await kitList()).code).toBe(0);
+  });
+
+  it("give no warning for a token clash that the project's style settles", async () => {
+    for (const [kit, hex] of [
+      ["one", "111111"],
+      ["two", "222222"],
+    ] as const) {
+      writeKit(kits, kit, `@acme/${kit}-kit`, { "kit.yaml": ink(hex) });
+    }
+    const use = { use: "@acme/one-kit,@acme/two-kit" };
+    expect((await doctor("acme", use)).out.findings).toHaveLength(1);
+
+    writeFiles(root, { "p/druckform.yaml": "style: brand.yaml", "p/brand.yaml": ink("333333") });
+    expect(await doctor("acme", use)).toMatchObject({ code: 0, out: { findings: [] } });
+    const listed = await components("acme", use);
+    expect(listed.code).toBe(0);
+    expect(listed.out).not.toHaveProperty("error");
+  });
+
+  describe("preview-component", () => {
+    const used = () => /\\definecolor\{druckInk\}\{HTML\}\{(\w+)\}/.exec(composed.tex)?.[1];
+
+    it("uses the project's style, with --style on top", async () => {
+      writeFiles(root, {
+        "p/druckform.yaml": "style: brand.yaml",
+        "p/brand.yaml": ink("111111"),
+        "option.yaml": ink("222222"),
+      });
+      expect((await preview("acme", "signature")).out.status).toBe("ok");
+      expect(composed.tex).toContain("signature");
+      expect(used()).toBe("111111");
+      await preview("acme", "signature", { style: at("option.yaml") });
+      expect(used()).toBe("222222");
+    });
+
+    it("finds a diagram theme next to the project's style", async () => {
+      writeFiles(root, {
+        "p/druckform.yaml": "style: design/brand.yaml",
+        "p/design/brand.yaml": "tokens: {}\ndiagrams: { mermaid: { themeVariablesRef: m.json } }\n",
+      });
+      await preview("acme", "infobox", {}, "```mermaid\na\n```");
+      expect(vi.mocked(renderMermaid).mock.lastCall?.[4]).toBe(at("p/design"));
+    });
+
+    it("watches the folders of the project that exist, but not the project itself", () => {
+      const watched = () => watchDirs(loadCatalog({ kitDirs: [kits], projectFrom: at("p/2026") }));
+      expect(watched()).toEqual([BUNDLED_TEMPLATES_DIR, at("p/templates"), at("p/components")]);
+      fs.rmSync(at("p/components"), { recursive: true });
+      process.env.DRUCKFORM_TEMPLATES_DIR = at("missing");
+      expect(watched()).toEqual([at("p/templates")]);
+      process.env.DRUCKFORM_TEMPLATES_DIR = at("p/templates");
+      expect(watched()).toEqual([at("p/templates")]);
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+    });
+
+    it("watches the same folders as before outside a project", () => {
+      writeKit(kits, "one", "@acme/one-kit");
+      expect(watchDirs(loadCatalog({ kitDirs: [kits], projectFrom: at("outside") }))).toEqual([
+        BUNDLED_TEMPLATES_DIR,
+        path.join(kits, "one"),
+      ]);
+    });
+  });
+
+  describe("doctor", () => {
+    it("reports a template component that clashes with a project component", async () => {
+      writeFiles(root, {
+        "p/templates/acme/components/signature.component.yaml": componentYaml("signature"),
+      });
+      const { out, code } = await doctor("acme");
+      expect(code).toBe(1);
+      expect(out.findings).toEqual([
+        {
+          severity: "error",
+          component: "project",
+          message: expect.stringContaining("a component of the template 'acme'"),
+        },
+      ]);
+    });
+
+    it("knows the colours of the project's style in a document shell", async () => {
+      writeFiles(root, {
+        "p/druckform.yaml": "style: brand.yaml",
+        "p/brand.yaml": ink("111111"),
+        "p/templates/acme/components/document.ts": `import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "document", description: "d", acceptsChildren: true, requiredTokens: ["ink"] };
+export const render = (_p, _c, ctx) => ctx.color("ink") + "%%DRUCKFORM_BODY%%";
+`,
+      });
+      expect((await doctor("acme")).out.findings).toEqual([]);
+    });
+
+    describe("with a project component named like one the template overrides", () => {
+      const finding = (params: string, extra = "") =>
+        `name: finding\ndescription: d\nparams: { ${params} }\n${extra}slots: { children: true }\nemits: "{{children}}"\n`;
+      const ID = "id: { type: string, required: true }";
+      const override = (params: string, ...names: string[]) =>
+        writeFiles(root, {
+          "p/templates/acme/template.yaml":
+            "name: acme\nextends: base\noverrides:\n" +
+            names.map((kit) => `  "${kit}": { finding: { source: f.yaml } }\n`).join(""),
+          "p/templates/acme/f.yaml": finding(params),
+        });
+      beforeEach(() => {
+        writeKit(kits, "consulting", "@druckform/consulting-kit", {
+          "components/finding.component.yaml": finding(ID, "ref: finding\n"),
+        });
+        writeFiles(root, { "p/components/finding.component.yaml": finding("") });
+      });
+
+      it("checks the override without reporting the clash", async () => {
+        override(ID, "consulting");
+        expect((await doctor("acme")).out.findings).toEqual([]);
+        override("", "consulting");
+        expect((await doctor("acme")).out.findings).toEqual([
+          {
+            severity: "error",
+            component: expect.stringMatching(/-finding$/),
+            message: expect.stringContaining("missing param 'id'"),
+          },
+        ]);
+      });
+
+      it("does the same when two overridden kits clash as well", async () => {
+        writeKit(kits, "x", "@x/kit", { "components/finding.component.yaml": finding(ID) });
+        override(ID, "consulting", "@x/kit");
+        expect((await doctor("acme")).out.findings).toEqual([]);
+        override("", "consulting", "@x/kit");
+        expect((await doctor("acme")).out.findings).toHaveLength(2);
+      });
+
+      it("does the same for a clash over a reference type", async () => {
+        fs.rmSync(at("p/components/finding.component.yaml"));
+        writeFiles(root, {
+          "p/components/result.component.yaml": componentYaml("result", "ref: finding\n"),
+        });
+        override(ID, "consulting");
+        expect((await doctor("acme")).out.findings).toEqual([]);
+      });
+
+      it("reports another error instead of the clash", async () => {
+        writeFiles(root, {
+          "p/templates/acme/template.yaml":
+            "name: acme\nextends: base\noverrides: { consulting: { nope: { source: f.yaml } } }\n",
+        });
+        const { findings } = (await doctor("acme")).out;
+        expect(findings).toHaveLength(1);
+        expect(findings[0]?.message).toContain("has no component 'nope'");
+      });
+
+      it("reports the clash for the kits of --use", async () => {
+        override(ID, "consulting");
+        expect((await doctor("acme", { use: "consulting" })).out.findings).toEqual([
+          {
+            severity: "error",
+            component: "project",
+            message: expect.stringContaining("the active kit '@druckform/consulting-kit'"),
+          },
+        ]);
+      });
+    });
   });
 });

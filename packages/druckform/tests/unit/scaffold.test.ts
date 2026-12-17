@@ -58,3 +58,65 @@ describe("scaffolding", () => {
     expect(out).toContain("X");
   });
 });
+
+describe("scaffolding in a project", () => {
+  let project: string;
+  let cwd: string;
+  beforeEach(() => {
+    // The folder in DRUCKFORM_TEMPLATES_DIR is `root`, so it is never the right place here.
+    project = path.join(root, "project");
+    cwd = path.join(project, "2026/q1");
+    fs.mkdirSync(cwd, { recursive: true });
+    fs.writeFileSync(path.join(project, "druckform.yaml"), "");
+  });
+  const signature = { name: "signature", acceptsChildren: true };
+
+  it("new template writes to the project's templates", () => {
+    const { file } = newTemplate({ name: "acme", cwd });
+    expect(file).toBe(path.join(project, "templates/acme/template.yaml"));
+    expect(fs.existsSync(file)).toBe(true);
+    expect(() => newTemplate({ name: "acme", cwd })).toThrow("Template already exists");
+    expect(() => newTemplate({ name: "base", cwd })).toThrow("'base' is the built-in template");
+  });
+
+  it.each([
+    ["ts", "components/signature.ts"],
+    ["yaml", "components/signature.component.yaml"],
+  ] as const)("new component (%s) writes to the project's components", async (kind, expected) => {
+    const created = newComponent({ ...signature, kind, cwd });
+    expect(created).toEqual({ file: path.join(project, expected) });
+    expect(await renderComponent(created.file, {}, { children: "BODY" })).toContain("BODY");
+    expect(() => newComponent({ ...signature, kind, cwd })).toThrow("Component already exists");
+  });
+
+  it("new component writes to the project template it names", () => {
+    newTemplate({ name: "acme", cwd });
+    const { file } = newComponent({ ...signature, template: "acme", kind: "ts", cwd });
+    expect(file).toBe(path.join(project, "templates/acme/components/signature.ts"));
+    expect(fs.existsSync(path.join(project, "components"))).toBe(false);
+  });
+
+  it("reports an invalid druckform.yaml", () => {
+    fs.writeFileSync(path.join(project, "druckform.yaml"), "kits: {}");
+    expect(() => newTemplate({ name: "acme", cwd })).toThrow("unknown key 'kits'");
+    expect(() => newComponent({ ...signature, kind: "ts", cwd })).toThrow("unknown key 'kits'");
+  });
+
+  it("does not read the project's style", () => {
+    fs.writeFileSync(path.join(project, "druckform.yaml"), "style: missing.yaml");
+    expect(fs.existsSync(newTemplate({ name: "acme", cwd }).file)).toBe(true);
+  });
+
+  it("new component needs a template outside a project", () => {
+    expect(() => newComponent({ ...signature, kind: "ts", cwd: root })).toThrow(
+      "--template is required outside a project (a folder with a druckform.yaml).",
+    );
+  });
+
+  it("new template writes to ./templates outside a project", () => {
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+    expect(newTemplate({ name: "acme", cwd: root }).file).toBe(
+      path.join(root, "templates/acme/template.yaml"),
+    );
+  });
+});

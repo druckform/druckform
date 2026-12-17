@@ -185,7 +185,10 @@ yargs(hideBin(process.argv))
       y
         .positional("kind", { choices: ["template", "component"] as const, demandOption: true })
         .option("name", { type: "string", demandOption: true })
-        .option("template", { type: "string", describe: "target template (for kind=component)" })
+        .option("template", {
+          type: "string",
+          describe: "target template (for kind=component; default: the project's components)",
+        })
         .option("extends", { type: "string", describe: "parent template (for kind=template)" })
         .option("format", { choices: ["ts", "yaml"] as const, default: "ts" })
         .option("accepts-children", { type: "boolean", default: false })
@@ -202,9 +205,8 @@ yargs(hideBin(process.argv))
           console.log(`✓ Created template ${file}`);
         }
       } else {
-        if (!argv.template) throw new Error("--template is required for: druck new component");
         const { file, test } = newComponent({
-          template: argv.template,
+          ...(argv.template ? { template: argv.template } : {}),
           name: argv.name,
           kind: argv.format as "ts" | "yaml",
           acceptsChildren: argv["accepts-children"],

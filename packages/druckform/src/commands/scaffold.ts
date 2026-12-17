@@ -1,22 +1,27 @@
 import fs from "node:fs";
 import path from "node:path";
+import { findProjectFile, loadProject, type Project, projectFolder } from "../project/project.js";
 import { assertNotBase } from "../template/loader.js";
 
-const userTemplatesDir = () =>
-  process.env.DRUCKFORM_TEMPLATES_DIR ?? path.resolve(process.cwd(), "templates");
-
-export function resolveUserTemplatesDir(): string {
-  const dir = userTemplatesDir();
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+function projectAround(cwd: string): Project | undefined {
+  const file = findProjectFile(cwd);
+  return file === undefined ? undefined : loadProject(file);
 }
 
-export function newTemplate(opts: { name: string; extends?: string }): {
+/** Where new templates go: the project's folder, else the user's. */
+function templatesDir(project: Project | undefined, cwd: string): string {
+  if (project) return projectFolder(project, "templates");
+  return process.env.DRUCKFORM_TEMPLATES_DIR ?? path.resolve(cwd, "templates");
+}
+
+/** `cwd`: where to look for the project; default is the current folder. */
+export function newTemplate(opts: { name: string; extends?: string; cwd?: string }): {
   dir: string;
   file: string;
 } {
-  assertNotBase(opts.name, path.join(userTemplatesDir(), opts.name));
-  const dir = path.join(resolveUserTemplatesDir(), opts.name);
+  const cwd = opts.cwd ?? process.cwd();
+  const dir = path.join(templatesDir(projectAround(cwd), cwd), opts.name);
+  assertNotBase(opts.name, dir);
   fs.mkdirSync(path.join(dir, "components"), { recursive: true });
   const file = path.join(dir, "template.yaml");
   if (fs.existsSync(file)) throw new Error(`Template already exists: ${file}`);
@@ -85,11 +90,13 @@ describe("${name}", () => {
 
 const RESERVED_COMPONENT_NAMES = new Set(["document"]);
 
+/** Without `template`, the component goes to the project's own components. */
 export function newComponent(opts: {
-  template: string;
+  template?: string;
   name: string;
   kind: "ts" | "yaml";
   acceptsChildren: boolean;
+  cwd?: string;
 }): { file: string; test?: string } {
   if (opts.name.startsWith("block:")) {
     throw new Error(
@@ -99,13 +106,23 @@ export function newComponent(opts: {
   if (RESERVED_COMPONENT_NAMES.has(opts.name)) {
     throw new Error(`Component name '${opts.name}' is reserved and cannot be user-scaffolded.`);
   }
-  const tplDir = path.join(resolveUserTemplatesDir(), opts.template);
-  if (!fs.existsSync(path.join(tplDir, "template.yaml"))) {
-    throw new Error(
-      `Template '${opts.template}' not found at ${tplDir} (run: druck new template --name ${opts.template})`,
-    );
+  const { template } = opts;
+  const cwd = opts.cwd ?? process.cwd();
+  const project = projectAround(cwd);
+  let compDir: string;
+  if (template) {
+    const tplDir = path.join(templatesDir(project, cwd), template);
+    if (!fs.existsSync(path.join(tplDir, "template.yaml"))) {
+      throw new Error(
+        `Template '${template}' not found at ${tplDir} (run: druck new template --name ${template})`,
+      );
+    }
+    compDir = path.join(tplDir, "components");
+  } else if (project) {
+    compDir = projectFolder(project, "components");
+  } else {
+    throw new Error("--template is required outside a project (a folder with a druckform.yaml).");
   }
-  const compDir = path.join(tplDir, "components");
   fs.mkdirSync(compDir, { recursive: true });
   const ext = opts.kind === "ts" ? "ts" : "component.yaml";
   const file = path.join(compDir, `${opts.name}.${ext}`);
@@ -121,9 +138,9 @@ export function newComponent(opts: {
   // Colocated starter test only when scaffolding inside this repo's bundled templates.
   const repoTemplates = path.resolve(import.meta.dirname, "../../templates");
   let test: string | undefined;
-  if (path.resolve(tplDir).startsWith(repoTemplates + path.sep)) {
+  if (template && path.resolve(compDir).startsWith(repoTemplates + path.sep)) {
     test = path.resolve(import.meta.dirname, `../../tests/unit/scaffold-${opts.name}.test.ts`);
-    fs.writeFileSync(test, colocatedTestContent(opts.template, opts.name, ext), "utf8");
+    fs.writeFileSync(test, colocatedTestContent(template, opts.name, ext), "utf8");
   }
   return test ? { file, test } : { file };
 }

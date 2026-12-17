@@ -3,10 +3,13 @@ import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { formatFinding } from "./finding-format.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
-export function templatesCommand(json: boolean, options: { kitDirs?: string[] } = {}): void {
+export function templatesCommand(
+  json: boolean,
+  options: { kitDirs?: string[]; cwd?: string } = {},
+): void {
   let catalog: Catalog;
   try {
-    catalog = loadCatalog(options);
+    catalog = loadCatalog({ ...options, projectFrom: options.cwd ?? process.cwd() });
   } catch (err) {
     const finding = resolveErrorFinding(err);
     if (json) {

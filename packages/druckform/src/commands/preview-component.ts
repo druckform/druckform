@@ -3,11 +3,12 @@ import path from "node:path";
 import { unknownComponentHint } from "../kit/hint.js";
 import { parseUseOption } from "../kit/use.js";
 import { parseMarkdownString } from "../parse/parser.js";
-import type { Finding, RenderContract, StyleConfig } from "../sdk/types.js";
+import type { Finding, RenderContract } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { loadStyle } from "../style/validate.js";
-import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../template/catalog.js";
+import { BUNDLED_TEMPLATES_DIR, type Catalog, loadCatalog } from "../template/catalog.js";
 import { resolveTemplate } from "../template/resolver.js";
+import { loadExternalStyle } from "./external-style.js";
 import { renderToFile } from "./render.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
@@ -55,6 +56,19 @@ function emit(contract: RenderContract, json: boolean): void {
   }
 }
 
+/**
+ * The folders whose files a preview depends on. Not the project folder itself: the PDF may
+ * be written there, and would start the next render.
+ */
+export function watchDirs({ kits, project }: Catalog): string[] {
+  const dirs = [
+    process.env.DRUCKFORM_TEMPLATES_DIR ?? BUNDLED_TEMPLATES_DIR,
+    ...[...kits.values()].map((kit) => kit.dir),
+    ...(project ? [path.join(project.dir, "templates"), path.join(project.dir, "components")] : []),
+  ];
+  return [...new Set(dirs)].filter((dir) => fs.existsSync(dir));
+}
+
 export async function previewComponentCommand(
   template: string,
   name: string,
@@ -64,7 +78,7 @@ export async function previewComponentCommand(
   outPdf: string,
   json: boolean,
   watch: boolean,
-  options: { use?: string; kitDirs?: string[] } = {},
+  options: { use?: string; kitDirs?: string[]; cwd?: string } = {},
 ): Promise<void> {
   const failure = (summary: string, findings: Finding[] = []): RenderContract => ({
     schemaVersion: "1",
@@ -85,27 +99,31 @@ export async function previewComponentCommand(
   }
 
   let params: Record<string, string>;
-  let externalStyle: StyleConfig | undefined;
   try {
     params = paramsJson ? JSON.parse(paramsJson) : {};
-    externalStyle = stylePath ? loadStyle(stylePath) : undefined;
+    // Only checked here; `load` reads it together with the project's style.
+    if (stylePath) loadStyle(stylePath);
   } catch (err) {
     return fail(failure(err instanceof Error ? err.message : String(err)));
   }
-  const assetsDir = stylePath ? path.dirname(stylePath) : process.cwd();
-  const themeDirs = { mermaid: assetsDir, plantuml: assetsDir };
+  const cwd = options.cwd ?? process.cwd();
+  const assetsDir = stylePath ? path.dirname(stylePath) : cwd;
+  const loadOwnCatalog = () => loadCatalog({ ...options, projectFrom: cwd });
 
-  /** Reads the templates and kits, and returns the function that renders the preview. */
+  /** Reads the project, templates and kits, and returns the function that renders the preview. */
   const load = async (): Promise<(() => Promise<RenderContract>) | { error: RenderContract }> => {
     try {
-      const catalog = loadCatalog(options);
+      const catalog = loadOwnCatalog();
       if (!catalog.templates.has(template)) {
         return { error: failure(`Template not found: '${template}'`) };
       }
+      const { project } = catalog;
+      const external = loadExternalStyle(stylePath, project);
       const resolved = await resolveTemplate(template, catalog.templates, {
         kits: catalog.kits,
         use: parseUseOption(options.use),
-        ...(externalStyle ? { externalStyle } : {}),
+        ...(external.style ? { externalStyle: external.style } : {}),
+        ...(project ? { project } : {}),
       });
       const entry = resolved.components[name];
       if (!entry) {
@@ -115,7 +133,8 @@ export async function previewComponentCommand(
       }
       const { example, form } = entry.def.meta;
       const md = synthesizeComponentDoc(name, params, children, example, form ?? "container");
-      const styleConfig = mergeStyle(resolved.style, externalStyle);
+      const styleConfig = mergeStyle(resolved.style, external.style);
+      const themeDirs = external.themeDirs(assetsDir);
       return () => {
         const doc = parseMarkdownString(md);
         doc.findings.push(...resolved.warnings);
@@ -137,20 +156,18 @@ export async function previewComponentCommand(
     return;
   }
 
-  // --watch: re-render when files of the user's templates (or the bundled ones) or of a kit
-  // change. Everything is loaded anew, because the component itself may have changed.
+  // --watch: re-render when files of the user's templates (or the bundled ones), of a kit
+  // or of the project change. Everything is loaded anew, because the component itself may
+  // have changed.
   // (recursive fs.watch is supported on macOS/Windows; on Linux it may be shallow.)
-  const watchDirs = [
-    process.env.DRUCKFORM_TEMPLATES_DIR ?? BUNDLED_TEMPLATES_DIR,
-    ...[...loadCatalog(options).kits.values()].map((kit) => kit.dir),
-  ];
-  console.error(`watching ${watchDirs.join(", ")} … (Ctrl-C to stop)`);
+  const dirs = watchDirs(loadOwnCatalog());
+  console.error(`watching ${dirs.join(", ")} … (Ctrl-C to stop)`);
   const renderAgain = async (): Promise<void> => {
     const next = await load();
     emit("error" in next ? next.error : await next(), json);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  for (const dir of watchDirs) {
+  for (const dir of dirs) {
     fs.watch(dir, { recursive: true }, (_event, file) => {
       // Loading a TypeScript component writes a hidden scratch file next to it.
       if (file !== null && path.basename(file).startsWith(".")) return;

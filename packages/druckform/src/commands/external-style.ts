@@ -6,6 +6,9 @@ import type { StyleConfig } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { loadStyle } from "../style/validate.js";
 
+/** A style file that is missing or invalid. */
+export class StyleError extends Error {}
+
 /** The style from outside the template. */
 export interface ExternalStyle {
   /** The project's style with `--style` merged on top; absent when neither is given. */
@@ -14,16 +17,20 @@ export interface ExternalStyle {
   themeDirs: (fallback: string) => DiagramThemeDirs;
 }
 
-/** Like `loadStyle`, with the path in messages: the user has not typed it. */
-function loadProjectStyle(project: Project, stylePath: string): StyleConfig {
-  if (!fs.existsSync(stylePath)) {
-    throw new Error(`${project.file}: the style file '${stylePath}' does not exist.`);
-  }
+function readStyle(stylePath: string, prefix = ""): StyleConfig {
   try {
     return loadStyle(stylePath);
   } catch (err) {
-    throw new Error(`${stylePath}: ${err instanceof Error ? err.message : String(err)}`);
+    throw new StyleError(`${prefix}${err instanceof Error ? err.message : String(err)}`);
   }
+}
+
+/** With the path in messages: the user has not typed it. */
+function loadProjectStyle(project: Project, stylePath: string): StyleConfig {
+  if (!fs.existsSync(stylePath)) {
+    throw new StyleError(`${project.file}: the style file '${stylePath}' does not exist.`);
+  }
+  return readStyle(stylePath, `${stylePath}: `);
 }
 
 export function loadExternalStyle(
@@ -32,7 +39,7 @@ export function loadExternalStyle(
 ): ExternalStyle {
   const projectPath = project?.stylePath;
   const fromProject = project && projectPath ? loadProjectStyle(project, projectPath) : undefined;
-  const fromOption = stylePath ? loadStyle(stylePath) : undefined;
+  const fromOption = stylePath ? readStyle(stylePath) : undefined;
   const style =
     fromProject && fromOption ? mergeStyle(fromProject, fromOption) : (fromOption ?? fromProject);
 
