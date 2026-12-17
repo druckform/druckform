@@ -182,7 +182,11 @@ yargs(hideBin(process.argv))
         .option("style", { type: "string" })
         .option("out", { type: "string", demandOption: true })
         .option("watch", { type: "boolean", default: false })
-        .option("json", { type: "boolean", default: false }),
+        .option("json", { type: "boolean", default: false })
+        .check((argv) => {
+          if (argv.out === "") throw new Error("Name a PDF file with --out.");
+          return true;
+        }),
     async (argv) => {
       await runWithEngine({
         engineFlag: argv.engine,

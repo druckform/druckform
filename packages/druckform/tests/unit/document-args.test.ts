@@ -32,6 +32,15 @@ describe("renderPaths", () => {
     });
   });
 
+  it("takes an empty --out as not given", () => {
+    expect(renderPaths({ document: "a.md", out: "" }).out).toBe("a.pdf");
+  });
+
+  it("refuses a repeated --in or --out", () => {
+    expect(() => renderPaths({ in: ["a.md", "b.md"] })).toThrow("Give --in only once.");
+    expect(() => renderPaths({ in: "a.md", out: ["", "b.pdf"] })).toThrow("Give --out only once.");
+  });
+
   it("refuses to replace the document with its PDF", () => {
     const message = "The PDF would replace the document offer.pdf. Name another file with --out.";
     expect(() => renderPaths({ document: "offer.pdf" })).toThrow(message);

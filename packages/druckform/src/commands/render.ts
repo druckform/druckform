@@ -140,7 +140,7 @@ async function renderToFileInner(
     fs.writeFileSync(texPath, tex, "utf8");
     let tectonic: ReturnType<typeof runTectonic>;
     try {
-      tectonic = runTectonic(texPath, outPdf);
+      tectonic = runTectonic(texPath, outPdf, doc.rootFile);
     } catch (err) {
       if (!(err instanceof MissingToolError || err instanceof OutputError)) throw err;
       return {
@@ -153,7 +153,7 @@ async function renderToFileInner(
         },
       };
     }
-    const { ok, log } = tectonic;
+    const { ok, log, logPath } = tectonic;
     if (ok) {
       return { schemaVersion: "1", status: "ok", pdf: outPdf };
     }
@@ -167,6 +167,7 @@ async function renderToFileInner(
       status: "error",
       pdf: null,
       error: { summary: summarizeFinding(findings), findings },
+      ...(logPath !== undefined && { log: logPath }),
     };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
@@ -392,6 +393,7 @@ function emitResult(contract: RenderContract, json: boolean): void {
   } else {
     console.error(`\u2717 ${contract.error?.summary}`);
     for (const f of contract.error?.findings ?? []) console.error(`  ${formatFinding(f)}`);
+    if (contract.log) console.error(`Log: ${contract.log}`);
   }
   for (const w of contract.warnings ?? []) console.error(`  ${formatFinding(w)}`);
 }

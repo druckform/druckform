@@ -1,10 +1,19 @@
 import path from "node:path";
+import { isSameFile } from "../latex/output-file.js";
+
+/** An option as yargs gives it: a list when it was written more than once. */
+type Option = string | string[] | undefined;
 
 export interface DocumentArgs {
   document?: string | undefined;
-  in?: string | undefined;
-  out?: string | undefined;
+  in?: Option;
+  out?: Option;
   assets?: string | undefined;
+}
+
+function once(value: Option, name: string): string | undefined {
+  if (Array.isArray(value)) throw new Error(`Give --${name} only once.`);
+  return value;
 }
 
 /** The document, named on the command line or with `--in`. Throws an Error with a message for the user. */
@@ -12,12 +21,13 @@ export function inputPath(
   args: Pick<DocumentArgs, "document" | "in">,
   command: "render" | "lint",
 ): string {
-  if (args.document !== undefined && args.in !== undefined) {
+  const option = once(args.in, "in");
+  if (args.document !== undefined && option !== undefined) {
     throw new Error(
-      `Name the document once: either \`druck ${command} ${args.document}\` or \`--in ${args.in}\`.`,
+      `Name the document once: either \`druck ${command} ${args.document}\` or \`--in ${option}\`.`,
     );
   }
-  const file = args.document ?? args.in;
+  const file = args.document ?? option;
   if (file === undefined) {
     throw new Error(`Name the document, e.g. \`druck ${command} offer.md\`.`);
   }
@@ -28,9 +38,9 @@ export function inputPath(
 export function renderPaths(args: DocumentArgs): { in: string; out: string; assets: string } {
   const input = inputPath(args, "render");
   const { dir, name } = path.parse(input);
-  const out = args.out ?? path.join(dir, `${name}.pdf`);
-  // Compared as absolute paths, so `./a.md` and `a.md` are the same file.
-  if (path.resolve(out) === path.resolve(input)) {
+  // `||`: an empty value counts as not given.
+  const out = once(args.out, "out") || path.join(dir, `${name}.pdf`);
+  if (isSameFile(out, input)) {
     throw new Error(`The PDF would replace the document ${input}. Name another file with --out.`);
   }
   return { in: input, out, assets: args.assets ?? (dir || ".") };

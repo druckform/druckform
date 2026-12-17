@@ -111,6 +111,8 @@ export interface RenderContract {
   status: "ok" | "error";
   pdf: string | null;
   error?: ContractError;
+  /** Path of the LaTeX log; only after a failure in LaTeX. */
+  log?: string;
   warnings?: Finding[];
   profile?: ProfileInfo;
   /** Absolute path of the project's druckform.yaml; absent outside a project. */

@@ -53,6 +53,7 @@ function emit(contract: RenderContract, json: boolean): void {
     for (const f of contract.error?.findings ?? []) {
       console.error(`  [${f.severity}] ${f.component}${f.line ? `:${f.line}` : ""}: ${f.message}`);
     }
+    if (contract.log) console.error(`Log: ${contract.log}`);
   }
 }
 
