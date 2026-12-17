@@ -48,10 +48,10 @@ npm install -g @druckform/core
 That puts the `druck` (and `druckform`) binary on your `PATH`. Render a document with:
 
 ```bash
-druck render --template base --style style.yaml --in document.md --out out.pdf
+druck render document.md      # writes document.pdf next to it
 ```
 
-The `--template` flag is optional; it falls back to the `template:` value in the document's frontmatter.
+`--template`, `--style` and `--out` change the template, the style and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/authoring.md#projects).
 
 This route requires Node.js ≥ 22. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
 
@@ -79,12 +79,13 @@ See [docs/authoring.md](docs/authoring.md) for the document format and available
 druck templates [--json]
 druck components --template <name> [--use <kits>] [--json]
 druck kit list  [--json]
-druck lint     --in <file> [--template <name>] [--style <file>] [--json]
+druck lint     <document> [--template <name>] [--style <file>] [--json]
 druck doctor   --template <name> [--use <kits>] [--json]
-druck render            --in <file> --out <file> [--template <name>] [--style <file>] [--json]
-#   --template is optional: falls back to the document's `template:` frontmatter
+druck render            <document> [--template <name>] [--style <file>] [--assets <dir>] [--out <file>] [--json]
+#   without --template: the document's `template:`, else the project's, else base
 druck preview-component --template <name> --name <component> --out <file> [--use <kits>] [--params <json>] [--children <text>] [--style <file>] [--watch] [--json]
-druck new component     --name <name> --template <name> [--format ts|yaml] [--accepts-children]
+druck new component     --name <name> [--template <name>] [--format ts|yaml] [--accepts-children]
+#   without --template: writes to the project's components/
 druck new template      --name <name> [--extends <parent>]
 ```
 
@@ -92,7 +93,7 @@ Use `--json` to get machine-readable output on stdout.
 
 ## Documentation
 
-- [Authoring guide](docs/authoring.md): document format, components, kits, styles, templates
+- [Authoring guide](docs/authoring.md): document format, components, kits, styles, templates, projects
 - [Extending guide](docs/extending-druckform.md): adding components, templates, themes, contributing
 
 ## Development
@@ -143,7 +144,7 @@ To try your local build with Claude Code instead of the published packages:
 
 4. **Start Claude Code** in that project, confirm the skill is picked up (`/druckform` or `/help`), and ask it to render a document. Rebuild (`pnpm turbo build`) after code changes.
 
-> Tip: to exercise the CLI directly without Claude, call the built binary, e.g. `node packages/druckform/dist/cli.js templates --json` or `... render --template base --style style.yaml --in document.md --out out.pdf`.
+> Tip: to exercise the CLI directly without Claude, call the built binary, e.g. `node packages/druckform/dist/cli.js templates --json` or `... render document.md`.
 
 ### System dependencies
 
