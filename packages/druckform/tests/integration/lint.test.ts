@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 // Capture stdout/stderr for --json assertions
 import { describe, expect, it, vi } from "vitest";
@@ -714,4 +716,71 @@ describe("lint code", () => {
       ]),
     );
   });
+});
+
+describe("lint inline components", () => {
+  async function lintText(body: string) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "druck-lint-inline-"));
+    const file = path.join(dir, "doc.md");
+    fs.writeFileSync(file, `---\ntemplate: base\n---\n\n${body}\n`);
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      writes.push(String(s));
+      return true;
+    });
+    vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    try {
+      await lintCommand("base", file, undefined, true).catch((e: Error) => {
+        if (e.message !== "exit") throw e;
+      });
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    const out = JSON.parse(writes.join("")) as {
+      findings: { severity: string; component?: string; message: string; line?: number }[];
+    };
+    return out.findings.filter((f) => f.severity === "error");
+  }
+
+  it("reports an unknown inline component with its line", async () => {
+    const errors = await lintText(":nope[x]");
+    expect(errors).toEqual([
+      expect.objectContaining({
+        component: "nope",
+        message: expect.stringContaining("Unknown component 'nope'"),
+        line: 5,
+      }),
+    ]);
+  });
+
+  it("reports an invalid parameter of an inline component", async () => {
+    const errors = await lintText(":ref[a]{show=wrong}");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.component).toBe("ref");
+  });
+
+  it("reports a block-only component used inline", async () => {
+    const errors = await lintText(":callout[x]");
+    expect(errors).toEqual([
+      expect.objectContaining({
+        component: "callout",
+        message: expect.stringContaining("Component 'callout' cannot be used inline"),
+      }),
+    ]);
+  });
+
+  it("checks inline components in hidden content too", async () => {
+    const errors = await lintText(":nope[x]{audience=internal}");
+    expect(errors).toHaveLength(1);
+  });
+
+  it.each([":raw[x]{format=latex}", ":term[API]", "`:nope[x]`", "meet at 10:30"])(
+    "accepts %s",
+    async (body) => {
+      expect(await lintText(body)).toEqual([]);
+    },
+  );
 });

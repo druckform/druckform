@@ -12,7 +12,13 @@ import {
 } from "../parse/visibility.js";
 import { resolveAssetPath } from "../sdk/asset-path.js";
 import { escapeTeX } from "../sdk/tex.js";
-import type { BlockElement, RenderCtx, ResolvedTemplate, TableAttrs } from "../sdk/types.js";
+import type {
+  BlockElement,
+  RenderCtx,
+  ResolvedComponentEntry,
+  ResolvedTemplate,
+  TableAttrs,
+} from "../sdk/types.js";
 import { type Resolution, takeExplicitId } from "./heading-index.js";
 import { markdown } from "./md-to-latex.js";
 import { attrLineContent, readTableAttrs } from "./table-attrs.js";
@@ -20,6 +26,8 @@ import { attrLineContent, readTableAttrs } from "./table-attrs.js";
 export interface EmitOpts {
   template: ResolvedTemplate;
   ctx: RenderCtx;
+  /** Context for one component (its own template folder and assets); `ctx` when absent. */
+  ctxFor?: (entry: ResolvedComponentEntry) => RenderCtx;
   assetsRoot: string;
   /** Absolute path of the file the text came from, when it is not the root. */
   sourceFile?: string;
@@ -78,7 +86,7 @@ function block(opts: EmitOpts, name: string, children: string, element: BlockEle
       `Template '${opts.template.name}' is missing built-in component '${name}'. Templates must extend 'base'.`,
     );
   }
-  return entry.def.render({}, children, opts.ctx, element);
+  return entry.def.render({}, children, (opts.ctxFor ?? (() => opts.ctx))(entry), element);
 }
 
 /**
@@ -339,7 +347,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         const mergedParams = stripEngineAttrs({ ...entry.defaults, ...params });
         const content = (c.meta as { content?: string } | undefined)?.content ?? "";
         out += entry.def.render(mergedParams, inner, {
-          ...opts.ctx,
+          ...(opts.ctxFor ? opts.ctxFor(entry) : opts.ctx),
           directiveContent: content,
           ...(plain && { plainContext: true }),
         });

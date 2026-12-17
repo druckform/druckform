@@ -77,12 +77,13 @@ See [docs/authoring.md](docs/authoring.md) for the document format and available
 
 ```
 druck templates [--json]
-druck components --template <name> [--json]
+druck components --template <name> [--use <kits>] [--json]
+druck kit list  [--json]
 druck lint     --in <file> [--template <name>] [--style <file>] [--json]
-druck doctor   --template <name> [--json]
+druck doctor   --template <name> [--use <kits>] [--json]
 druck render            --in <file> --out <file> [--template <name>] [--style <file>] [--json]
 #   --template is optional: falls back to the document's `template:` frontmatter
-druck preview-component --template <name> --name <component> --out <file> [--params <json>] [--children <text>] [--style <file>] [--watch] [--json]
+druck preview-component --template <name> --name <component> --out <file> [--use <kits>] [--params <json>] [--children <text>] [--style <file>] [--watch] [--json]
 druck new component     --name <name> --template <name> [--format ts|yaml] [--accepts-children]
 druck new template      --name <name> [--extends <parent>]
 ```
@@ -91,7 +92,7 @@ Use `--json` to get machine-readable output on stdout.
 
 ## Documentation
 
-- [Authoring guide](docs/authoring.md): document format, components, styles, templates
+- [Authoring guide](docs/authoring.md): document format, components, kits, styles, templates
 - [Extending guide](docs/extending-druckform.md): adding components, templates, themes, contributing
 
 ## Development
@@ -240,7 +241,7 @@ What that buys you, none of which the smoke test can check:
 - a missing `docker` binary exits 127 with the documented hint
 - real PDFs come out, with Mermaid and PlantUML diagrams that carry real text
 - a custom `DRUCKFORM_TEMPLATES_DIR` template survives the identity bind-mount,
-  including TypeScript components, auto-discovery, overrides and tombstones
+  including TypeScript components, auto-discovery and overrides
 - failures still exit non-zero and still emit the `--json` contract after the
   relay
 

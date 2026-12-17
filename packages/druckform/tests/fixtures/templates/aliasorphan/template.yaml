@@ -1,5 +1,5 @@
 name: aliasorphan
-description: "Fixture: removes callout; its aliases keep the implementation."
-extends: base
+description: "Fixture: removes the parent's widget; its aliases keep the implementation."
+extends: aliasparent
 components:
-  callout: null
+  widget: null

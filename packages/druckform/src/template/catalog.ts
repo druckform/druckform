@@ -1,0 +1,40 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { type KitEntry, loadAllKits } from "../kit/loader.js";
+import { loadAllTemplates, type TemplateEntry } from "./loader.js";
+
+/** Everything a document can name: templates (kit templates included) and kits. */
+export interface Catalog {
+  templates: Map<string, TemplateEntry>;
+  kits: Map<string, KitEntry>;
+}
+
+// Source and tests run from src/template/, the bundled CLI from dist/.
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PACKAGE_DIR = fs.existsSync(path.resolve(MODULE_DIR, "../../templates/base"))
+  ? path.resolve(MODULE_DIR, "../..")
+  : path.resolve(MODULE_DIR, "..");
+
+export const BUNDLED_TEMPLATES_DIR = path.join(PACKAGE_DIR, "templates");
+
+/** Loads the bundled templates and kits, plus the user's templates. */
+export function loadCatalog(opts: { userTemplatesDir?: string; kitDirs?: string[] } = {}): Catalog {
+  const templates = loadAllTemplates(
+    BUNDLED_TEMPLATES_DIR,
+    opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR,
+  );
+  const kits = loadAllKits(opts.kitDirs ?? [path.join(PACKAGE_DIR, "kits")]);
+  for (const kit of kits.values()) {
+    for (const [address, entry] of kit.templates) {
+      const other = templates.get(address);
+      if (other) {
+        throw new Error(
+          `Kit '${kit.name}' provides the template '${address}', but ${other.dir} already has that name. Rename one of them.`,
+        );
+      }
+      templates.set(address, entry);
+    }
+  }
+  return { templates, kits };
+}

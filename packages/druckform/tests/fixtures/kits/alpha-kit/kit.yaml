@@ -1,0 +1,8 @@
+tokens:
+  colors:
+    alphaMark: "#112233"
+components:
+  heads-up:
+    extends: base.callout
+    defaults: { variant: warn }
+    description: "Fixture: alias of a base component."

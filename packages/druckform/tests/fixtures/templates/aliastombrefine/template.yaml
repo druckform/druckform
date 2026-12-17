@@ -1,7 +1,11 @@
 name: aliastombrefine
-description: "Fixture: refines infobox and adds an alias of it, then removes callout."
-extends: report
+description: "Fixture: refines gadget and adds an alias of it, then removes widget."
+extends: aliasparent
 components:
   restated:
-    extends: base.infobox
-  callout: null
+    extends: aliasparent.gadget
+  gadget:
+    extends: aliasparent.gadget
+    defaults:
+      accent: warning
+  widget: null

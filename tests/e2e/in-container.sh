@@ -166,6 +166,11 @@ druck components --template report --json > "$OUT/components-report.json"
 assert_json "report components" "$OUT/components-report.json" \
   "d.components.some(c => c.name === 'infobox') && d.components.some(c => c.name === 'callout')"
 
+# The kits reach a user through the same `files` allowlist.
+druck kit list --json > "$OUT/kits.json"
+assert_json "bundled kit" "$OUT/kits.json" \
+  "d.schemaVersion === '1' && d.kits.some(k => k.shortName === 'consulting' && k.components.includes('finding'))"
+
 # --- 2. set up the render workspace -----------------------------------------
 
 # Copied (not bind-mounted) so the render workdir is a plain directory in the
@@ -290,8 +295,8 @@ assert_json "user template discovered" "$OUT/templates-user.json" \
 druck components --template acme --json > "$OUT/components-acme.json"
 assert_json "auto-discovered components" "$OUT/components-acme.json" \
   "['acme-panel','acme-stamp','acme-badge','acme-logo'].every(n => d.components.some(c => c.name === n))"
-assert_json "tombstoned component is gone" "$OUT/components-acme.json" \
-  "!d.components.some(c => c.name === 'callout')"
+assert_json "a component of base cannot be removed, so callout stays" "$OUT/components-acme.json" \
+  "d.components.some(c => c.name === 'callout')"
 
 banner "druck doctor validates the custom template"
 druck doctor --template acme --json > "$OUT/doctor-acme.json"
@@ -316,14 +321,15 @@ assert_pdf "$OUT/acme.pdf" 1 \
   "10:30" "localhost:8080" \
   -- "${UNIVERSAL_FORBIDDEN[@]}"
 
-banner "Consulting family renders, and generates its findings index"
-druck render --template consulting --in consulting-document.md --style style.yaml \
+# The document names its template and kit itself: `template: base`, `use: [consulting]`.
+banner "The consulting kit renders, and generates its findings index"
+druck render --in consulting-document.md --style style.yaml \
   --assets assets --out "$WORK/out/consulting.pdf" --json \
   > "$OUT/render-consulting.json" 2> "$OUT/render-consulting.stderr" \
   || { cat "$OUT/render-consulting.stderr" >&2; cat "$OUT/render-consulting.json" >&2; \
        fail "consulting render failed"; }
 assert_json "consulting render contract" "$OUT/render-consulting.json" \
-  "d.schemaVersion === '1' && d.status === 'ok'"
+  "d.schemaVersion === '1' && d.status === 'ok' && d.warnings === undefined"
 cp "$WORK/out/consulting.pdf" "$OUT/consulting.pdf"
 # Everything below except the index check is genuinely unambiguous evidence for
 # its own component (Impact/Evidence/Recommendation only appear inside a
@@ -374,6 +380,25 @@ assert_contains "consulting.pdf index (page 1)" "$INDEX_TXT" \
 # wrong (this exact mistake happened earlier in this template's development).
 assert_contains "consulting.pdf text" "$OUT/consulting.txt" \
   "Remediation for F_01 is tracked separately"
+
+# The old way, without `use:`, still works and tells the author what to write instead.
+banner "The deprecated template 'consulting' still works, with a warning"
+cat > "$WORK/consulting-old.md" <<'EOF'
+---
+title: Old template name
+---
+
+:::finding{severity="low" id="F-01" title="Old name"}
+Body
+:::
+EOF
+druck render --template consulting --in consulting-old.md \
+  --out "$WORK/out/consulting-old.pdf" --json \
+  > "$OUT/render-consulting-old.json" 2> "$OUT/render-consulting-old.stderr" \
+  || { cat "$OUT/render-consulting-old.stderr" >&2; cat "$OUT/render-consulting-old.json" >&2; \
+       fail "render with the deprecated template failed"; }
+assert_json "deprecated template contract" "$OUT/render-consulting-old.json" \
+  "d.status === 'ok' && d.warnings.length === 1 && d.warnings[0].message.includes('use: [consulting]')"
 
 # --- 6. failure paths survive the relay -------------------------------------
 

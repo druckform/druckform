@@ -1,0 +1,25 @@
+tokens:
+  # Every token the components require must have a default here, so a style that
+  # omits one gets a sensible colour instead of a "Missing required style token"
+  # error. A template's style and --style override these.
+  colors:
+    severityCritical: "#7A0012"
+    severityHigh: "#B00020"
+    severityMedium: "#B26A00"
+    severityLow: "#2E5AAC"
+# Listed in this order, because it is the order of their LaTeX preambles.
+components:
+  finding:
+    source: components/finding.ts
+  impact:
+    source: components/impact.component.yaml
+  evidence:
+    source: components/evidence.component.yaml
+  recommendation:
+    source: components/recommendation.component.yaml
+  findings-summary:
+    source: components/findings-summary.component.yaml
+  exec-summary:
+    source: components/exec-summary.component.yaml
+  appendix:
+    source: components/appendix.component.yaml

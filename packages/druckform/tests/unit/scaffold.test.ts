@@ -11,7 +11,7 @@ beforeEach(() => {
   process.env.DRUCKFORM_TEMPLATES_DIR = root;
 });
 afterEach(() => {
-  process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+  Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -21,6 +21,15 @@ describe("scaffolding", () => {
     expect(fs.existsSync(file)).toBe(true);
     expect(fs.existsSync(path.join(dir, "components"))).toBe(true);
     expect(fs.readFileSync(file, "utf8")).toContain("extends: base");
+  });
+
+  it("new template rejects the name of the built-in template before writing anything", () => {
+    const templates = path.join(root, "templates");
+    process.env.DRUCKFORM_TEMPLATES_DIR = templates;
+    expect(() => newTemplate({ name: "base" })).toThrow(
+      `Template name 'base' in ${path.join(templates, "base")}: 'base' is the built-in template; choose another name.`,
+    );
+    expect(fs.existsSync(templates)).toBe(false);
   });
 
   it("new component (ts) emits a loadable, renderable component", async () => {

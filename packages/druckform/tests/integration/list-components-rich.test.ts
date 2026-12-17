@@ -12,7 +12,8 @@ describe("rich druck components --json", () => {
     vi.restoreAllMocks();
     const out = JSON.parse(writes.join(""));
     const table = out.components.find((c: { name: string }) => c.name === "block:table");
-    expect(table.contractVersion).toBe("2");
+    expect(table.contractVersion).toBe("3");
+    expect(table.ref).toBe("tab");
     expect(table.acceptsElement).toBe(true); // block:table reads `element`
     expect(table.form).toBe("container"); // components default to container form
     expect(typeof table.source).toBe("string");

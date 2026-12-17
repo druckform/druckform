@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as componentLoader from "../../src/component/loader.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -190,26 +191,51 @@ describe("aliases follow the effective parent", () => {
 
   it("keeps aliases on the removed target's implementation when the target is tombstoned", async () => {
     const all = loadAllTemplates(BUNDLED, FIXTURES);
-    const base = await resolveTemplate("base", all);
+    const parent = await resolveTemplate("aliasparent", all);
     const resolved = await resolveTemplate("aliasorphan", all);
     // The name is gone…
-    expect(resolved.components.callout).toBeUndefined();
-    // …but every alias keeps the implementation it resolved to when callout was removed.
-    for (const alias of ["note", "tip", "warning", "danger", "infobox"]) {
+    expect(resolved.components.widget).toBeUndefined();
+    // …but every alias keeps the implementation it resolved to when widget was removed.
+    for (const alias of ["gadget", "gizmo"]) {
       expect(resolved.components[alias]?.sourcePath, alias).toBe(
-        base.components.callout?.sourcePath,
+        parent.components.widget?.sourcePath,
       );
     }
-    expect(resolved.components.warning?.defaults.variant).toBe("warn");
+    expect(resolved.components.gadget?.defaults.variant).toBe("warn");
   });
 
   it("freezes an alias-of-alias and a same-name refinement made before the tombstone", async () => {
     const all = loadAllTemplates(BUNDLED, FIXTURES);
-    const base = await resolveTemplate("base", all);
+    const parent = await resolveTemplate("aliasparent", all);
     const resolved = await resolveTemplate("aliastombrefine", all);
-    expect(resolved.components.callout).toBeUndefined();
-    expect(resolved.components.infobox?.sourcePath).toBe(base.components.callout?.sourcePath);
-    expect(resolved.components.infobox?.defaults).toEqual({ variant: "info", accent: "warning" });
-    expect(resolved.components.restated?.sourcePath).toBe(base.components.callout?.sourcePath);
+    expect(resolved.components.widget).toBeUndefined();
+    expect(resolved.components.gadget?.sourcePath).toBe(parent.components.widget?.sourcePath);
+    expect(resolved.components.gadget?.defaults).toEqual({ variant: "warn", accent: "warning" });
+    expect(resolved.components.restated?.sourcePath).toBe(parent.components.widget?.sourcePath);
+  });
+});
+
+describe("component order", () => {
+  const BUNDLED = path.resolve(import.meta.dirname, "../../templates");
+  const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+  it("follows the merge order even when the first component loads last", async () => {
+    const all = loadAllTemplates(BUNDLED, FIXTURES);
+    const expected = Object.keys((await resolveTemplate("base", all)).components);
+    const real = componentLoader.loadComponent;
+    const spy = vi.spyOn(componentLoader, "loadComponent");
+    let first = true;
+    spy.mockImplementation(async (...args) => {
+      const slow = first;
+      first = false;
+      if (slow) await new Promise((r) => setTimeout(r, 50));
+      return real(...args);
+    });
+    try {
+      const resolved = await resolveTemplate("base", all);
+      expect(Object.keys(resolved.components)).toEqual(expected);
+      expect(first).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

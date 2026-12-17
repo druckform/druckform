@@ -1,0 +1,8 @@
+name: letter
+description: "Fixture: a second template that extends the kit's default one."
+extends: "@fixture/alpha-kit"
+style:
+  tokens:
+    colors:
+      accent: "#445566"
+components: {}

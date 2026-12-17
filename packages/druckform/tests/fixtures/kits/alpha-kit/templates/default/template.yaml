@@ -1,0 +1,4 @@
+name: default
+description: "Fixture: alpha's default template."
+extends: base
+components: {}

@@ -20,7 +20,9 @@ scaffold → edit → doctor → preview → iterate
 | Scaffold | `druck new component --template <t> --name <n>` |
 | Validate | `druck doctor --template <t>` |
 | Preview | `druck preview-component -t <t> --name <n> --out /tmp/p.pdf` |
-| Inspect | `druck components -t <t> --json` — returns `source`, `acceptsElement`, `form`, `contractVersion` in addition to the consume fields |
+| Inspect | `druck components -t <t> --json` — returns `source`, `acceptsElement`, `form`, `contractVersion`, `ref` (reference type) and `kit` in addition to the consume fields |
+
+`doctor`, `preview-component` and `components` take `--use <kits>` to activate kits (names separated by commas, no prefixes). `druck kit list` shows the available ones.
 
 `druck doctor` validates the full template (all components, extends chain) without a document or style file (Distinct from `druck lint`, which validates a *document* against a template; see the `druckform` skill.) — run it before every preview. `preview-component` uses `meta.example` when `--params`/`--children` are omitted.
 
@@ -88,7 +90,7 @@ export const schema = z.object({
 });
 
 export const meta = {
-  name: "banner",               // must equal the filename stem for auto-discovery
+  name: "banner",               // same as the filename stem, which auto-discovery registers
   description: "Full-width banner.",
   acceptsChildren: true,
   example: ':::banner{title="Launch"}\nBody\n:::',
@@ -107,7 +109,7 @@ ${raw(children)}
 };
 ```
 
-**Valid `meta` keys:** `name` (required, must equal the filename stem), `description` (required), `acceptsChildren` (bool), `form?` (`"inline" | "leaf" | "container"`, default `"container"`), `example?`, `requiredTokens?` (legacy, prefer `tokenRef`; the two are unioned).
+**Valid `meta` keys:** `name` (required, same as the filename stem), `description` (required), `acceptsChildren` (bool), `form?` (`"inline" | "leaf" | "container"`, default `"container"`), `ref?` (reference type, see below), `example?`, `requiredTokens?` (legacy, prefer `tokenRef`; the two are unioned).
 
 **Escaping rules — read before splicing LaTeX:**
 
@@ -167,6 +169,21 @@ Interpolation: `string` params → `escapeTeX`-escaped; `token` params → `ctx.
 
 **Param `type` values:** only `string`, `token` and `color`. There is no `number`, `boolean`, or `enum`, use a TS component when you need enums, computed values, or logic.
 
+## Reference Types (`:ref` targets)
+
+A component that writes a label declares its type itself; `:ref[id]{kind=<type>}` then finds it. There is no list to extend.
+
+| | Declare | Write the label |
+|---|---|---|
+| TypeScript | `meta.ref: "clause"` | `` Tex`\label{${raw(ctx.label(params.id))}}` `` |
+| YAML | `ref: clause` + a param `id` | `\label{{{label}}}` |
+
+- The label is `<type>:<sanitised id>`, with the kit's prefix if there is one. Never write the type into the LaTeX yourself.
+- `ctx.label` / `{{label}}` without a type is an error. An override keeps the original's type, so it needs no `ref` of its own; for a kit's component the kit's type always applies.
+- `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `kits/consulting/components/finding.ts` does.
+- **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum. To keep a restyled `ref`, use `kind: z.string().default("fig")` and throw when `ctx.refTypes` doesn't include it.
+- `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `3`).
+
 ## Template-Bundled Assets (`ctx.asset`, `ctx.templateDir`)
 
 - `ctx.asset(ref)` — resolves `ref` against the defining template's dir, returns an
@@ -187,7 +204,7 @@ Only populated for:
   - **Table element:** besides `alignments`, `header` and `rows`, it carries `attrs: { caption?: string; id?: string; widths?: number[]; classes: string[] }`, always present. `caption` is pre-rendered inline LaTeX, `id` is raw (label it `tab:` + `sanitizeLabelId(id)`), `widths` is present only when valid, `classes` keeps every class. An override that ignores `attrs` renders no caption.
   - **Codeblock element:** `language` and `code` as written, plus `highlighted?` (the fvextra `Verbatim` body with `commandchars`: `\druckCode{<Group>}{…}` tokens, `\druckCodeBS{}`/`LB`/`RB` for `\ { }`), `lang?` and `attrs: { highlight: number[]; numbers: boolean; firstLine: number }` (`highlight` in printed numbers: pass `firstnumber` and `highlightlines` as they are). `::code{src=…}` arrives as the same element. The engine always defines the code macros and colours (`\druckCode`, `\druckCodeStyle<Group>`, `\druckCodeBS`/`LB`/`RB`, `\druckCodeWrap`, `\druckInlineCode`, colours `druckCode<Group>`/`druckCodeHighlight` from style tokens `codeKeyword`… with fallbacks), so an override needs none of them in its own preamble and may `\renewcommand` them; base adds only `fvextra`, token line-breaking and bold line numbers. Inline code is `\druckInlineCode{…}` (default `\texttt`). See `docs/extending-druckform.md` §6.4.
   - Frontmatter `lang:` is applied by the engine (babel in the composer), so a template that loads babel/polyglossia itself conflicts with it; `figure-numbering: section` adds `\counterwithin` after the engine core.
-- **`chart`, its aliases and overrides** — receive `ChartData` (`kind: "chart-data"`: `columns`, `rows`, typeset `headerLatex`/`cellLatex`, `numberFormat`, `lang`, `tableLatex`, resolved `cols`), already validated. An override must be TypeScript with `meta.chartData: true` (declarative `chart` is an error) and keep base's attribute names; it may reuse `renderChart(params, data, ctx)`, `parseChartNumber` and `CHART_PREAMBLE`. This payload is component contract version `2`. See `docs/extending-druckform.md` §6.3.
+- **`chart`, its aliases and overrides** — receive `ChartData` (`kind: "chart-data"`: `columns`, `rows`, typeset `headerLatex`/`cellLatex`, `numberFormat`, `lang`, `tableLatex`, resolved `cols`), already validated. An override must be TypeScript with `meta.chartData: true` (declarative `chart` is an error) and keep base's attribute names; it may reuse `renderChart(params, data, ctx)`, `parseChartNumber` and `CHART_PREAMBLE`. See `docs/extending-druckform.md` §6.3.
 - **`document` shell** — receives `DocumentLayout` (`kind: "document"`, `documentclass`, `stylePreamble`, `componentPreamble`, `frontmatter`). The body marker is **not** a payload field — a TS shell emits the literal string `DRUCKFORM_BODY`; a declarative (YAML) shell writes `{{body}}` in its `emits:`.
 
 **RenderCtx fields:** `ctx.token(name)` returns the LaTeX macro (e.g. `\druckAccent`); `ctx.style` exposes raw token values as `{ colors: Record<string,string>, fonts: { main?, mono? }, spacing: Record<string,string> }` — use it when you need a raw value (e.g. `ctx.style.fonts.main`), as opposed to `ctx.token(name)` which returns the macro.
@@ -208,7 +225,7 @@ Guard on `kind` and fall back gracefully for `:::` components (element is undefi
 
 | Name | Rule |
 |---|---|
-| `block:heading`, `block:list`, `block:table`, `block:blockquote`, `block:codeblock`, `block:image`, `block:hr` | Can be overridden; cannot be tombstoned; no new `block:*` names allowed |
+| `block:heading`, `block:list`, `block:table`, `block:blockquote`, `block:codeblock`, `block:image`, `block:hr` | Can be overridden, not removed; no new `block:*` names allowed |
 | `document` | Reserved shell; override to control page layout |
 
 **`document` shell rules:**
@@ -237,13 +254,15 @@ Guard on `kind` and fall back gracefully for `:::` components (element is undefi
 ## Auto-Discovery & Registration
 
 Drop a file in a template's `components/` directory — no `template.yaml` edit needed:
-- `banner.ts` → registered as `banner` (stem must equal `meta.name`; doctor flags mismatch).
+- `banner.ts` → registered as `banner` (keep `meta.name` the same as the stem).
 - `banner.component.yaml` → registered under its `name:` field.
 - `block:*` names are **never** auto-discovered; register them explicitly in `template.yaml`.
 
-Explicit `template.yaml` entries win over auto-discovered files (use for `defaults:`, partial `extends:`, or tombstones).
+Explicit `template.yaml` entries win over auto-discovered files (use for `defaults:` or partial `extends:`). A file that `overrides:` names is not registered as the template's own component.
 
-User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold with `druck new template --name acme --extends base`.
+User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold with `druck new template --name acme` (writes `extends: base`).
+
+**Template rules:** every template extends `base`, directly or through another template. It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base` or declare a frontmatter field `use`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
 
 ## Quick Reference: Template Override Mechanisms
 
@@ -252,8 +271,19 @@ User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold
 | New component | `source: components/banner.ts` |
 | Change only defaults | `extends: base.infobox` + `defaults: { accent: warning }` |
 | Override a component that has aliases | override only the target (`callout`); `note`/`tip`/`warning`/`danger`/`infobox` follow it, no re-declaring |
-| Remove inherited component | `infobox: null` (tombstone; forbidden for `block:*`) |
+| Remove a component of a parent template | `banner: null` (an error for everything in `base`) |
+| Redraw a kit's component | `overrides: { consulting: { finding: { source: components/finding.component.yaml } } }` |
+| Other defaults for a kit's component | `overrides: { consulting: { exec-summary: { defaults: { title: Summary } } } }` |
+| Alias of a kit's component | `extends: consulting.finding` + `defaults:` (works only in documents with that kit; `doctor` activates the kit itself, so it passes there) |
 | Override block renderer | `"block:table": { source: components/block-table.ts }` |
+
+## Kits
+
+A kit adds components to any template; the document activates it with `use: [consulting]`. A template can't activate a kit. It can redraw its components with `overrides:` (kit name → the kit's own component name, never a prefix → `source` and/or `defaults`). Overrides have no effect while the kit isn't active. A plain `finding:` entry or a `components/finding.ts` that `overrides:` doesn't name is an error while the kit is active. `null` is not allowed.
+
+**An override of `finding` must also** write its label (`{{label}}` / `ctx.label`, never a fixed `\label{finding:…}`, which breaks `:ref` under a kit prefix), set `\@currentlabel`, and add the `\addcontentsline{fnd}{finding}{…}` entry for `::findings-summary`. `doctor` can't check that: render a document with a finding, a `:ref` and the summary. It also can't compare two regex patterns or params behind `z.preprocess`.
+
+**Kit format** (today only for kits bundled in `packages/druckform/kits/`; kits from outside can't be installed yet): `package.json` (`name`, `version`, `description`), optional `kit.yaml` (`tokens.colors`, `tokens.spacing`, `frontmatter`, `components`), `components/`, optional `templates/<name>/`. A kit can't define `document`, `block:*`, reserved directives, or anything `base` has. It must not change the page through raw LaTeX, and should prefix its macros, environments and counters with its name. See `docs/extending-druckform.md` §5.7 and §5.8.
 
 ## Common Mistakes
 
@@ -264,7 +294,10 @@ User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold
 | `Component X extends unknown parent` | Check `extends: base.X` target exists in parent template |
 | garbled special chars in PDF | Wrap `params.*` in `escapeTeX(...)` or use `Tex` without `raw` |
 | preview renders nothing | Omitted `meta.example` and no `--params`/`--children` — add `example` to `meta` |
-| doctor reports filename/name mismatch | Rename `.ts` file so stem equals `meta.name` |
+| `Template 'x' must extend 'base'` | Add `extends: base` to `template.yaml` |
+| `cannot remove 'x': it is a component of 'base'` | Delete the `null` entry, or redraw the component |
+| doctor: `the override does not accept everything the original component accepts` | Add the param or value it names |
+| `has its own entry for 'x', which is a component of the active kit` | Move the entry to `overrides:` or rename it |
 
 ## References
 

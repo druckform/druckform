@@ -1,0 +1,7 @@
+name: impact
+description: "Fixture: alpha's impact."
+params: {}
+slots:
+  children: true
+emits: |
+  \alphaImpact{{{children}}}

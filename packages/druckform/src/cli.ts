@@ -2,6 +2,7 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { componentsCommand } from "./commands/components.js";
 import { doctorCommand } from "./commands/doctor.js";
+import { kitListCommand } from "./commands/kit-list.js";
 import { lintCommand } from "./commands/lint.js";
 import { previewComponentCommand } from "./commands/preview-component.js";
 import { renderCommand } from "./commands/render.js";
@@ -9,6 +10,16 @@ import { newComponent, newTemplate } from "./commands/scaffold.js";
 import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
+
+/** `--use` for commands without a document. Given more than once, the lists are joined. */
+const USE_OPTION = {
+  type: "string",
+  requiresArg: true,
+  describe: "Kits to activate, separated by commas, e.g. consulting",
+  coerce: (value: string | string[] | undefined) =>
+    Array.isArray(value) ? value.join(",") : value,
+} as const;
+const useOf = ({ use }: { use?: string | undefined }) => (use !== undefined ? { use } : {});
 
 yargs(hideBin(process.argv))
   .scriptName("druck")
@@ -32,10 +43,23 @@ yargs(hideBin(process.argv))
     (y) =>
       y
         .option("template", { alias: "t", type: "string", demandOption: true })
+        .option("use", USE_OPTION)
         .option("json", { type: "boolean", default: false }),
     async (argv) => {
-      await componentsCommand(argv.template, argv.json);
+      await componentsCommand(argv.template, argv.json, useOf(argv));
     },
+  )
+  .command("kit", "Work with kits: packages of components and templates", (y) =>
+    y
+      .command(
+        "list",
+        "List available kits",
+        (list) => list.option("json", { type: "boolean", default: false }),
+        (argv) => {
+          kitListCommand(argv.json);
+        },
+      )
+      .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
   )
   .command(
     "lint",
@@ -79,9 +103,10 @@ yargs(hideBin(process.argv))
     (y) =>
       y
         .option("template", { alias: "t", type: "string", demandOption: true })
+        .option("use", USE_OPTION)
         .option("json", { type: "boolean", default: false }),
     async (argv) => {
-      await doctorCommand(argv.template, argv.json);
+      await doctorCommand(argv.template, argv.json, useOf(argv));
     },
   )
   .command(
@@ -123,6 +148,7 @@ yargs(hideBin(process.argv))
     (y) =>
       y
         .option("template", { alias: "t", type: "string", demandOption: true })
+        .option("use", USE_OPTION)
         .option("name", { type: "string", demandOption: true })
         .option("params", { type: "string", describe: "JSON object of component params" })
         .option("children", { type: "string", describe: "Markdown body for the component" })
@@ -145,6 +171,7 @@ yargs(hideBin(process.argv))
             argv.out,
             argv.json,
             argv.watch,
+            useOf(argv),
           ),
       });
     },

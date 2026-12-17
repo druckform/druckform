@@ -21,14 +21,29 @@ function writeUserTemplate(yaml: string): string {
   return dir;
 }
 
+function write(rel: string, content: string): void {
+  const file = path.join(userDir as string, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, "utf8");
+}
+
 describe("component tombstone (null removes an inherited component)", () => {
   it("removes an inherited component set to null", async () => {
-    userDir = writeUserTemplate("name: mytpl\nextends: base\ncomponents:\n  infobox: null\n");
-    const all = loadAllTemplates(BUNDLED, userDir);
-    const resolved = await resolveTemplate("mytpl", all);
-    expect(resolved.components.infobox).toBeUndefined();
+    userDir = writeUserTemplate("name: mytpl\nextends: base\ncomponents: {}\n");
+    write(
+      "parent/template.yaml",
+      "name: parent\nextends: base\ncomponents:\n  promo:\n    source: components/promo.component.yaml\n",
+    );
+    write(
+      "parent/components/promo.component.yaml",
+      "name: promo\nform: leaf\nparams: {}\nemits: |\n  PROMO\n",
+    );
+    write("mytpl/template.yaml", "name: mytpl\nextends: parent\ncomponents:\n  promo: null\n");
+    const resolved = await resolveTemplate("mytpl", loadAllTemplates(BUNDLED, userDir));
+    expect(resolved.components.promo).toBeUndefined();
     // sibling built-ins remain
     expect(resolved.components["block:table"]).toBeDefined();
+    expect(resolved.components.infobox).toBeDefined();
   });
 
   it("rejects nulling a built-in block: component at load time", () => {

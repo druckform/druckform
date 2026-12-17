@@ -3,7 +3,7 @@ import type { ZodObject, ZodRawShape } from "zod";
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
 /** Bump when the component authoring contract changes shape. */
-export const COMPONENT_CONTRACT_VERSION = "2";
+export const COMPONENT_CONTRACT_VERSION = "3";
 
 export interface Finding {
   severity: "error" | "warning";
@@ -14,14 +14,41 @@ export interface Finding {
   file?: string;
 }
 
+/** Where a template comes from: druckform, the user's templates folder or a kit. */
+export type TemplateOrigin = "bundled" | "user" | "kit";
+
+export interface ContractError {
+  summary: string;
+  findings: Finding[];
+}
+
 export interface TemplatesContract {
   schemaVersion: "1";
   templates: Array<{
     name: string;
     extends: string | null;
-    origin: "bundled" | "user";
+    origin: TemplateOrigin;
     description?: string;
   }>;
+  /** Set when the templates could not be loaded; `templates` is then empty. */
+  error?: ContractError;
+}
+
+export interface KitsContract {
+  schemaVersion: "1";
+  kits: Array<{
+    /** Package name; `use:` takes it or the short name. */
+    name: string;
+    /** Only for official kits: `x` for `@druckform/x-kit`. */
+    shortName?: string;
+    description?: string;
+    /** Component names without a prefix. */
+    components: string[];
+    /** Addresses a document's `template:` takes. */
+    templates: string[];
+  }>;
+  /** Set when the kits or templates could not be loaded; `kits` is then empty. */
+  error?: ContractError;
 }
 
 export interface ComponentsContract {
@@ -36,10 +63,16 @@ export interface ComponentsContract {
     form: "inline" | "leaf" | "container"; // directive form the component fires in
     contractVersion: string;
     example?: string;
+    /** Reference type of the labels this component writes, e.g. "finding" (`ref:` / `meta.ref`). */
+    ref?: string;
     source?: string; // raw component source text
     /** Param defaults this registration applies, e.g. an alias like `note: { extends: base.callout, defaults: { variant: info } }`. */
     defaults: Record<string, string>;
+    /** Full name of the kit the component comes from; absent for template components. */
+    kit?: string;
   }>;
+  /** Set when the template or a kit could not be used; `components` is then empty. */
+  error?: ContractError;
 }
 
 /** Visibility profile: which audience a render is for. */
@@ -75,7 +108,7 @@ export interface RenderContract {
   schemaVersion: "1";
   status: "ok" | "error";
   pdf: string | null;
-  error?: { summary: string; findings: Finding[] };
+  error?: ContractError;
   warnings?: Finding[];
   profile?: ProfileInfo;
 }
@@ -180,6 +213,13 @@ export interface RenderCtx {
    * label, relative to the file being rendered. Returns undefined when it does not resolve.
    */
   resolveSection(target: string): string | undefined;
+  /**
+   * The LaTeX label for `id`, namespaced by this component's reference type
+   * (`<type>:<sanitised id>`). Throws when the component declares no reference type.
+   */
+  label(id: string): string;
+  /** Reference types a `:ref` may name in this template, alphabetically. */
+  refTypes: readonly string[];
   /** For an inline directive: its raw, unrendered `[content]` (`""` when absent). */
   directiveContent?: string;
   /** Glossary terms used and defined in this render; one instance per render. */
@@ -318,6 +358,11 @@ export interface ComponentMeta {
    * (the base `code` component). Its own `render` is not called for `::code`.
    */
   codeData?: boolean;
+  /**
+   * Reference type of the labels this component writes (`ctx.label`), e.g. "fig".
+   * `:ref[id]{kind=<type>}` points at them.
+   */
+  ref?: string;
 }
 
 export interface ComponentDef {
@@ -364,6 +409,16 @@ export interface TemplateConfig {
   /** Frontmatter fields this template accepts; merged down the extends chain. */
   frontmatter?: FrontmatterSpec;
   components: Record<string, ComponentOverrideSpec | null>;
+  /**
+   * Redraws components of kits: kit name → the kit's own component name → `source`
+   * and/or `defaults`. Has no effect while the kit is not active.
+   */
+  overrides?: Record<string, Record<string, ComponentOverrideSpec>>;
+  /**
+   * Internal: kits that a bundled template activates because its components moved there.
+   * Ignored in all other templates.
+   */
+  legacyUse?: string[];
 }
 
 export interface ResolvedComponentEntry {
@@ -375,18 +430,32 @@ export interface ResolvedComponentEntry {
   description?: string;
   /** Registration override for meta.example, e.g. an alias's own copy-pasteable snippet. */
   example?: string;
+  /** Effective reference type: the component's own `meta.ref`, else that of the definition it replaces. */
+  refType?: string;
+  /** The definition this component replaced when a template overrode it with its own `source`. */
+  replaces?: ComponentDef;
+  /** When `replaces` was reached through an alias: the param defaults that alias set itself. */
+  replacedAliasDefaults?: Record<string, string>;
+  /** Full name of the kit that registers this component, also when a template overrides it; absent for template components. */
+  kit?: string;
 }
 
 export interface ResolvedTemplate {
   name: string;
   description?: string;
-  origin: "bundled" | "user";
+  origin: TemplateOrigin;
   extendsChain: string[];
   /** Style merged down the extends chain (root → leaf). */
   style?: StyleConfig;
   /** Frontmatter schema merged down the extends chain (root → leaf). */
   frontmatter?: FrontmatterSpec;
   components: Record<string, ResolvedComponentEntry>;
+  /** Every component's `refType`, plus the engine's own `fig`, `tab` and `section`; alphabetical. */
+  refTypes: string[];
+  /** The active kits, in `use` order. */
+  kits: Array<{ name: string; prefix?: string }>;
+  /** Problems that do not stop a render, e.g. two kits with different defaults for a token. */
+  warnings: Finding[];
 }
 
 // ── AST ─────────────────────────────────────────────────────────────────────

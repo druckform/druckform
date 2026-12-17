@@ -16,7 +16,7 @@ import {
   visibilityParams,
 } from "../parse/visibility.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
-import { escapeTeX } from "../sdk/tex.js";
+import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
 import type {
   ASTNode,
   ChartData,
@@ -31,6 +31,7 @@ import type {
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
+import { missingRefType } from "../template/ref-type.js";
 import {
   documentSettings,
   engineCore,
@@ -149,6 +150,15 @@ export function composeDocument(
       ...baseCtx,
       resolveSection: sectionResolver(file),
       templateDir: entry.templateDir,
+      label: (id: string) => {
+        if (entry.refType === undefined) {
+          throw new Error(
+            `Component '${entry.def.meta.name}' cannot write a label: ${missingRefType(entry)}.`,
+          );
+        }
+        return `${entry.refType}:${sanitizeLabelId(id)}`;
+      },
+      refTypes: template.refTypes,
       asset: createAssetResolver({ templateDir: entry.templateDir, workDir, cache: svgCache }),
     };
   }
@@ -252,6 +262,7 @@ export function composeDocument(
       let latex = mdToLatex(text, {
         template,
         ctx: { ...shellCtx, resolveSection: sectionResolver(node.sourceFile) },
+        ctxFor: (entry) => ctxFor(entry, node.sourceFile),
         assetsRoot,
         headingLabels: headings.labelsFor(node),
         resolve: (t: string) => headings.resolve(node.sourceFile ?? doc.rootFile, t),
@@ -402,6 +413,7 @@ export function composeDocument(
     const opts: EmitOpts = {
       template,
       ctx,
+      ctxFor: (e) => ctxFor(e, block.sourceFile),
       assetsRoot,
       ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
       ...(rootDir ? { rootDir } : {}),

@@ -2,7 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderComponent } from "../helpers/render-component.js";
 
-const dir = path.resolve(import.meta.dirname, "../../templates/consulting/components");
+const dir = path.resolve(import.meta.dirname, "../../kits/consulting/components");
 const at = (f: string) => path.join(dir, f);
 
 describe("exec-summary", () => {

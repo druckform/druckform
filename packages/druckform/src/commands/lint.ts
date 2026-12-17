@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { documentSettings } from "../latex/document-settings.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
@@ -7,6 +6,7 @@ import { codeFindings } from "../parse/code-findings.js";
 import { DocumentError, documentErrorToFinding } from "../parse/document-error.js";
 import { applyFrontmatterDefaults, validateFrontmatter } from "../parse/frontmatter.js";
 import { glossaryFindings } from "../parse/glossary-usage.js";
+import { walkInline } from "../parse/inline-walk.js";
 import { landscapeFindings } from "../parse/landscape-findings.js";
 import { linkFindings } from "../parse/link-findings.js";
 import { parseDocument } from "../parse/parser.js";
@@ -15,6 +15,7 @@ import {
   escalateUnclosedFences,
   filterVisible,
   invalidAudienceDefaults,
+  isTodoDirective,
   stripEngineAttrs,
 } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
@@ -24,13 +25,12 @@ import type {
   LintContract,
   ParsedDocument,
   ProfileInfo,
+  ResolvedComponentEntry,
   ResolvedTemplate,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../style/tokens.js";
-import { loadStyle } from "../style/validate.js";
-import { loadAllTemplates } from "../template/loader.js";
-import { resolveTemplate } from "../template/resolver.js";
+import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { formatFinding } from "./finding-format.js";
 import {
   formatProfileLine,
@@ -38,30 +38,90 @@ import {
   resolveProfile,
   tryResolveProfile,
 } from "./profile.js";
+import { resolveErrorFinding, resolveForDocument } from "./resolve-document.js";
+import {
+  blockLocation,
+  type DirectiveScope,
+  unknownComponentFinding,
+} from "./unknown-components.js";
 
-// When compiled individually (source/tests): src/commands/ → ../../templates = druckform/templates
-// When bundled into dist/cli.js:              dist/        → ../templates   = druckform/templates
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
+/** The finding for parameters the component's schema rejects, or undefined when they are valid. */
+function paramFinding(
+  name: string,
+  entry: ResolvedComponentEntry,
+  params: Record<string, string>,
+  location: Pick<Finding, "file" | "line">,
+): Finding | undefined {
+  try {
+    entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...params }));
+    return undefined;
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { severity: "error", component: name, message, ...location };
+  }
+}
+
+/** The finding for a `ref` whose `kind` names no reference type of the template, or undefined. */
+function refTypeFinding(
+  name: string,
+  entry: ResolvedComponentEntry,
+  params: Record<string, string>,
+  resolved: ResolvedTemplate,
+  location: Pick<Finding, "file" | "line">,
+): Finding | undefined {
+  if (!isTodoDirective(name, resolved.components, "ref")) return undefined;
+  const kind = { ...entry.defaults, ...params }.kind ?? "fig";
+  if (resolved.refTypes.includes(kind)) return undefined;
+  return {
+    severity: "error",
+    component: name,
+    message: `Unknown reference type '${kind}'; known types: ${resolved.refTypes.join(", ")}`,
+    ...location,
+  };
+}
+
+/** Checks the inline directives of a text node the way the renderer resolves them. */
+function lintInline(
+  node: Extract<ASTNode, { type: "text" }>,
+  scope: DirectiveScope,
+  findings: Finding[],
+): void {
+  const { resolved, rootFile } = scope;
+  const rootDir = rootFile ? path.dirname(rootFile) : undefined;
+  walkInline(node, (token, at) => {
+    const meta = token.meta as { name: string; params: Record<string, string> };
+    // `raw` is the one inline directive the emitter handles itself.
+    if (meta.name === "raw") return true;
+    const entry = resolved.components[meta.name];
+    const location = at(rootDir);
+    if (!entry) {
+      const unknown = unknownComponentFinding(meta.name, scope, node.sourceFile, location);
+      if (unknown) findings.push(unknown);
+    } else if (entry.def.meta.form !== "inline") {
+      findings.push({
+        severity: "error",
+        component: meta.name,
+        message: `Component '${meta.name}' cannot be used inline`,
+        ...location,
+      });
+    } else {
+      const found =
+        paramFinding(meta.name, entry, meta.params, location) ??
+        refTypeFinding(meta.name, entry, meta.params, resolved, location);
+      if (found) findings.push(found);
+    }
+    return true;
+  });
+}
 
 // Recursive AST walker for linting — visits all levels of nesting
-function lintNodes(
-  nodes: ASTNode[],
-  resolved: ResolvedTemplate,
-  findings: Finding[],
-  rootDir?: string,
-): void {
-  // Finding location: file relative to the root document (when known) + line in that file.
-  const at = (block: { sourceFile?: string; sourceLine: number }) => ({
-    ...(rootDir !== undefined &&
-      block.sourceFile !== undefined && {
-        file: path.relative(rootDir, block.sourceFile).split(path.sep).join("/"),
-      }),
-    line: block.sourceLine,
-  });
+function lintNodes(nodes: ASTNode[], scope: DirectiveScope, findings: Finding[]): void {
+  const { resolved, rootFile } = scope;
   for (const node of nodes) {
+    if (node.type === "text") {
+      lintInline(node, scope, findings);
+      continue;
+    }
     if (node.type !== "component") continue;
     // `raw` is a reserved directive the composer handles itself; it is never a
     // registered component, so name/param validation must skip it (mirrors the
@@ -71,7 +131,7 @@ function lintNodes(
     // `internal` and `draft` are transparent too; lint checks hidden content as well.
     const { name } = node.block;
     if (name === "include" || name === "internal" || name === "draft") {
-      lintNodes(node.block.children, resolved, findings, rootDir);
+      lintNodes(node.block.children, scope, findings);
       continue;
     }
     // Renderer-internal names cannot be invoked as a directive, even though they
@@ -81,37 +141,25 @@ function lintNodes(
         severity: "error",
         component: node.block.name,
         message: `Component '${node.block.name}' is renderer-internal and cannot be used as a directive`,
-        ...at(node.block),
+        ...blockLocation(node.block, rootFile),
       });
       continue;
     }
-    // Validate component name
-    if (!resolved.components[node.block.name]) {
-      findings.push({
-        severity: "error",
-        component: node.block.name,
-        message: `Unknown component '${node.block.name}'`,
-        ...at(node.block),
-      });
+    const location = blockLocation(node.block, rootFile);
+    const unknown = unknownComponentFinding(name, scope, node.block.sourceFile, location);
+    if (unknown) {
+      findings.push(unknown);
     } else {
-      // Validate required params
-      const entry = resolved.components[node.block.name];
-      if (entry) {
-        try {
-          entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...node.block.params }));
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          findings.push({
-            severity: "error",
-            component: node.block.name,
-            message: msg,
-            ...at(node.block),
-          });
-        }
-      }
+      const found = paramFinding(
+        node.block.name,
+        resolved.components[node.block.name] as ResolvedComponentEntry,
+        node.block.params,
+        location,
+      );
+      if (found) findings.push(found);
     }
     // Recurse into children
-    lintNodes(node.block.children, resolved, findings, rootDir);
+    lintNodes(node.block.children, scope, findings);
   }
 }
 
@@ -121,7 +169,12 @@ export async function lintCommand(
   stylePath: string | undefined,
   json: boolean,
   strict = false,
-  options: { profile?: string; includeDrafts?: boolean; allowTodos?: boolean } = {},
+  options: {
+    profile?: string;
+    includeDrafts?: boolean;
+    allowTodos?: boolean;
+    kitDirs?: string[];
+  } = {},
 ): Promise<void> {
   let doc: ParsedDocument;
   try {
@@ -160,25 +213,24 @@ export async function lintCommand(
     );
     process.exit(1);
   }
-  const all = loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
 
-  // Template: explicit --template wins; otherwise the document's frontmatter.
-  const templateName = templateArg ?? doc.frontmatter.template;
-  if (!templateName || !all.has(templateName)) {
-    const message = templateName
-      ? `Template not found: '${templateName}'`
-      : "No template specified — pass --template or set 'template' in the document frontmatter.";
-    const contract: LintContract = {
-      schemaVersion: "1",
-      ok: false,
-      findings: [{ severity: "error", component: "template", message }],
-      profile,
-    };
-    emitLint(contract, json);
+  let catalog: Catalog;
+  try {
+    catalog = loadCatalog(options);
+  } catch (err) {
+    emitLint(
+      { schemaVersion: "1", ok: false, findings: [resolveErrorFinding(err)], profile },
+      json,
+    );
     process.exit(1);
   }
-
-  const resolved = await resolveTemplate(templateName, all);
+  const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
+  if ("error" in result) {
+    emitLint({ schemaVersion: "1", ok: false, findings: [result.error], profile }, json);
+    process.exit(1);
+  }
+  const { resolved, externalStyle } = result;
+  doc.findings.push(...resolved.warnings);
   // An invalid audience in a component's defaults would leave its content visible.
   const badDefaults = invalidAudienceDefaults(resolved.components);
   if (badDefaults.length > 0) {
@@ -196,7 +248,11 @@ export async function lintCommand(
   const findings: Finding[] = escalateUnclosedFences(doc.findings);
 
   // Validate component names and required params recursively (handles nested blocks)
-  lintNodes(doc.nodes, resolved, findings, doc.rootFile ? path.dirname(doc.rootFile) : undefined);
+  lintNodes(
+    doc.nodes,
+    { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
+    findings,
+  );
 
   // Open todos and client drafts gate lint; inline audience values are always validated.
   findings.push(
@@ -207,6 +263,10 @@ export async function lintCommand(
       components: resolved.components,
     }),
   );
+
+  // The effective style: the template's, with the external --style merged on top.
+  const styleConfig =
+    resolved.style || externalStyle ? mergeStyle(resolved.style, externalStyle) : undefined;
 
   // Broken links and section references (warnings), checked against what the profile renders.
   const visibleNodes = filterVisible(
@@ -224,14 +284,7 @@ export async function lintCommand(
       { ...doc, nodes: visibleNodes },
       resolved.components,
       applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
-      resolved.style || stylePath
-        ? new Set(
-            Object.keys(
-              mergeStyle(resolved.style, stylePath ? loadStyle(stylePath) : undefined).tokens
-                .colors ?? {},
-            ),
-          )
-        : undefined,
+      styleConfig ? new Set(Object.keys(styleConfig.tokens.colors ?? {})) : undefined,
     ),
     ...glossaryFindings(
       { ...doc, nodes: visibleNodes },
@@ -252,9 +305,8 @@ export async function lintCommand(
     findings.push({ severity: "error", component: "frontmatter", message });
   }
 
-  // Token coverage against the effective style (template style + optional external override)
-  if (resolved.style || stylePath) {
-    const styleConfig = mergeStyle(resolved.style, stylePath ? loadStyle(stylePath) : undefined);
+  // Token coverage against the effective style
+  if (styleConfig) {
     const required = extractRequiredTokens(resolved);
     findings.push(...checkTokenCoverage(required, resolved, styleConfig));
   }

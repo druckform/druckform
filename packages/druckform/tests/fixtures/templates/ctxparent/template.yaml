@@ -1,0 +1,8 @@
+name: ctxparent
+description: "Fixture: inline and block components that report the folder of their own template."
+extends: base
+components:
+  wh:
+    source: components/wh.ts
+  "block:hr":
+    source: components/block-hr.ts

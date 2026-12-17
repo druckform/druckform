@@ -1,6 +1,22 @@
 import path from "node:path";
 import { loadComponent } from "../component/loader.js";
+import { legacyUses } from "../kit/legacy.js";
+import type { KitEntry } from "../kit/loader.js";
+import {
+  assertNotKitComponent,
+  buildKitLayer,
+  collectKitRefTypes,
+  ENGINE_REF_TYPES,
+  extendsTarget,
+  type KitLayer,
+  kitRefKind,
+  kitWarnings,
+  withPrefix,
+} from "../kit/merge.js";
+import { activeOverrides, readOverrides } from "../kit/overrides.js";
+import type { KitUse } from "../kit/use.js";
 import type {
+  ComponentDef,
   FrontmatterSpec,
   ResolvedComponentEntry,
   ResolvedTemplate,
@@ -9,25 +25,7 @@ import type {
 import { mergeStyle } from "../style/merge.js";
 import { discoverComponents } from "./discover.js";
 import type { TemplateEntry } from "./loader.js";
-
-interface ConcreteEntry {
-  kind: "concrete";
-  sourcePath: string;
-  templateDir: string;
-  defaults: Record<string, string>;
-  description?: string;
-  example?: string;
-}
-
-interface AliasEntry {
-  kind: "alias";
-  aliasOf: string;
-  defaults: Record<string, string>;
-  description?: string;
-  example?: string;
-}
-
-type MergedEntry = ConcreteEntry | AliasEntry;
+import type { AliasEntry, ConcreteEntry, MergedEntry } from "./merged-entry.js";
 
 /**
  * Resolve one alias entry by following `aliasOf` hops to a concrete entry.
@@ -57,8 +55,16 @@ function resolveAlias(
     seen.push(cur.aliasOf);
     cur = target;
   }
-  let defaults = { ...cur.defaults };
-  for (const hop of [...hops].reverse()) defaults = { ...defaults, ...hop.defaults };
+  let aliasDefaults = { ...cur.aliasDefaults };
+  for (const hop of [...hops].reverse()) aliasDefaults = { ...aliasDefaults, ...hop.defaults };
+  const defaults = { ...cur.defaults, ...aliasDefaults };
+  // Who wrote the default `kind`, when this is an alias of `ref`.
+  const kindHop = hops.find((h) => h.defaults.kind !== undefined);
+  const refKindKit = kindHop
+    ? seen[seen.length - 1] === "ref"
+      ? kindHop.kit
+      : undefined
+    : cur.refKindKit;
   const description = hops.find((h) => h.description !== undefined)?.description ?? cur.description;
   const example = hops.find((h) => h.example !== undefined)?.example ?? cur.example;
   return {
@@ -66,8 +72,15 @@ function resolveAlias(
     sourcePath: cur.sourcePath,
     templateDir: cur.templateDir,
     defaults,
+    aliasDefaults,
     ...(description !== undefined ? { description } : {}),
     ...(example !== undefined ? { example } : {}),
+    ...(start.kit ? { kit: start.kit } : {}),
+    ...(cur.sourceKit ? { sourceKit: cur.sourceKit } : {}),
+    ...(refKindKit ? { refKindKit } : {}),
+    ...(cur.keepsRefType ? { keepsRefType: cur.keepsRefType } : {}),
+    // An alias overrides nothing, but its reference type is the target's.
+    ...((cur.replaces ?? cur.refFallback) ? { refFallback: cur.replaces ?? cur.refFallback } : {}),
   };
 }
 
@@ -103,9 +116,65 @@ function resolveAliases(
   return out;
 }
 
+/** An entry loaded with its definition and the chain of definitions it replaced. */
+interface LoadedEntry {
+  def: ComponentDef;
+  refType?: string;
+  replaces?: ComponentDef;
+}
+
+/**
+ * Loads an entry's definition and, for an override, the definition it replaced.
+ * The reference type is the component's own `meta.ref`, else the replaced
+ * definition's effective type (which itself falls back down the chain). A kit's
+ * prefix applies to the types its own files declare. A template's override of a kit
+ * component always has the kit's type.
+ */
+async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
+  const def = await loadComponent(entry.sourcePath, "");
+  const inherited = entry.replaces ?? entry.refFallback;
+  const replaced = inherited ? await loadEntry(inherited) : undefined;
+  const refType =
+    def.meta.ref !== undefined && !entry.keepsRefType
+      ? withPrefix(entry.sourceKit?.prefix, def.meta.ref)
+      : replaced?.refType;
+  return {
+    def,
+    ...(refType !== undefined ? { refType } : {}),
+    ...(replaced && entry.replaces ? { replaces: replaced.def } : {}),
+  };
+}
+
+/**
+ * A kit component redrawn by the template in `templateDir`. Everything but the file
+ * stays as in `registration`. `original` is the kit's own definition.
+ */
+function redraw(
+  registration: ConcreteEntry,
+  original: ConcreteEntry,
+  source: string,
+  templateDir: string,
+): ConcreteEntry {
+  // The new file is not the kit's and no alias, so it has neither of these.
+  const { sourceKit: _kit, aliasDefaults: _alias, ...kept } = registration;
+  return {
+    ...kept,
+    sourcePath: path.resolve(templateDir, source),
+    templateDir,
+    replaces: original,
+    keepsRefType: true,
+  };
+}
+
+/**
+ * Resolves a template: `base`, then the kits named by `opts.use` in that order
+ * (after those that a bundled template still activates itself), then the rest of the `extends` chain. `opts.externalStyle` (from `--style`) is not
+ * merged; it only settles kits' token clashes, as a template's style does.
+ */
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
+  opts: { kits?: Map<string, KitEntry>; use?: KitUse[]; externalStyle?: StyleConfig } = {},
 ): Promise<ResolvedTemplate> {
   // 1. Linearize the inheritance chain
   const chain = linearize(name, allTemplates);
@@ -113,11 +182,56 @@ export async function resolveTemplate(
   if (!rootName) throw new Error(`Empty inheritance chain for: ${name}`);
   const rootEntry = allTemplates.get(rootName);
   if (!rootEntry) throw new Error(`Template not found: ${rootName}`);
+  if (rootName !== "base") {
+    throw new Error(
+      `Template '${name}' must extend 'base' (directly or through another template); its chain ends at '${rootName}'.`,
+    );
+  }
+
+  // Before the document's `use` is read: its value may be meant for that field.
+  for (const tplName of chain) {
+    if (Object.hasOwn(allTemplates.get(tplName)?.config.frontmatter ?? {}, "use")) {
+      throw new Error(
+        `Template '${tplName}' declares the frontmatter field 'use', but druckform reads the kits of a document from that key. Rename the field.`,
+      );
+    }
+  }
 
   // 2. Walk chain from root to leaf, merging components. Cross-name `extends`
   // entries are recorded as alias references and resolved only after the whole
   // chain is merged, so an alias follows a later override of its target.
   const mergedComponents = new Map<string, MergedEntry>();
+
+  /**
+   * The `replaces` field for a component about to be set under `compName` by the
+   * template in `dir`: the entry currently there, unless it came from that same
+   * template (a yaml entry over an auto-discovered file), which keeps what it replaced.
+   */
+  const replacedBy = (compName: string, dir: string): { replaces?: ConcreteEntry } => {
+    const existing = mergedComponents.get(compName);
+    if (!existing) return {};
+    const concrete =
+      existing.kind === "concrete"
+        ? existing
+        : resolveAlias(compName, existing, mergedComponents, name);
+    if (concrete.templateDir !== dir) return { replaces: concrete };
+    // An inherited alias whose target this template has already redrawn: it replaces
+    // what it stood for before, and is still an alias.
+    const { aliasDefaults } = concrete;
+    const replaced = concrete.replaces ?? concrete.refFallback;
+    if (!replaced) return {};
+    return { replaces: { ...replaced, ...(aliasDefaults ? { aliasDefaults } : {}) } };
+  };
+
+  // Every component name `base` registers, aliases included. These cannot be removed.
+  const baseComponentNames = new Set<string>();
+
+  const kits = opts.kits ?? new Map<string, KitEntry>();
+  const use = [...legacyUses(chain, allTemplates, opts.use ?? [], kits), ...(opts.use ?? [])];
+  // Set once `base` is processed, which is always first.
+  let kitLayer: KitLayer | undefined;
+  // `base` and the kits, before the rest of the chain changes anything.
+  let kitDefinitions = new Map<string, MergedEntry>();
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -131,19 +245,56 @@ export async function resolveTemplate(
       mergedFrontmatter = { ...(mergedFrontmatter ?? {}), ...entry.config.frontmatter };
     }
 
+    // Checked even when no kit is active, so a mistake does not wait for one.
+    const overrides = readOverrides(entry.config, kits);
+
     // Auto-discover components from the components/ directory before processing explicit entries,
     // so explicit entries override auto-discovered ones.
     for (const [name, sourcePath] of discoverComponents(entry)) {
+      if (kitLayer) {
+        const source = path.relative(entry.dir, sourcePath).split(path.sep).join("/");
+        assertNotKitComponent(kitLayer, tplName, name, { source });
+      }
       mergedComponents.set(name, {
         kind: "concrete",
         sourcePath,
         templateDir: entry.dir,
         defaults: {},
+        ...replacedBy(name, entry.dir),
       });
     }
 
+    // Before the template's own entries, which may freeze an alias of a kit component.
+    if (kitLayer) {
+      for (const { name: compName, spec } of activeOverrides(tplName, overrides, kitLayer, kits)) {
+        // A source replaces the kit's definition; without one, a parent's override is refined.
+        const current = (spec.source ? kitDefinitions : mergedComponents).get(compName);
+        if (!current) throw new Error(`No registration for '${compName}' in '${tplName}'`);
+        const registration: MergedEntry = {
+          ...current,
+          defaults: { ...current.defaults, ...spec.defaults },
+          ...(spec.description !== undefined ? { description: spec.description } : {}),
+          ...(spec.example !== undefined ? { example: spec.example } : {}),
+        };
+        const concrete = (e: MergedEntry) =>
+          e.kind === "concrete" ? e : resolveAlias(compName, e, kitDefinitions, name);
+        mergedComponents.set(
+          compName,
+          spec.source
+            ? redraw(concrete(registration), concrete(current), spec.source, entry.dir)
+            : registration,
+        );
+      }
+    }
+
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
+      if (kitLayer) assertNotKitComponent(kitLayer, tplName, compName, override);
       if (override === null) {
+        if (baseComponentNames.has(compName)) {
+          throw new Error(
+            `Template '${tplName}' cannot remove '${compName}': it is a component of 'base'. Override it instead.`,
+          );
+        }
         // Tombstone — remove an inherited component's *name* from this point in
         // the chain. Aliases that resolve through it keep the implementation they
         // reach now (frozen to a concrete entry), so hiding `callout` does not
@@ -167,6 +318,7 @@ export async function resolveTemplate(
           sourcePath,
           templateDir: entry.dir,
           defaults: override.defaults ?? {},
+          ...replacedBy(compName, entry.dir),
           ...(override.description !== undefined ? { description: override.description } : {}),
           ...(override.example !== undefined ? { example: override.example } : {}),
         });
@@ -176,7 +328,22 @@ export async function resolveTemplate(
         // friendly alias is declared (`note: { extends: base.callout }`). A value
         // with no dot is read as a bare component name.
         const dot = override.extends.lastIndexOf(".");
-        const parentName = dot >= 0 ? override.extends.slice(dot + 1) : override.extends;
+        const owner = dot >= 0 ? override.extends.slice(0, dot) : undefined;
+        const writtenName = override.extends.slice(dot + 1);
+        // `<kit>.<component>` finds the component whatever prefix the document gives the kit.
+        // A kit's default template shares the kit's name, so only a chain member counts there.
+        const ownerTemplate = owner === undefined ? undefined : allTemplates.get(owner);
+        const parentName = kitLayer
+          ? extendsTarget(
+              { template: tplName, component: compName },
+              { owner, name: writtenName },
+              kitLayer,
+              kits,
+              mergedComponents,
+              ownerTemplate !== undefined &&
+                (ownerTemplate.origin !== "kit" || chain.includes(ownerTemplate.config.name)),
+            )
+          : writtenName;
         const existing = mergedComponents.get(parentName);
         if (!existing) {
           throw new Error(`Component '${compName}' extends unknown parent '${override.extends}'`);
@@ -219,27 +386,81 @@ export async function resolveTemplate(
       }
       // else: component not mentioned = inherited as-is
     }
+
+    if (tplName === "base") {
+      for (const compName of mergedComponents.keys()) baseComponentNames.add(compName);
+
+      kitLayer = buildKitLayer(use, kits, {
+        components: baseComponentNames,
+        ...(mergedStyle ? { style: mergedStyle } : {}),
+        ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),
+      });
+      for (const [compName, kitEntry] of kitLayer.components) {
+        mergedComponents.set(compName, kitEntry);
+      }
+      kitDefinitions = new Map(mergedComponents);
+      if (kitLayer.refs.length > 0) {
+        mergedStyle = mergeStyle(mergedStyle, {
+          $schema: mergedStyle?.$schema ?? "style-v1",
+          tokens: kitLayer.tokens,
+        });
+        mergedFrontmatter = { ...mergedFrontmatter, ...kitLayer.frontmatter };
+      }
+    }
   }
 
   const resolvedComponents = resolveAliases(mergedComponents, name);
 
   // 3. Load all component defs
-  const components: Record<string, ResolvedComponentEntry> = {};
-  await Promise.all(
-    [...resolvedComponents.entries()].map(
-      async ([compName, { sourcePath, templateDir, defaults, description, example }]) => {
-        const def = await loadComponent(sourcePath, "");
-        components[compName] = {
-          def,
-          defaults,
-          sourcePath,
-          templateDir,
-          ...(description !== undefined ? { description } : {}),
-          ...(example !== undefined ? { example } : {}),
-        };
-      },
-    ),
+  const loaded = await Promise.all(
+    [...resolvedComponents.entries()].map(async ([compName, concrete]) => {
+      const { sourcePath, templateDir, defaults, description, example } = concrete;
+      const { def, refType, replaces } = await loadEntry(concrete);
+      const entry: ResolvedComponentEntry = {
+        def,
+        defaults,
+        sourcePath,
+        templateDir,
+        ...(refType !== undefined ? { refType } : {}),
+        ...(replaces ? { replaces } : {}),
+        ...(concrete.replaces?.aliasDefaults
+          ? { replacedAliasDefaults: concrete.replaces.aliasDefaults }
+          : {}),
+        ...(concrete.kit ? { kit: concrete.kit.name } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(example !== undefined ? { example } : {}),
+      };
+      return [compName, entry] as const;
+    }),
   );
+  const kitRefTypes = collectKitRefTypes(
+    loaded.flatMap(([compName, { def, replaces }]) => {
+      const concrete = resolvedComponents.get(compName);
+      // For an override, what counts is the type the kit's own file declares.
+      const [kit, kitDef] = concrete?.keepsRefType
+        ? [concrete.replaces?.sourceKit, replaces]
+        : [concrete?.sourceKit, def];
+      return kit && kitDef ? [{ name: compName, kit, def: kitDef }] : [];
+    }),
+  );
+  for (const [compName, entry] of loaded) {
+    const kit = resolvedComponents.get(compName)?.refKindKit;
+    const { kind } = entry.defaults;
+    if (kit && kind !== undefined) {
+      entry.defaults = { ...entry.defaults, kind: kitRefKind(kit, kind, kitRefTypes) };
+    }
+  }
+  // Built from the awaited array, so the order is the merge order and not the
+  // order in which files happen to finish loading.
+  const components: Record<string, ResolvedComponentEntry> = Object.fromEntries(loaded);
+
+  // fig, tab and section are the engine's own: headings and tables write them.
+  const refTypes = [
+    ...new Set([
+      ...ENGINE_REF_TYPES,
+      ...Object.values(components).flatMap((c) => (c.refType !== undefined ? [c.refType] : [])),
+    ]),
+  ].sort();
 
   const leafEntry = allTemplates.get(name);
   if (!leafEntry) throw new Error(`Template not found: ${name}`);
@@ -254,10 +475,19 @@ export async function resolveTemplate(
     ...(mergedStyle ? { style: mergedStyle } : {}),
     ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),
     components,
+    refTypes,
+    kits: kitLayer?.refs ?? [],
+    warnings: kitLayer
+      ? kitWarnings(kitLayer, [
+          ...chain.flatMap((t) => allTemplates.get(t)?.config.style ?? []),
+          ...(opts.externalStyle ? [opts.externalStyle] : []),
+        ])
+      : [],
   };
 }
 
-function linearize(name: string, allTemplates: Map<string, TemplateEntry>): string[] {
+/** A template and the templates it extends, root first. */
+export function linearize(name: string, allTemplates: Map<string, TemplateEntry>): string[] {
   const chain: string[] = [];
   const visited = new Set<string>();
   let current: string | undefined = name;

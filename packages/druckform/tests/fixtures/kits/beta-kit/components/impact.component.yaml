@@ -1,0 +1,7 @@
+name: impact
+description: "Fixture: beta's impact."
+params: {}
+slots:
+  children: true
+emits: |
+  \betaImpact{{{children}}}

@@ -32,11 +32,12 @@ Run this preflight once at the start of a druckform task, before the first rende
 | Command | Required flags | Optional flags | Output |
 |---------|----------------|-----------------|--------|
 | `druck templates` | — | `--json` | list of available templates |
-| `druck components -t <template>` | `--template/-t` | `--json` | resolved components for a template (name, description, params, `acceptsChildren`, `example`, `source`, `acceptsElement`, `form`, `contractVersion`) |
+| `druck kit list` | — | `--json` | available kits (name, `shortName`, description, components, templates) |
+| `druck components -t <template>` | `--template/-t` | `--use <kits>`, `--json` | resolved components for a template (name, description, params, `acceptsChildren`, `example`, `source`, `acceptsElement`, `form`, `contractVersion`, and `ref` / `kit` where they apply) |
 | `druck lint --in <md>` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
-| `druck doctor -t <template>` | `--template/-t` | `--json` | `LintContract` — validates a template's components (exports, slot/param consistency, token coverage); no document or style needed |
+| `druck doctor -t <template>` | `--template/-t` | `--use <kits>`, `--json` | `LintContract` — validates a template's components (exports, slots, declared tokens, overrides); no document or style needed |
 | `druck render` | `--in`, `--out` | `--template/-t`, `--style`, `--assets` (default `.`), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
-| `druck preview-component` | `--template/-t`, `--name`, `--out` | `--params` (JSON), `--children`, `--style`, `--watch`, `--engine`, `--json` | `RenderContract` + PDF on disk — fast one-component preview |
+| `druck preview-component` | `--template/-t`, `--name`, `--out` | `--use <kits>`, `--params` (JSON), `--children`, `--style`, `--watch`, `--engine`, `--json` | `RenderContract` + PDF on disk — fast one-component preview |
 | `druck new component --template <t> --name <n>` | `--name`, `--template` | `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
 | `druck new template --name <n>` | `--name` | `--extends` | scaffolds a `template.yaml` |
 
@@ -46,7 +47,7 @@ Run this preflight once at the start of a druckform task, before the first rende
 
 ## Workflow
 
-1. **Discover** — `druck templates` (list templates), then `druck components -t <template> --json`. Read every component's `example` field to understand syntax and required params.
+1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (kits with more components). If a kit fits the task, e.g. `consulting` for findings, plan to add it with `use:` (see Kits below). Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
 
 2. **Write the document** — a Markdown file with optional YAML frontmatter and `:::` component fences (see Document Format below). Put any images/diagram skins in an assets directory.
 
@@ -99,7 +100,7 @@ Documents render in the `client` profile by default: `:::internal`, `audience=in
 - `--engine docker` — relay the same command into a Docker container (default image `ghcr.io/druckform/druckform:<cli-version>`; override with `DRUCK_DOCKER_IMAGE`, or set `DRUCK_DOCKER_PLATFORM` such as `linux/amd64` to force the container platform).
 - `--engine auto` (default) — probe for the four local tools; if all are present, run locally, otherwise relay to Docker automatically. The `DRUCK_ENGINE` environment variable sets the same choice (`local`/`docker`/`auto`) when `--engine` isn't passed.
 
-In `auto` mode a boot report (which tools were found/missing and which engine was chosen) is printed to **stderr**, so `--json` output on stdout stays clean. When relaying to Docker, paths are mounted identically (same path inside the container as outside), so `--in`/`--out`/`--assets`/`--style` need no rewriting. This applies only to `render` and `preview-component` — all other commands (`templates`, `components`, `lint`, `doctor`, `new`) always run locally.
+In `auto` mode a boot report (which tools were found/missing and which engine was chosen) is printed to **stderr**, so `--json` output on stdout stays clean. When relaying to Docker, paths are mounted identically (same path inside the container as outside), so `--in`/`--out`/`--assets`/`--style` need no rewriting. This applies only to `render` and `preview-component` — all other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
 ## Document Format
 
@@ -211,9 +212,26 @@ Body
 
 Run `druck components -t <template>` to get each component's exact parameter names, types, required status, and a working example.
 
-## Consulting template (findings)
+## Kits
 
-The `consulting` template extends `base` for client-facing reports and assessments. Its centerpiece is `finding`: severity, an author-assigned id, a title, and a nested body — get this nested shape right, since it is what a real finding looks like:
+A kit adds components to any template. Name it in the frontmatter of the main document:
+
+```markdown
+---
+template: report
+use: [consulting]
+---
+```
+
+- `druck kit list` shows what is available. Today that is only the bundled `consulting`; kits from outside druckform can't be installed yet.
+- The template decides the look, the kit the extra components. Choose them separately, and don't switch templates to get a component.
+- If lint says `Unknown component 'x'. It is part of …`, add the kit it names to `use:`.
+- With a prefix (`use: [{ kit: consulting, prefix: audit }]`) every component and `:ref` kind of the kit has it: `:::audit-finding`, `:ref[F-01]{kind=audit-finding}`. It is needed only when two kits share a name.
+- Commands without a document take `--use consulting` (several: separated by commas; no prefixes).
+
+## Consulting kit (findings)
+
+For client-facing reports and assessments, add `use: [consulting]`. The centerpiece is `finding`: severity, an author-assigned id, a title, and a nested body — get this nested shape right, since it is what a real finding looks like:
 
 ```markdown
 :::finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
@@ -229,8 +247,8 @@ Mask the variable in CI and rotate the token.
 :::
 ```
 
-- `severity` is `critical` | `high` | `medium` | `low` (required) — each maps to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`, all defaulted by `consulting`'s own style, so a hand-written style file never has to declare them).
-- `id` (required) is author-assigned, e.g. `F-01`, and is never renumbered when findings are added or removed. Cross-reference it inline with `:ref[F-01]{kind=finding}` — this renders the finding's id, not a page number. (`ref`'s `kind` param defaults to `fig`; `consulting` extends the enum with `finding`.)
+- `severity` is `critical` | `high` | `medium` | `low` (required) — each maps to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`, all with a default in the kit, so a style file never has to declare them).
+- `id` (required) is author-assigned, e.g. `F-01`, and is never renumbered when findings are added or removed. Cross-reference it inline with `:ref[F-01]{kind=finding}` — this renders the finding's id, not a page number. (`kind` defaults to `fig`; `druck components --json` shows the kind of each component as `ref`.)
 - `title` (required) is the finding's title.
 - `impact` / `evidence` / `recommendation` are meant to nest inside `:::finding` as shown above, but each also renders standalone; nothing enforces the nesting.
 
@@ -238,7 +256,7 @@ Mask the variable in CI and rotate the token.
 
 `:::exec-summary` (container; optional `title`, default `"Executive Summary"`; optional `accent` token) is a full-width prose summary block. `::appendix` (leaf, no params) switches subsequent headings to lettered appendix sections.
 
-Run `druck components -t consulting --json` for the authoritative param list and each component's `example`.
+Run `druck components -t <template> --use consulting --json` for the authoritative param list and each component's `example`.
 
 ## Diagrams
 
@@ -331,7 +349,8 @@ Each finding has `{ severity, component, message, file?, line? }`. `line` is the
 
 Common errors:
 - Missing required param → `druck lint` catches this before LaTeX runs
-- Unknown component name → `druck lint` reports it as an error finding
+- Unknown component name → `druck lint` reports it as an error finding, and names the kit to add to `use:` if one has it
+- Unknown reference type in `:ref{kind=…}` → error that lists the valid kinds
 - LaTeX compile failure → `druck render` returns findings attributed to source lines
 
 Always run `druck lint` before `druck render` to catch authoring errors cheaply.

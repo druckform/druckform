@@ -85,10 +85,11 @@ RUN npm install -g --no-fund --no-audit @mermaid-js/mermaid-cli@11.16.0 \
 
 COPY --from=builder /build/plantuml.jar /usr/local/lib/plantuml.jar
 
-# Layer 4: Bundled templates, styles, and schemas (change occasionally)
+# Layer 4: Bundled templates, kits, styles, and schemas (change occasionally)
 # Placed at /app/packages/druckform/templates/ so the CLI's path probe
-# (../templates relative to dist/cli.js) resolves correctly.
+# (../templates relative to dist/cli.js) resolves correctly; it looks for kits/ next to it.
 COPY packages/druckform/templates/ /app/packages/druckform/templates/
+COPY packages/druckform/kits/      /app/packages/druckform/kits/
 COPY packages/druckform/styles/    /app/packages/druckform/styles/
 COPY packages/druckform/schemas/   /app/packages/druckform/schemas/
 

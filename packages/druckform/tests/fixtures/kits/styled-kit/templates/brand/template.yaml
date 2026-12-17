@@ -1,0 +1,8 @@
+name: brand
+description: "Fixture: the kit's only template."
+extends: base
+style:
+  tokens:
+    colors:
+      accent: "#778899"
+components: {}

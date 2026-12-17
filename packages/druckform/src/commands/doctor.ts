@@ -1,5 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { compareDefs } from "../component/compat.js";
+import { DOCUMENT_SLOTS } from "../component/declarative.js";
+import { legacyUses } from "../kit/legacy.js";
+import { findKit } from "../kit/loader.js";
+import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
+import { readOverrides } from "../kit/overrides.js";
+import { type KitUse, parseUseOption } from "../kit/use.js";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
@@ -13,8 +20,10 @@ import type {
   ResolvedTemplate,
 } from "../sdk/types.js";
 import { colorName } from "../style/compiler.js";
-import { loadAllTemplates } from "../template/loader.js";
-import { resolveTemplate } from "../template/resolver.js";
+import { type Catalog, loadCatalog } from "../template/catalog.js";
+import { missingRefType } from "../template/ref-type.js";
+import { linearize, resolveTemplate } from "../template/resolver.js";
+import { resolveErrorFinding } from "./resolve-document.js";
 
 interface DeclYaml {
   name: string;
@@ -22,8 +31,6 @@ interface DeclYaml {
   slots?: { children?: boolean };
   emits?: string;
 }
-
-const DOCUMENT_SLOTS = new Set(["stylePreamble", "componentPreamble", "documentclass", "body"]);
 
 /**
  * Blanks out `//` and block comments so the source heuristics below match real
@@ -82,6 +89,22 @@ function checkDeclarativeSlots(resolved: ResolvedTemplate, findings: Finding[]):
     const acceptsChildren = spec.slots?.children === true;
     for (const m of emits.matchAll(/\{\{([^{}]+)\}\}/g)) {
       const slot = (m[1] ?? "").trim();
+      if (slot === "label" && !params.has("label")) {
+        const problem =
+          entry.refType === undefined
+            ? missingRefType(entry)
+            : params.has("id")
+              ? undefined
+              : "it has no param 'id' to build the label from";
+        if (problem) {
+          findings.push({
+            severity: "error",
+            component: name,
+            message: `cannot fill '{{label}}': ${problem}`,
+          });
+        }
+        continue;
+      }
       const ok =
         params.has(slot) ||
         (slot === "children" && acceptsChildren) ||
@@ -162,6 +185,8 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
     resolveSection: () => undefined,
+    label: (id) => `probe:${id}`,
+    refTypes: resolved.refTypes,
     glossary: emptyGlossaryView(),
   };
   const layout: DocumentLayout = {
@@ -224,11 +249,6 @@ function checkGeometryClash(resolved: ResolvedTemplate, findings: Finding[]): vo
   }
 }
 
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
-
 function checkReservedNames(resolved: ResolvedTemplate, findings: Finding[]): void {
   for (const name of Object.keys(resolved.components)) {
     if (RESERVED_DIRECTIVES.has(name)) {
@@ -287,41 +307,180 @@ function checkMeta(resolved: ResolvedTemplate, findings: Finding[]): void {
   }
 }
 
-export async function doctorCommand(template: string, json: boolean): Promise<void> {
-  const all = (() => {
-    try {
-      return loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
-    } catch (err) {
-      return err instanceof Error ? err : new Error(String(err));
-    }
-  })();
-
-  const findings: Finding[] = [];
-  let resolved: ResolvedTemplate | null = null;
-
-  if (all instanceof Error) {
-    findings.push({ severity: "error", component: "template", message: all.message });
-  } else {
-    try {
-      resolved = await resolveTemplate(template, all);
-    } catch (err) {
+/** A document written for a component must also work with an override of it. */
+function checkOverrideCompat(resolved: ResolvedTemplate, findings: Finding[]): void {
+  for (const [name, entry] of Object.entries(resolved.components)) {
+    if (!entry.replaces) continue;
+    const owner = entry.kit ? ` of kit '${entry.kit}'` : "";
+    const problems = compareDefs(name, entry.replaces, entry.def, {
+      defaults: entry.defaults,
+      aliasDefaults: entry.replacedAliasDefaults ?? {},
+    });
+    for (const problem of problems) {
       findings.push({
         severity: "error",
-        component: "template",
-        message: err instanceof Error ? err.message : String(err),
+        component: name,
+        message: `the override does not accept everything the original component${owner} accepts: ${problem}`,
       });
     }
   }
+}
 
-  if (resolved) {
-    checkReservedNames(resolved, findings);
-    checkEngineAttrParams(resolved, findings);
-    checkMeta(resolved, findings);
-    checkDeclarativeSlots(resolved, findings);
-    checkTsSource(resolved, findings);
-    checkDocumentShell(resolved, findings);
-    checkGeometryClash(resolved, findings);
-    checkHeadingOverride(resolved, findings);
+/**
+ * The available kits that templates in `chain` name in `extends: <kit>.<component>`.
+ * A name that a template in the chain has too stands for that template.
+ */
+function aliasedKits(
+  chain: string[],
+  templates: Catalog["templates"],
+  kits: Catalog["kits"],
+): string[] {
+  return chain.flatMap((template) =>
+    Object.values(templates.get(template)?.config.components ?? {}).flatMap((spec) => {
+      const dot = spec?.extends?.lastIndexOf(".") ?? -1;
+      const owner = spec?.extends?.slice(0, Math.max(dot, 0));
+      if (!owner || chain.includes(owner)) return [];
+      return findKit(owner, kits)?.name ?? [];
+    }),
+  );
+}
+
+/**
+ * The kits to check the template with: those a bundled template in the chain activates,
+ * and the available ones named in `overrides` or in `extends: <kit>.<component>`. Warns
+ * about `overrides` for other kits; an alias of one is an error when the template is resolved.
+ */
+function kitsToCheck(
+  template: string,
+  { templates, kits }: Catalog,
+  findings: Finding[],
+): string[] {
+  const chain = linearize(template, templates);
+  const written = chain.flatMap((name) => {
+    const entry = templates.get(name);
+    return entry ? readOverrides(entry.config, kits).map(({ kit }) => kit) : [];
+  });
+  const available = new Set(
+    legacyUses(chain, templates, [], kits).map(({ kit }) => findKit(kit, kits)?.name ?? kit),
+  );
+  for (const kit of aliasedKits(chain, templates, kits)) available.add(kit);
+  for (const name of new Set(written)) {
+    const kit = findKit(name, kits);
+    if (kit) {
+      available.add(kit.name);
+    } else {
+      findings.push({
+        severity: "warning",
+        component: "overrides",
+        message: `kit '${name}' is not available, so the overrides for it were not checked`,
+      });
+    }
+  }
+  return [...available];
+}
+
+/**
+ * Resolves the template with every kit in `names` active. Kits that clash with each
+ * other need prefixes in a document. Each of them is then tried without one in turn,
+ * because a prefix would hide the template's own entry for one of its components.
+ */
+async function resolveWithKits(
+  template: string,
+  { templates, kits }: Catalog,
+  names: string[],
+): Promise<ResolvedTemplate> {
+  const resolveUsing = (use: KitUse[]) => resolveTemplate(template, templates, { kits, use });
+  try {
+    return await resolveUsing(names.map((kit) => ({ kit })));
+  } catch (clash) {
+    if (!(clash instanceof KitClashError)) throw clash;
+    let resolved: ResolvedTemplate | undefined;
+    let failure: unknown;
+    for (const plain of names) {
+      const use = names.map((kit, i) => (kit === plain ? { kit } : { kit, prefix: `kit${i + 1}` }));
+      try {
+        const result = await resolveUsing(use);
+        resolved ??= result;
+      } catch (err) {
+        if (err instanceof OwnEntryClashError) throw err;
+        failure ??= err;
+      }
+    }
+    if (!resolved) throw failure;
+    return resolved;
+  }
+}
+
+function checkResolved(resolved: ResolvedTemplate, findings: Finding[]): void {
+  checkReservedNames(resolved, findings);
+  checkEngineAttrParams(resolved, findings);
+  checkMeta(resolved, findings);
+  checkDeclarativeSlots(resolved, findings);
+  checkTsSource(resolved, findings);
+  checkDocumentShell(resolved, findings);
+  checkGeometryClash(resolved, findings);
+  checkHeadingOverride(resolved, findings);
+  checkOverrideCompat(resolved, findings);
+}
+
+/** Findings, and the template they are about when it could be resolved. */
+interface Check {
+  findings: Finding[];
+  resolved?: ResolvedTemplate;
+}
+
+/** What is wrong with the template together with the kits it overrides or activates. */
+async function checkWithOwnKits(template: string, opts: { kitDirs?: string[] }): Promise<Check> {
+  const findings: Finding[] = [];
+  try {
+    const catalog = loadCatalog(opts);
+    const kits = kitsToCheck(template, catalog, findings);
+    const resolved = await resolveWithKits(template, catalog, kits);
+    checkResolved(resolved, findings);
+    return { findings, resolved };
+  } catch (err) {
+    return { findings: [...findings, resolveErrorFinding(err)] };
+  }
+}
+
+/** What is wrong with the template when a document uses exactly the kits in `use`. */
+async function checkWithUse(
+  template: string,
+  use: string,
+  opts: { kitDirs?: string[] },
+): Promise<Check> {
+  try {
+    const { templates, kits } = loadCatalog(opts);
+    const resolved = await resolveTemplate(template, templates, {
+      kits,
+      use: parseUseOption(use),
+    });
+    const findings = [...resolved.warnings];
+    checkResolved(resolved, findings);
+    return { findings, resolved };
+  } catch (err) {
+    return { findings: [resolveErrorFinding(err)] };
+  }
+}
+
+/** Equal for one problem found in two checks, also when they give its kit different prefixes. */
+function problemKey({ component, message }: Finding, resolved: ResolvedTemplate | undefined) {
+  const kit = resolved?.components[component]?.kit;
+  const ref = resolved?.kits.find((k) => k.name === kit);
+  return JSON.stringify([kit, ref ? withoutPrefix(ref, component) : component, message]);
+}
+
+export async function doctorCommand(
+  template: string,
+  json: boolean,
+  opts: { use?: string; kitDirs?: string[] } = {},
+): Promise<void> {
+  const { findings, resolved } = await checkWithOwnKits(template, opts);
+
+  if (opts.use !== undefined) {
+    const seen = new Set(findings.map((f) => problemKey(f, resolved)));
+    const more = await checkWithUse(template, opts.use, opts);
+    findings.push(...more.findings.filter((f) => !seen.has(problemKey(f, more.resolved))));
   }
 
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };

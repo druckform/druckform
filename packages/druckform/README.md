@@ -29,6 +29,7 @@ docker run --rm -v "$(pwd):/work" ghcr.io/druckform/druckform:latest \
 # 1. Discover what's available
 druck templates                       # list templates
 druck components --template base       # components + their syntax/params
+druck kit list                        # kits: more components, added with `use:` in the document
 
 # 2. Validate before rendering (cheap — catches unknown components, missing params/tokens)
 druck lint --template report --style style.yaml --in document.md
@@ -68,7 +69,7 @@ druck render --template report --in doc.md --style style.yaml --out out.pdf --js
 - `--engine docker`: relay the command into a container (default `ghcr.io/druckform/druckform:<version>`, override with `DRUCK_DOCKER_IMAGE`).
 - `--engine auto` *(default)*: probe for the local tools; run locally if all are present, otherwise relay to Docker. Set `DRUCK_ENGINE=local|docker|auto` to change the default without a flag.
 
-Paths are mounted identically inside the container, so `--in`/`--out`/`--style`/`--assets` need no rewriting. All other commands (`templates`, `components`, `lint`, `doctor`, `new`) always run locally.
+Paths are mounted identically inside the container, so `--in`/`--out`/`--style`/`--assets` need no rewriting. All other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
 ## Documentation
 
