@@ -1,6 +1,10 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { doctorCommand } from "../../src/commands/doctor.js";
+import type { Finding } from "../../src/sdk/types.js";
+import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 function capture(): { writes: string[]; exits: number[]; restore: () => void } {
   const writes: string[] = [];
@@ -288,5 +292,133 @@ describe("druck doctor: reserved directive names", () => {
           f.severity === "error" && f.component === "tagged" && /param 'audience'/.test(f.message),
       ),
     ).toBe(true);
+  });
+});
+
+describe("druck doctor: overrides", () => {
+  const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
+  const PARAMS =
+    "params: { id: { type: string, required: true }, title: { type: string, required: true } }\n";
+  const finding = (params: string) =>
+    `name: finding\ndescription: d\n${params}slots: { children: true }\nemits: "{{children}}"\n`;
+
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-doctor-"));
+    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function writeTemplate(yaml: string, files: Record<string, string> = {}): void {
+    writeFiles(path.join(root, "templates/mine"), {
+      "template.yaml": `name: mine\nextends: base\n${yaml}`,
+      ...files,
+    });
+  }
+
+  async function doctor(): Promise<{ findings: Finding[]; exits: number[] }> {
+    const { writes, exits, restore } = capture();
+    try {
+      await doctorCommand("mine", true, { kitDirs: [FIXTURE_KITS, path.join(root, "kits")] });
+    } catch (err) {
+      if (exits.length === 0) throw err;
+    } finally {
+      restore();
+    }
+    return { findings: JSON.parse(writes.join("")).findings, exits };
+  }
+
+  const overrideFinding = (...kits: string[]) =>
+    `overrides: { ${kits.map((k) => `"${k}": { finding: { source: f.yaml } }`).join(", ")} }\n`;
+
+  it("reports a kit override without a param of the original", async () => {
+    writeTemplate(overrideFinding("@fixture/beta-kit"), {
+      "f.yaml": finding("params: { id: { type: string, required: true } }\n"),
+    });
+    const { findings, exits } = await doctor();
+    expect(findings).toEqual([
+      {
+        severity: "error",
+        component: "finding",
+        message: expect.stringMatching(/@fixture\/beta-kit.*missing param 'title'/),
+      },
+    ]);
+    expect(exits).toEqual([1]);
+  });
+
+  it("accepts a compatible kit override", async () => {
+    writeTemplate(overrideFinding("@fixture/beta-kit"), { "f.yaml": finding(PARAMS) });
+    expect(await doctor()).toEqual({ findings: [], exits: [] });
+  });
+
+  it("warns when the kit is not available, also for an override of a parent template", async () => {
+    writeFiles(path.join(root, "templates/parent"), {
+      "template.yaml": `name: parent\nextends: base\n${overrideFinding("@x/gone-kit")}`,
+    });
+    writeFiles(path.join(root, "templates/mine"), {
+      "template.yaml": `name: mine\nextends: parent\n${overrideFinding("@x/gone-kit")}`,
+    });
+    const { findings, exits } = await doctor();
+    expect(findings).toEqual([
+      {
+        severity: "warning",
+        component: "overrides",
+        message: expect.stringMatching(/'@x\/gone-kit' is not available.*not checked/),
+      },
+    ]);
+    expect(exits).toEqual([1]);
+  });
+
+  it("reports an override of a base component without a param of the original", async () => {
+    writeTemplate("", {
+      "components/callout.component.yaml":
+        "name: callout\ndescription: d\nparams: { title: { type: string }, accent: { type: string } }\n" +
+        'slots: { children: true }\nemits: "{{children}}"\n',
+    });
+    const { findings, exits } = await doctor();
+    expect(findings).toEqual([
+      {
+        severity: "error",
+        component: "callout",
+        message: expect.stringContaining("missing param 'variant'"),
+      },
+    ]);
+    expect(exits).toEqual([1]);
+  });
+
+  it("checks overrides of kits that define the same component", async () => {
+    writeKit(path.join(root, "kits"), "x", "@x/kit", {
+      "components/finding.component.yaml": finding(`${PARAMS}form: leaf\n`),
+    });
+    writeTemplate(overrideFinding("@fixture/beta-kit", "@x/kit"), { "f.yaml": finding(PARAMS) });
+    const { findings } = await doctor();
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toMatch(/@x\/kit.*form 'container' instead of 'leaf'/);
+  });
+
+  it("checks an override next to the template's own component of that name", async () => {
+    writeTemplate(overrideFinding("@fixture/beta-kit"), {
+      "f.yaml": finding("params: {}\n"),
+      "components/finding.component.yaml": componentYaml("finding"),
+    });
+    const { findings } = await doctor();
+    expect(findings.map((f) => f.message).join("\n")).toMatch(/missing param 'id'/);
+  });
+
+  it("reports an override of a component the kit lacks", async () => {
+    writeTemplate('overrides: { "@fixture/beta-kit": { nope: { source: f.yaml } } }\n');
+    const { findings } = await doctor();
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain("@fixture/beta-kit has no component 'nope'");
+  });
+
+  it("reports an invalid override once", async () => {
+    writeTemplate('overrides: { "@fixture/beta-kit": { finding: null } }\n');
+    const { findings } = await doctor();
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toMatch(/'mine'.*'finding'.*null/);
   });
 });

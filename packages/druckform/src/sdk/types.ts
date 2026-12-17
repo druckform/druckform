@@ -381,6 +381,11 @@ export interface TemplateConfig {
   /** Frontmatter fields this template accepts; merged down the extends chain. */
   frontmatter?: FrontmatterSpec;
   components: Record<string, ComponentOverrideSpec | null>;
+  /**
+   * Redraws components of kits: kit name → the kit's own component name → `source`
+   * and/or `defaults`. Has no effect while the kit is not active.
+   */
+  overrides?: Record<string, Record<string, ComponentOverrideSpec>>;
 }
 
 export interface ResolvedComponentEntry {
@@ -396,7 +401,7 @@ export interface ResolvedComponentEntry {
   refType?: string;
   /** The definition this component replaced when a template overrode it with its own `source`. */
   replaces?: ComponentDef;
-  /** Full name of the kit that registers this component; absent for template components. */
+  /** Full name of the kit that registers this component, also when a template overrides it; absent for template components. */
   kit?: string;
 }
 

@@ -1,5 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { compareDefs } from "../component/compat.js";
+import { findKit } from "../kit/loader.js";
+import { readOverrides } from "../kit/overrides.js";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
@@ -13,8 +16,8 @@ import type {
   ResolvedTemplate,
 } from "../sdk/types.js";
 import { colorName } from "../style/compiler.js";
-import { loadAllTemplates } from "../template/loader.js";
-import { resolveTemplate } from "../template/resolver.js";
+import { type Catalog, loadCatalog } from "../template/catalog.js";
+import { linearize, resolveTemplate } from "../template/resolver.js";
 
 interface DeclYaml {
   name: string;
@@ -228,11 +231,6 @@ function checkGeometryClash(resolved: ResolvedTemplate, findings: Finding[]): vo
   }
 }
 
-const _t1 = path.resolve(new URL("../../templates", import.meta.url).pathname);
-const BUNDLED_TEMPLATES = fs.existsSync(_t1)
-  ? _t1
-  : path.resolve(new URL("../templates", import.meta.url).pathname);
-
 function checkReservedNames(resolved: ResolvedTemplate, findings: Finding[]): void {
   for (const name of Object.keys(resolved.components)) {
     if (RESERVED_DIRECTIVES.has(name)) {
@@ -291,30 +289,86 @@ function checkMeta(resolved: ResolvedTemplate, findings: Finding[]): void {
   }
 }
 
-export async function doctorCommand(template: string, json: boolean): Promise<void> {
-  const all = (() => {
-    try {
-      return loadAllTemplates(BUNDLED_TEMPLATES, process.env.DRUCKFORM_TEMPLATES_DIR);
-    } catch (err) {
-      return err instanceof Error ? err : new Error(String(err));
+/** A document written for a component must also work with an override of it. */
+function checkOverrideCompat(resolved: ResolvedTemplate, findings: Finding[]): void {
+  for (const [name, entry] of Object.entries(resolved.components)) {
+    if (!entry.replaces) continue;
+    const owner = entry.kit ? ` of kit '${entry.kit}'` : "";
+    for (const problem of compareDefs(entry.replaces, entry.def, entry.defaults)) {
+      findings.push({
+        severity: "error",
+        component: name,
+        message: `the override does not accept everything the original component${owner} accepts: ${problem}`,
+      });
     }
-  })();
+  }
+}
 
+/** The available kits named in the chain's `overrides`; warns about the others. */
+function overriddenKits(
+  template: string,
+  { templates, kits }: Catalog,
+  findings: Finding[],
+): string[] {
+  const written = linearize(template, templates).flatMap((name) => {
+    const entry = templates.get(name);
+    return entry ? readOverrides(entry.config).map(({ kit }) => kit) : [];
+  });
+  const available = new Set<string>();
+  for (const name of new Set(written)) {
+    const kit = findKit(name, kits);
+    if (kit) {
+      available.add(kit.name);
+    } else {
+      findings.push({
+        severity: "warning",
+        component: "overrides",
+        message: `kit '${name}' is not available, so the overrides for it were not checked`,
+      });
+    }
+  }
+  return [...available];
+}
+
+/**
+ * Resolves the template with every kit it overrides active. Two of them, or a kit and
+ * the template, may use one component name; a document then needs a prefix, so each
+ * kit gets one when the plain names do not resolve.
+ */
+async function resolveWithKits(
+  template: string,
+  { templates, kits }: Catalog,
+  names: string[],
+): Promise<ResolvedTemplate> {
+  try {
+    return await resolveTemplate(template, templates, { kits, use: names.map((kit) => ({ kit })) });
+  } catch (err) {
+    if (names.length === 0) throw err;
+    const use = names.map((kit, i) => ({ kit, prefix: `kit${i + 1}` }));
+    return await resolveTemplate(template, templates, { kits, use }).catch(() => {
+      throw err;
+    });
+  }
+}
+
+export async function doctorCommand(
+  template: string,
+  json: boolean,
+  opts: { kitDirs?: string[] } = {},
+): Promise<void> {
   const findings: Finding[] = [];
   let resolved: ResolvedTemplate | null = null;
 
-  if (all instanceof Error) {
-    findings.push({ severity: "error", component: "template", message: all.message });
-  } else {
-    try {
-      resolved = await resolveTemplate(template, all);
-    } catch (err) {
-      findings.push({
-        severity: "error",
-        component: "template",
-        message: err instanceof Error ? err.message : String(err),
-      });
-    }
+  try {
+    const catalog = loadCatalog(opts);
+    const kits = overriddenKits(template, catalog, findings);
+    resolved = await resolveWithKits(template, catalog, kits);
+  } catch (err) {
+    findings.push({
+      severity: "error",
+      component: "template",
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 
   if (resolved) {
@@ -326,6 +380,7 @@ export async function doctorCommand(template: string, json: boolean): Promise<vo
     checkDocumentShell(resolved, findings);
     checkGeometryClash(resolved, findings);
     checkHeadingOverride(resolved, findings);
+    checkOverrideCompat(resolved, findings);
   }
 
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };

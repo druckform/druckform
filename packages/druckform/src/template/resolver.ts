@@ -12,6 +12,7 @@ import {
   kitWarnings,
   withPrefix,
 } from "../kit/merge.js";
+import { activeOverrides, readOverrides } from "../kit/overrides.js";
 import type { KitUse } from "../kit/use.js";
 import type {
   ComponentDef,
@@ -74,6 +75,7 @@ function resolveAlias(
     ...(start.kit ? { kit: start.kit } : {}),
     ...(cur.sourceKit ? { sourceKit: cur.sourceKit } : {}),
     ...(refKindKit ? { refKindKit } : {}),
+    ...(cur.keepsRefType ? { keepsRefType: cur.keepsRefType } : {}),
     // An alias overrides nothing, but its reference type is the target's.
     ...((cur.replaces ?? cur.refFallback) ? { refFallback: cur.replaces ?? cur.refFallback } : {}),
   };
@@ -122,20 +124,48 @@ interface LoadedEntry {
  * Loads an entry's definition and, for an override, the definition it replaced.
  * The reference type is the component's own `meta.ref`, else the replaced
  * definition's effective type (which itself falls back down the chain). A kit's
- * prefix applies to the types its own files declare.
+ * prefix applies to the types its own files declare. A template's override of a kit
+ * component always has the kit's type.
  */
 async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
   const def = await loadComponent(entry.sourcePath, "");
   const inherited = entry.replaces ?? entry.refFallback;
   const replaced = inherited ? await loadEntry(inherited) : undefined;
   const refType =
-    def.meta.ref !== undefined
+    def.meta.ref !== undefined && !entry.keepsRefType
       ? withPrefix(entry.sourceKit?.prefix, def.meta.ref)
       : replaced?.refType;
   return {
     def,
     ...(refType !== undefined ? { refType } : {}),
     ...(replaced && entry.replaces ? { replaces: replaced.def } : {}),
+  };
+}
+
+/**
+ * A kit component redrawn by the template in `templateDir`. Everything but the file
+ * stays the kit's. `kitDefinitions` holds the components before any override.
+ */
+function redraw(
+  name: string,
+  registration: MergedEntry,
+  source: string,
+  templateDir: string,
+  kitDefinitions: Map<string, MergedEntry>,
+  leafName: string,
+): ConcreteEntry {
+  const original =
+    registration.kind === "concrete"
+      ? registration
+      : resolveAlias(name, registration, kitDefinitions, leafName);
+  // The new file is not the kit's, so it has no `sourceKit`.
+  const { sourceKit: _, ...kept } = original;
+  return {
+    ...kept,
+    sourcePath: path.resolve(templateDir, source),
+    templateDir,
+    replaces: original,
+    keepsRefType: true,
   };
 }
 
@@ -187,6 +217,8 @@ export async function resolveTemplate(
   const kits = opts.kits ?? new Map<string, KitEntry>();
   // Set once `base` is processed, which is always first.
   let kitLayer: KitLayer | undefined;
+  // `base` and the kits, before the rest of the chain changes anything.
+  let kitDefinitions = new Map<string, MergedEntry>();
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -200,6 +232,9 @@ export async function resolveTemplate(
       mergedFrontmatter = { ...(mergedFrontmatter ?? {}), ...entry.config.frontmatter };
     }
 
+    // Checked even when no kit is active, so a mistake does not wait for one.
+    const overrides = readOverrides(entry.config);
+
     // Auto-discover components from the components/ directory before processing explicit entries,
     // so explicit entries override auto-discovered ones.
     for (const [name, sourcePath] of discoverComponents(entry)) {
@@ -211,6 +246,27 @@ export async function resolveTemplate(
         defaults: {},
         ...replacedBy(name, entry.dir),
       });
+    }
+
+    // Before the template's own entries, which may freeze an alias of a kit component.
+    if (kitLayer) {
+      for (const { name: compName, spec } of activeOverrides(tplName, overrides, kitLayer, kits)) {
+        // A source replaces the kit's definition; without one, a parent's override is refined.
+        const current = (spec.source ? kitDefinitions : mergedComponents).get(compName);
+        if (!current) continue;
+        const registration: MergedEntry = {
+          ...current,
+          defaults: { ...current.defaults, ...spec.defaults },
+          ...(spec.description !== undefined ? { description: spec.description } : {}),
+          ...(spec.example !== undefined ? { example: spec.example } : {}),
+        };
+        mergedComponents.set(
+          compName,
+          spec.source
+            ? redraw(compName, registration, spec.source, entry.dir, kitDefinitions, name)
+            : registration,
+        );
+      }
     }
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
@@ -324,6 +380,7 @@ export async function resolveTemplate(
       for (const [compName, kitEntry] of kitLayer.components) {
         mergedComponents.set(compName, kitEntry);
       }
+      kitDefinitions = new Map(mergedComponents);
       if (kitLayer.refs.length > 0) {
         mergedStyle = mergeStyle(mergedStyle, {
           $schema: mergedStyle?.$schema ?? "style-v1",
@@ -356,9 +413,13 @@ export async function resolveTemplate(
     }),
   );
   const kitRefTypes = collectKitRefTypes(
-    loaded.flatMap(([compName, { def }]) => {
-      const kit = resolvedComponents.get(compName)?.sourceKit;
-      return kit ? [{ name: compName, kit, def }] : [];
+    loaded.flatMap(([compName, { def, replaces }]) => {
+      const concrete = resolvedComponents.get(compName);
+      // For an override, what counts is the type the kit's own file declares.
+      const [kit, kitDef] = concrete?.keepsRefType
+        ? [concrete.replaces?.sourceKit, replaces]
+        : [concrete?.sourceKit, def];
+      return kit && kitDef ? [{ name: compName, kit, def: kitDef }] : [];
     }),
   );
   for (const [compName, entry] of loaded) {
@@ -404,7 +465,8 @@ export async function resolveTemplate(
   };
 }
 
-function linearize(name: string, allTemplates: Map<string, TemplateEntry>): string[] {
+/** A template and the templates it extends, root first. */
+export function linearize(name: string, allTemplates: Map<string, TemplateEntry>): string[] {
   const chain: string[] = [];
   const visited = new Set<string>();
   let current: string | undefined = name;

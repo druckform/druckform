@@ -49,7 +49,7 @@ export function withPrefix(prefix: string | undefined, name: string): string {
 }
 
 /** `name` as the kit itself writes it. */
-function withoutPrefix(kit: KitRef, name: string): string {
+export function withoutPrefix(kit: KitRef, name: string): string {
   return kit.prefix === undefined ? name : name.slice(kit.prefix.length + 1);
 }
 
@@ -63,7 +63,7 @@ function prefixHint(first: KitRef, kit: KitRef): string {
   return `Give one of them ${other}, e.g. \`use: [${firstEntry}, { kit: "${kit.name}", prefix: kit2 }]\`, and write its components as \`:::kit2-<name>\`.`;
 }
 
-function quoted(names: string[]): string {
+export function quoted(names: string[]): string {
   return names.map((n) => `'${n}'`).join(", ");
 }
 

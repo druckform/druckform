@@ -29,6 +29,11 @@ export interface ConcreteEntry extends EntryMeta {
   refKindKit?: KitRef;
   /** The concrete entry this one replaced when a template overrode it with its own source. */
   replaces?: ConcreteEntry;
+  /**
+   * Set when a template redrew a kit's component: the reference type stays that of
+   * the kit's definition, whatever the template's file declares.
+   */
+  keepsRefType?: true;
   /** Where an alias's reference type comes from when its target is an override; it replaces nothing. */
   refFallback?: ConcreteEntry;
 }

@@ -17,11 +17,15 @@ function readComponentName(file: string): string | null {
 /** A template or kit folder: its `components/` files and the entries its YAML declares. */
 interface ComponentSource {
   dir: string;
-  config: { components?: Record<string, ComponentOverrideSpec | null> };
+  config: {
+    components?: Record<string, ComponentOverrideSpec | null>;
+    overrides?: Record<string, Record<string, ComponentOverrideSpec>>;
+  };
 }
 
 // Derived component name → absolute source path, for files under `<dir>/components/`
-// that the YAML does not already declare (by name) or reference (by source).
+// that the YAML does not already declare (by name) or reference (by source). Files named
+// in a template's `overrides` belong to the kit's component, active or not.
 export function discoverComponents(entry: ComponentSource): Map<string, string> {
   const found = scanComponentFiles(entry);
   for (const name of found.keys()) if (name.startsWith("block:")) found.delete(name);
@@ -36,7 +40,8 @@ export function scanComponentFiles(entry: ComponentSource): Map<string, string> 
 
   const explicitNames = new Set(Object.keys(entry.config.components ?? {}));
   const explicitSources = new Set(
-    Object.values(entry.config.components ?? {})
+    [entry.config.components ?? {}, ...Object.values(entry.config.overrides ?? {})]
+      .flatMap((specs) => Object.values(specs))
       .map((o) => (o?.source ? path.resolve(entry.dir, o.source) : null))
       .filter((p): p is string => p !== null),
   );
