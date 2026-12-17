@@ -1,5 +1,5 @@
 import path from "node:path";
-import type Token from "markdown-it/lib/token.mjs";
+import type { Token } from "markdown-it";
 import { markdown } from "../latex/md-to-latex.js";
 import type { ASTNode } from "../sdk/types.js";
 

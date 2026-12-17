@@ -4,6 +4,8 @@ import { type EmitOpts, tokensToLatex } from "./tokens-to-latex.js";
 
 /** The configured markdown-it instance; shared so other passes parse exactly as rendering does. */
 export const markdown = new MarkdownIt({ html: false, linkify: true });
+// Bare domains (`www.example.com`) are links too; markdown-it 15 turned that off by default.
+markdown.linkify.set({ fuzzyLink: true });
 markdown.use(inlineDirectivePlugin);
 
 /**
