@@ -41,6 +41,7 @@ const TAG =
 let root: string;
 let kits: string;
 beforeEach(() => {
+  Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   root = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-use-"));
   kits = path.join(root, "kits");
   writeKit(kits, "sample", SAMPLE, {
@@ -434,12 +435,30 @@ describe("--use on commands without a document", () => {
     120_000,
   );
 
+  /**
+   * Resolves when `watcher` reports a change of `probe`. On macOS a new watcher can miss
+   * changes made right after `fs.watch` returns: under load for some ten milliseconds.
+   * The command ignores hidden files, so `probe` does not render anything.
+   */
+  async function delivering(watcher: fs.FSWatcher, probe: string): Promise<void> {
+    let seen = false;
+    watcher.on("change", (_event, file) => {
+      seen ||= String(file) === path.basename(probe);
+    });
+    await vi.waitFor(() => {
+      if (!seen) fs.writeFileSync(probe, String(Date.now()));
+      expect(seen).toBe(true);
+    }, 10_000);
+  }
+
   it("preview-component --watch renders again when a kit's file changes", async () => {
     const watchers: fs.FSWatcher[] = [];
+    const watchDirs: string[] = [];
     const watch = fs.watch;
     vi.spyOn(fs, "watch").mockImplementation(((...args: Parameters<typeof watch>) => {
       const watcher = watch(...args);
       watchers.push(watcher);
+      watchDirs.push(String(args[0]));
       return watcher;
     }) as typeof watch);
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -461,6 +480,9 @@ describe("--use on commands without a document", () => {
         { kitDirs: [kits], use: "sample" },
       );
       expect(composed.tex).toContain("SAMPLEFINDING");
+      const watcher = watchers[watchDirs.indexOf(path.join(kits, "sample"))];
+      if (!watcher) throw new Error("the kit's folder is not watched");
+      await delivering(watcher, path.join(kits, "sample/.probe"));
       const file = path.join(kits, "sample/components/finding.component.yaml");
       fs.writeFileSync(file, FINDING.replace("SAMPLEFINDING", "CHANGEDFINDING"));
       await vi.waitFor(() => expect(composed.tex).toContain("CHANGEDFINDING"), 10_000);
