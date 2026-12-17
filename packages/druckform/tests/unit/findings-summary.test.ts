@@ -5,7 +5,7 @@ import { renderComponent } from "../helpers/render-component.js";
 
 const SRC = path.resolve(
   import.meta.dirname,
-  "../../templates/consulting/components/findings-summary.component.yaml",
+  "../../kits/consulting/components/findings-summary.component.yaml",
 );
 
 describe("findings-summary", () => {

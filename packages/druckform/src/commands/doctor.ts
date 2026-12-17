@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
+import { legacyUses } from "../kit/legacy.js";
 import { findKit } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
@@ -311,17 +312,23 @@ function checkOverrideCompat(resolved: ResolvedTemplate, findings: Finding[]): v
   }
 }
 
-/** The available kits named in the chain's `overrides`; warns about the others. */
-function overriddenKits(
+/**
+ * The kits to check the template with: those a bundled template in the chain activates,
+ * and the available ones named in `overrides`. Warns about the others.
+ */
+function kitsToCheck(
   template: string,
   { templates, kits }: Catalog,
   findings: Finding[],
 ): string[] {
-  const written = linearize(template, templates).flatMap((name) => {
+  const chain = linearize(template, templates);
+  const written = chain.flatMap((name) => {
     const entry = templates.get(name);
     return entry ? readOverrides(entry.config, kits).map(({ kit }) => kit) : [];
   });
-  const available = new Set<string>();
+  const available = new Set(
+    legacyUses(chain, templates, [], kits).map(({ kit }) => findKit(kit, kits)?.name ?? kit),
+  );
   for (const name of new Set(written)) {
     const kit = findKit(name, kits);
     if (kit) {
@@ -338,7 +345,7 @@ function overriddenKits(
 }
 
 /**
- * Resolves the template with every kit it overrides active. Kits that clash with each
+ * Resolves the template with every kit in `names` active. Kits that clash with each
  * other need prefixes in a document. Each of them is then tried without one in turn,
  * because a prefix would hide the template's own entry for one of its components.
  */
@@ -410,7 +417,7 @@ export async function doctorCommand(
 
   try {
     const catalog = loadCatalog(opts);
-    const kits = overriddenKits(template, catalog, findings);
+    const kits = kitsToCheck(template, catalog, findings);
     checkResolved(await resolveWithKits(template, catalog, kits), findings);
   } catch (err) {
     findings.push({

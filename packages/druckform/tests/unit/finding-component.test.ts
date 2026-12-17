@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { sanitizeLabelId } from "../../src/sdk/tex.js";
 import { renderComponent } from "../helpers/render-component.js";
 
-const dir = path.resolve(import.meta.dirname, "../../templates/consulting/components");
+const dir = path.resolve(import.meta.dirname, "../../kits/consulting/components");
 const at = (f: string) => path.join(dir, f);
 const REF = path.resolve(import.meta.dirname, "../../templates/base/components/ref.ts");
 

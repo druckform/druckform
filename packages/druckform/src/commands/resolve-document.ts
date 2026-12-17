@@ -1,3 +1,4 @@
+import { legacyUses, legacyWarning } from "../kit/legacy.js";
 import { parseUse, UseError } from "../kit/use.js";
 import type { Finding, ParsedDocument, ResolvedTemplate, StyleConfig } from "../sdk/types.js";
 import { loadStyle } from "../style/validate.js";
@@ -49,6 +50,8 @@ export async function resolveForDocument(
       use,
       ...style,
     });
+    const legacy = legacyUses(resolved.extendsChain, catalog.templates, use, catalog.kits);
+    resolved.warnings.push(...legacy.map((kit) => legacyWarning(name, kit)));
     return { resolved, ...style };
   } catch (err) {
     return { error: resolveErrorFinding(err) };

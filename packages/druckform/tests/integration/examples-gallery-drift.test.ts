@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadAllTemplates } from "../../src/template/loader.js";
+import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
 // docs/examples-gallery.md claims its snippets "cannot drift from what
@@ -11,7 +11,6 @@ import { resolveTemplate } from "../../src/template/resolver.js";
 // `examples` template and diffs it against the gallery's fenced snippet
 // under the matching "## <name>" heading.
 const GALLERY = path.resolve(import.meta.dirname, "../../../../docs/examples-gallery.md");
-const BUNDLED = path.resolve(import.meta.dirname, "../../templates");
 
 // name -> gallery heading text (some headings carry a parenthetical suffix).
 const HEADINGS: Record<string, string> = {
@@ -39,10 +38,9 @@ const HEADINGS: Record<string, string> = {
   appendix: "## appendix",
 };
 
-// Components introduced by a family other than `examples`/`base` aren't part
-// of the resolved `examples` template, so their gallery snippet is checked
-// against the template that actually declares them.
-const TEMPLATE_FOR: Record<string, string> = {
+// Components of a bundled kit aren't part of the `examples` template, so it is
+// resolved with that kit to check their gallery snippet.
+const KIT_FOR: Record<string, string> = {
   finding: "consulting",
   impact: "consulting",
   evidence: "consulting",
@@ -73,12 +71,17 @@ describe("examples gallery: no drift from meta.example", () => {
       const markdown = fs.readFileSync(GALLERY, "utf8");
       const gallerySnippet = extractFence(markdown, HEADINGS[name] as string).trim();
 
-      const templateName = TEMPLATE_FOR[name] ?? "examples";
-      const all = loadAllTemplates(BUNDLED, undefined);
-      const resolved = await resolveTemplate(templateName, all);
+      const kit = KIT_FOR[name];
+      const { templates, kits } = loadCatalog({ userTemplatesDir: "" });
+      const resolved = await resolveTemplate("examples", templates, {
+        kits,
+        use: kit ? [{ kit }] : [],
+      });
       const entry = resolved.components[name];
       if (!entry)
-        throw new Error(`component '${name}' not found in resolved '${templateName}' template`);
+        throw new Error(
+          `component '${name}' not found in 'examples' with the kit '${kit ?? "none"}'`,
+        );
       const resolvedExample = (entry.example ?? entry.def.meta.example ?? "").trim();
 
       expect(gallerySnippet).toBe(resolvedExample);

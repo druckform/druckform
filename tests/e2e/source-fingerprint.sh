@@ -22,7 +22,7 @@ else
   exit 1
 fi
 
-find packages/druckform/src packages/druckform/templates docker Dockerfile -type f 2>/dev/null \
+find packages/druckform/src packages/druckform/templates packages/druckform/kits docker Dockerfile -type f 2>/dev/null \
   | LC_ALL=C sort \
   | xargs $SHA_CMD \
   | $SHA_CMD \

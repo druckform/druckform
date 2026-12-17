@@ -1,5 +1,6 @@
 import path from "node:path";
 import { loadComponent } from "../component/loader.js";
+import { legacyUses } from "../kit/legacy.js";
 import type { KitEntry } from "../kit/loader.js";
 import {
   assertNotKitComponent,
@@ -166,8 +167,8 @@ function redraw(
 }
 
 /**
- * Resolves a template: `base`, then the kits named by `opts.use` in that order,
- * then the rest of the `extends` chain. `opts.externalStyle` (from `--style`) is not
+ * Resolves a template: `base`, then the kits named by `opts.use` in that order
+ * (after those that a bundled template still activates itself), then the rest of the `extends` chain. `opts.externalStyle` (from `--style`) is not
  * merged; it only settles kits' token clashes, as a template's style does.
  */
 export async function resolveTemplate(
@@ -217,6 +218,7 @@ export async function resolveTemplate(
   const baseComponentNames = new Set<string>();
 
   const kits = opts.kits ?? new Map<string, KitEntry>();
+  const use = [...legacyUses(chain, allTemplates, opts.use ?? [], kits), ...(opts.use ?? [])];
   // Set once `base` is processed, which is always first.
   let kitLayer: KitLayer | undefined;
   // `base` and the kits, before the rest of the chain changes anything.
@@ -376,7 +378,7 @@ export async function resolveTemplate(
     if (tplName === "base") {
       for (const compName of mergedComponents.keys()) baseComponentNames.add(compName);
 
-      kitLayer = buildKitLayer(opts.use ?? [], kits, {
+      kitLayer = buildKitLayer(use, kits, {
         components: baseComponentNames,
         ...(mergedStyle ? { style: mergedStyle } : {}),
         ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),

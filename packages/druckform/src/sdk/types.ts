@@ -397,6 +397,11 @@ export interface TemplateConfig {
    * and/or `defaults`. Has no effect while the kit is not active.
    */
   overrides?: Record<string, Record<string, ComponentOverrideSpec>>;
+  /**
+   * Internal: kits that a bundled template activates because its components moved there.
+   * Ignored in all other templates.
+   */
+  legacyUse?: string[];
 }
 
 export interface ResolvedComponentEntry {

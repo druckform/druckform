@@ -8,6 +8,7 @@ import { composeDocument } from "../../src/latex/composer.js";
 import { parseMarkdownString } from "../../src/parse/parser.js";
 import { filterVisible } from "../../src/parse/visibility.js";
 import type { ResolvedTemplate, StyleConfig, Visibility } from "../../src/sdk/types.js";
+import { loadCatalog } from "../../src/template/catalog.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -77,8 +78,9 @@ beforeAll(async () => {
     ].join("\n"),
   );
   templates = loadAllTemplates(BUNDLED, userDir);
+  const { kits } = loadCatalog();
   for (const name of ["base", "consulting", "legal", "plainfig", "untyped"]) {
-    resolved[name] = await resolveTemplate(name, templates);
+    resolved[name] = await resolveTemplate(name, templates, { kits });
   }
 });
 
