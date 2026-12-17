@@ -41,6 +41,11 @@ export function loadAllTemplates(bundledDir: string, userDir?: string): Map<stri
           );
         }
       }
+      if (origin === "user" && config.name === "base") {
+        throw new Error(
+          `Template name 'base' in ${templateDir}: 'base' is the built-in template; choose another name.`,
+        );
+      }
       if (origin === "user") {
         for (const compName of Object.keys(config.components ?? {})) {
           if (compName.startsWith("block:") && !KNOWN_BLOCK_COMPONENTS.has(compName)) {

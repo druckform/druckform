@@ -15,7 +15,7 @@ export function newTemplate(opts: { name: string; extends?: string }): {
   fs.mkdirSync(path.join(dir, "components"), { recursive: true });
   const file = path.join(dir, "template.yaml");
   if (fs.existsSync(file)) throw new Error(`Template already exists: ${file}`);
-  const ext = opts.extends ? `extends: ${opts.extends}\n` : "";
+  const ext = `extends: ${opts.extends ?? "base"}\n`;
   fs.writeFileSync(
     file,
     `name: ${opts.name}\ndescription: "TODO: describe ${opts.name}"\n${ext}components: {}\n`,

@@ -290,8 +290,8 @@ assert_json "user template discovered" "$OUT/templates-user.json" \
 druck components --template acme --json > "$OUT/components-acme.json"
 assert_json "auto-discovered components" "$OUT/components-acme.json" \
   "['acme-panel','acme-stamp','acme-badge','acme-logo'].every(n => d.components.some(c => c.name === n))"
-assert_json "tombstoned component is gone" "$OUT/components-acme.json" \
-  "!d.components.some(c => c.name === 'callout')"
+assert_json "a component of base cannot be removed, so callout stays" "$OUT/components-acme.json" \
+  "d.components.some(c => c.name === 'callout')"
 
 banner "druck doctor validates the custom template"
 druck doctor --template acme --json > "$OUT/doctor-acme.json"

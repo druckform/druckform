@@ -279,14 +279,30 @@ describe("aliases, removal and literal labels", () => {
   });
 
   it("a component removed with null and added again replaces nothing", async () => {
-    write("nofig/template.yaml", "name: nofig\nextends: base\ncomponents:\n  figure: null\n");
+    const gadget = [
+      'import { z } from "zod";',
+      "export const schema = z.object({});",
+      'export const meta = { name: "gadget", description: "d", acceptsChildren: true };',
+      'export const render = () => "X";',
+      "",
+    ].join("\n");
+    write(
+      "withgadget/template.yaml",
+      "name: withgadget\nextends: base\ncomponents:\n  gadget:\n    source: components/gadget.ts\n",
+    );
+    write("withgadget/components/gadget.ts", gadget);
+    write(
+      "nogadget/template.yaml",
+      "name: nogadget\nextends: withgadget\ncomponents:\n  gadget: null\n",
+    );
     write(
       "readd/template.yaml",
-      "name: readd\nextends: nofig\ncomponents:\n  figure:\n    source: components/figure.ts\n",
+      "name: readd\nextends: nogadget\ncomponents:\n  gadget:\n    source: components/gadget.ts\n",
     );
-    write("readd/components/figure.ts", figureSource('"X"'));
+    write("readd/components/gadget.ts", gadget);
     const t = await resolveTemplate("readd", loadAllTemplates(BUNDLED, userDir));
-    expect(t.components.figure?.replaces).toBeUndefined();
+    expect(t.components.gadget).toBeDefined();
+    expect(t.components.gadget?.replaces).toBeUndefined();
   });
 
   it("a custom figure with a literal fig: label still answers :ref", async () => {

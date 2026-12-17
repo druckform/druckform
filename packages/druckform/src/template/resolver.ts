@@ -144,6 +144,11 @@ export async function resolveTemplate(
   if (!rootName) throw new Error(`Empty inheritance chain for: ${name}`);
   const rootEntry = allTemplates.get(rootName);
   if (!rootEntry) throw new Error(`Template not found: ${rootName}`);
+  if (rootName !== "base") {
+    throw new Error(
+      `Template '${name}' must extend 'base' (directly or through another template); its chain ends at '${rootName}'.`,
+    );
+  }
 
   // 2. Walk chain from root to leaf, merging components. Cross-name `extends`
   // entries are recorded as alias references and resolved only after the whole
@@ -165,6 +170,9 @@ export async function resolveTemplate(
     const replaced = concrete.templateDir === dir ? concrete.replaces : concrete;
     return replaced ? { replaces: replaced } : {};
   };
+
+  // Every component name `base` registers, aliases included. These cannot be removed.
+  const baseComponentNames = new Set<string>();
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -192,6 +200,11 @@ export async function resolveTemplate(
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
       if (override === null) {
+        if (baseComponentNames.has(compName)) {
+          throw new Error(
+            `Template '${tplName}' cannot remove '${compName}': it is a component of 'base'. Override it instead.`,
+          );
+        }
         // Tombstone — remove an inherited component's *name* from this point in
         // the chain. Aliases that resolve through it keep the implementation they
         // reach now (frozen to a concrete entry), so hiding `callout` does not
@@ -268,6 +281,9 @@ export async function resolveTemplate(
       }
       // else: component not mentioned = inherited as-is
     }
+
+    if (tplName === "base")
+      for (const compName of mergedComponents.keys()) baseComponentNames.add(compName);
   }
 
   const resolvedComponents = resolveAliases(mergedComponents, name);

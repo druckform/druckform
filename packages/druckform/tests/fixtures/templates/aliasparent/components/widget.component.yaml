@@ -1,0 +1,8 @@
+name: widget
+description: "Fixture component."
+form: leaf
+params:
+  variant: { type: string, required: false, default: "info" }
+  accent: { type: string, required: false, default: "accent" }
+emits: |
+  WIDGET {{variant}}

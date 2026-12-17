@@ -1,0 +1,12 @@
+name: aliasparent
+description: "Fixture: adds a widget component and aliases of it, for the removal fixtures."
+extends: base
+components:
+  widget:
+    source: components/widget.component.yaml
+  gadget:
+    extends: aliasparent.widget
+    defaults:
+      variant: warn
+  gizmo:
+    extends: aliasparent.gadget

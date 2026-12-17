@@ -191,27 +191,27 @@ describe("aliases follow the effective parent", () => {
 
   it("keeps aliases on the removed target's implementation when the target is tombstoned", async () => {
     const all = loadAllTemplates(BUNDLED, FIXTURES);
-    const base = await resolveTemplate("base", all);
+    const parent = await resolveTemplate("aliasparent", all);
     const resolved = await resolveTemplate("aliasorphan", all);
     // The name is gone…
-    expect(resolved.components.callout).toBeUndefined();
-    // …but every alias keeps the implementation it resolved to when callout was removed.
-    for (const alias of ["note", "tip", "warning", "danger", "infobox"]) {
+    expect(resolved.components.widget).toBeUndefined();
+    // …but every alias keeps the implementation it resolved to when widget was removed.
+    for (const alias of ["gadget", "gizmo"]) {
       expect(resolved.components[alias]?.sourcePath, alias).toBe(
-        base.components.callout?.sourcePath,
+        parent.components.widget?.sourcePath,
       );
     }
-    expect(resolved.components.warning?.defaults.variant).toBe("warn");
+    expect(resolved.components.gadget?.defaults.variant).toBe("warn");
   });
 
   it("freezes an alias-of-alias and a same-name refinement made before the tombstone", async () => {
     const all = loadAllTemplates(BUNDLED, FIXTURES);
-    const base = await resolveTemplate("base", all);
+    const parent = await resolveTemplate("aliasparent", all);
     const resolved = await resolveTemplate("aliastombrefine", all);
-    expect(resolved.components.callout).toBeUndefined();
-    expect(resolved.components.infobox?.sourcePath).toBe(base.components.callout?.sourcePath);
-    expect(resolved.components.infobox?.defaults).toEqual({ variant: "info", accent: "warning" });
-    expect(resolved.components.restated?.sourcePath).toBe(base.components.callout?.sourcePath);
+    expect(resolved.components.widget).toBeUndefined();
+    expect(resolved.components.gadget?.sourcePath).toBe(parent.components.widget?.sourcePath);
+    expect(resolved.components.gadget?.defaults).toEqual({ variant: "warn", accent: "warning" });
+    expect(resolved.components.restated?.sourcePath).toBe(parent.components.widget?.sourcePath);
   });
 });
 
