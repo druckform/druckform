@@ -19,6 +19,15 @@ const KNOWN_BLOCK_COMPONENTS = new Set([
   "block:list",
 ]);
 
+/** Throws when a template in `templateDir` would take the name of the built-in one. */
+export function assertNotBase(name: string, templateDir: string): void {
+  if (name === "base") {
+    throw new Error(
+      `Template name 'base' in ${templateDir}: 'base' is the built-in template; choose another name.`,
+    );
+  }
+}
+
 /**
  * Loads and checks one template folder; undefined when it has no template.yaml.
  * `address` replaces the name in template.yaml (kit templates).
@@ -42,11 +51,7 @@ export function loadTemplateEntry(
     }
   }
   if (origin !== "bundled") {
-    if (config.name === "base") {
-      throw new Error(
-        `Template name 'base' in ${templateDir}: 'base' is the built-in template; choose another name.`,
-      );
-    }
+    assertNotBase(config.name, templateDir);
     for (const compName of Object.keys(config.components ?? {})) {
       if (compName.startsWith("block:") && !KNOWN_BLOCK_COMPONENTS.has(compName)) {
         throw new Error(

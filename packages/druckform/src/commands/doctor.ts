@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
+import { DOCUMENT_SLOTS } from "../component/declarative.js";
 import { legacyUses } from "../kit/legacy.js";
 import { findKit } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
@@ -30,8 +31,6 @@ interface DeclYaml {
   slots?: { children?: boolean };
   emits?: string;
 }
-
-const DOCUMENT_SLOTS = new Set(["stylePreamble", "componentPreamble", "documentclass", "body"]);
 
 /**
  * Blanks out `//` and block comments so the source heuristics below match real
@@ -328,8 +327,28 @@ function checkOverrideCompat(resolved: ResolvedTemplate, findings: Finding[]): v
 }
 
 /**
+ * The available kits that templates in `chain` name in `extends: <kit>.<component>`.
+ * A name that a template in the chain has too stands for that template.
+ */
+function aliasedKits(
+  chain: string[],
+  templates: Catalog["templates"],
+  kits: Catalog["kits"],
+): string[] {
+  return chain.flatMap((template) =>
+    Object.values(templates.get(template)?.config.components ?? {}).flatMap((spec) => {
+      const dot = spec?.extends?.lastIndexOf(".") ?? -1;
+      const owner = spec?.extends?.slice(0, Math.max(dot, 0));
+      if (!owner || chain.includes(owner)) return [];
+      return findKit(owner, kits)?.name ?? [];
+    }),
+  );
+}
+
+/**
  * The kits to check the template with: those a bundled template in the chain activates,
- * and the available ones named in `overrides`. Warns about the others.
+ * and the available ones named in `overrides` or in `extends: <kit>.<component>`. Warns
+ * about `overrides` for other kits; an alias of one is an error when the template is resolved.
  */
 function kitsToCheck(
   template: string,
@@ -344,6 +363,7 @@ function kitsToCheck(
   const available = new Set(
     legacyUses(chain, templates, [], kits).map(({ kit }) => findKit(kit, kits)?.name ?? kit),
   );
+  for (const kit of aliasedKits(chain, templates, kits)) available.add(kit);
   for (const name of new Set(written)) {
     const kit = findKit(name, kits);
     if (kit) {

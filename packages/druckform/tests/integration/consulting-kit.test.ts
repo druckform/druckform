@@ -355,12 +355,15 @@ describe("one document with templates from two kits", () => {
 });
 
 describe("the npm package", () => {
-  it("contains the kit", () => {
+  function packedFiles(): string[] {
     const [packed] = JSON.parse(
       execFileSync("npm", ["pack", "--dry-run", "--json"], { cwd: PACKAGE_DIR, encoding: "utf8" }),
     ) as Array<{ files: Array<{ path: string }> }>;
-    const files = packed?.files.map((f) => f.path);
-    expect(files).toEqual(
+    return packed?.files.map((f) => f.path) ?? [];
+  }
+
+  it("contains the kit", () => {
+    expect(packedFiles()).toEqual(
       expect.arrayContaining([
         "kits/consulting/package.json",
         "kits/consulting/kit.yaml",
@@ -368,5 +371,18 @@ describe("the npm package", () => {
         "templates/consulting/template.yaml",
       ]),
     );
+  });
+
+  // An interrupted run leaves them behind, and npm fails when one disappears while it packs.
+  it("leaves out the scratch files of the TypeScript component loader", () => {
+    const scratch = ["templates/base", "kits/consulting"].map((dir) =>
+      path.join(PACKAGE_DIR, dir, `components/.druckform-tmp-${process.pid}-pack-test.mjs`),
+    );
+    try {
+      for (const file of scratch) fs.writeFileSync(file, "");
+      expect(packedFiles().filter((file) => file.includes(".druckform-tmp-"))).toEqual([]);
+    } finally {
+      for (const file of scratch) fs.rmSync(file, { force: true });
+    }
   });
 });

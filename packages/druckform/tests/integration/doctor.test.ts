@@ -297,6 +297,7 @@ describe("druck doctor: reserved directive names", () => {
 
 describe("druck doctor: overrides", () => {
   const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
+  const BUNDLED_KITS = path.resolve(import.meta.dirname, "../../kits");
   const PARAMS =
     "params: { id: { type: string, required: true }, title: { type: string, required: true } }\n";
   const finding = (params: string) =>
@@ -319,11 +320,14 @@ describe("druck doctor: overrides", () => {
     });
   }
 
-  async function doctor(use?: string): Promise<{ findings: Finding[]; exits: number[] }> {
+  async function doctor(
+    use?: string,
+    kitDirs = [FIXTURE_KITS, path.join(root, "kits")],
+  ): Promise<{ findings: Finding[]; exits: number[] }> {
     const { writes, exits, restore } = capture();
     try {
       await doctorCommand("mine", true, {
-        kitDirs: [FIXTURE_KITS, path.join(root, "kits")],
+        kitDirs,
         ...(use !== undefined ? { use } : {}),
       });
     } catch (err) {
@@ -373,6 +377,82 @@ describe("druck doctor: overrides", () => {
       },
     ]);
     expect(exits).toEqual([1]);
+  });
+
+  describe("aliases of kit components", () => {
+    const alias = (target: string) =>
+      `components: { blocker: { extends: "${target}", defaults: { title: Blocker } } }\n`;
+
+    beforeEach(() => {
+      writeKit(path.join(root, "kits"), "sample", "@druckform/sample-kit", {
+        "components/finding.component.yaml": finding(PARAMS),
+      });
+    });
+
+    it.each([
+      ["full", "@druckform/sample-kit"],
+      ["short", "sample"],
+    ])("accepts an alias that gives the kit's %s name", async (_kind, kit) => {
+      writeTemplate(alias(`${kit}.finding`));
+      expect(await doctor()).toEqual({ findings: [], exits: [] });
+      expect(await doctor("sample")).toEqual({ findings: [], exits: [] });
+    });
+
+    it("accepts an alias of a parent template", async () => {
+      writeFiles(path.join(root, "templates/parent"), {
+        "template.yaml": `name: parent\nextends: base\n${alias("sample.finding")}`,
+      });
+      writeFiles(path.join(root, "templates/mine"), {
+        "template.yaml": "name: mine\nextends: parent\n",
+      });
+      expect(await doctor()).toEqual({ findings: [], exits: [] });
+      expect(await doctor("sample")).toEqual({ findings: [], exits: [] });
+    });
+
+    it("reports an alias of a component that the kit does not have once", async () => {
+      writeTemplate(alias("sample.nope"));
+      for (const use of [undefined, "sample"]) {
+        const { findings } = await doctor(use);
+        expect(findings.map((f) => f.message)).toEqual([
+          expect.stringContaining("kit '@druckform/sample-kit' has no component 'nope'"),
+        ]);
+      }
+    });
+
+    it("reports an alias of a kit that is not available", async () => {
+      writeTemplate(alias("@x/gone-kit.finding"));
+      for (const use of [undefined, "sample"]) {
+        const { findings, exits } = await doctor(use);
+        expect(findings.map((f) => [f.severity, f.message])).toEqual([
+          ["error", expect.stringContaining("extends unknown parent '@x/gone-kit.finding'")],
+        ]);
+        expect(exits).toEqual([1]);
+      }
+    });
+
+    it("reads the name of a template in the chain as the template, not as a kit", async () => {
+      // With the kit active, the template's own 'finding' would be an error.
+      writeFiles(path.join(root, "templates/sample"), {
+        "template.yaml": "name: sample\nextends: base\n",
+        "components/finding.component.yaml": finding(PARAMS),
+      });
+      writeFiles(path.join(root, "templates/mine"), {
+        "template.yaml": `name: mine\nextends: sample\n${alias("sample.finding")}`,
+      });
+      expect(await doctor()).toEqual({ findings: [], exits: [] });
+    });
+
+    it("reports an alias under the kit's own name once and points to overrides", async () => {
+      writeTemplate(
+        "components: { exec-summary: { extends: consulting.exec-summary, defaults: { title: S } } }\n",
+      );
+      for (const use of [undefined, "consulting"]) {
+        const { findings } = await doctor(use, [BUNDLED_KITS]);
+        expect(findings.map((f) => f.message)).toEqual([
+          expect.stringMatching(/overrides.*@druckform\/consulting-kit.*exec-summary/s),
+        ]);
+      }
+    });
   });
 
   it("reports an override of a base component without a param of the original", async () => {

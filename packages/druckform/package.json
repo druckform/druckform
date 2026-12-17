@@ -32,7 +32,8 @@
   "files": [
     "dist",
     "kits",
-    "templates"
+    "templates",
+    "!**/.druckform-tmp-*"
   ],
   "scripts": {
     "build": "tsup",

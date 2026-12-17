@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadDeclarativeComponent } from "../../src/component/declarative.js";
-import type { RenderCtx } from "../../src/sdk/types.js";
+import type { DocumentLayout, RenderCtx } from "../../src/sdk/types.js";
 import { colorName } from "../../src/style/compiler.js";
 
 function makeTempYaml(content: string): string {
@@ -117,5 +117,64 @@ emits: |
   it("throws on an unknown colour name instead of emitting broken LaTeX", () => {
     const def = loadDeclarativeComponent(makeTempYaml(yamlSrc));
     expect(() => def.render({ bg: "nope" }, "", ctx)).toThrow(/Unknown colour token 'nope'/);
+  });
+});
+
+describe("slots with spaces", () => {
+  const load = (name: string, emits: string) =>
+    loadDeclarativeComponent(
+      makeTempYaml(`
+name: ${name}
+description: d
+ref: clause
+params:
+  id: { type: string }
+  title: { type: string }
+  accent: { type: color, default: accent }
+  gap: { type: token, default: gap }
+slots: { children: true }
+emits: ${JSON.stringify(emits)}
+`),
+    );
+  const params = { id: "C1", title: "A & {{ children }}" };
+  const context = {
+    ...ctx,
+    frontmatter: { client: "Acme" },
+    label: (id: string) => `clause:${id}`,
+  };
+  const layout = {
+    kind: "document" as const,
+    stylePreamble: "STYLE",
+    componentPreamble: "COMPONENTS",
+    documentclass: "article",
+    body: "BODY",
+  } as unknown as DocumentLayout;
+
+  it.each([
+    "title",
+    "accent",
+    "gap",
+    "label",
+    "children",
+    "fm.client",
+    "stylePreamble",
+    "componentPreamble",
+    "documentclass",
+    "body",
+  ])("fills {{ %s }} like the form without spaces", (slot) => {
+    const render = (emits: string) =>
+      load("document", emits).render(params, "CHILD", context, layout);
+    const plain = render(`[{{${slot}}}] {{{${slot}}}}`);
+    expect(plain).not.toContain(slot === "title" ? "{{title}}" : slot);
+    expect(render(`[{{ ${slot} }}] {{{ ${slot}\t}}}`)).toBe(plain);
+  });
+
+  it("leaves braces alone that are not a slot", () => {
+    const emits = "{{ #1 }} {{ \\bfseries x }} {{ nope }}";
+    expect(load("box", emits).render(params, "CHILD", context)).toBe(emits);
+  });
+
+  it("does not fill slots inside the children", () => {
+    expect(load("box", "{{ children }}").render(params, "{{ id }}", context)).toBe("{{ id }}");
   });
 });

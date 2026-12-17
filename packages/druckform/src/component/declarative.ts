@@ -5,6 +5,14 @@ import { escapeTeX } from "../sdk/tex.js";
 import type { ComponentDef, RenderCtx } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
 
+/** Slots of the `document` shell. */
+export const DOCUMENT_SLOTS: ReadonlySet<string> = new Set([
+  "stylePreamble",
+  "componentPreamble",
+  "documentclass",
+  "body",
+]);
+
 interface ParamSpec {
   /** `token` → switch macro (`\\druckAccent`); `color` → bare colour name (`druckAccent`). */
   type: "string" | "token" | "color";
@@ -61,6 +69,13 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
   const jsonSchema = paramsJsonSchema(schema);
   const acceptsChildren = spec.slots?.children === true;
 
+  const isSlot = (name: string) =>
+    Object.hasOwn(spec.params, name) ||
+    name === "label" ||
+    (name === "children" && acceptsChildren) ||
+    name.startsWith("fm.") ||
+    DOCUMENT_SLOTS.has(name);
+
   // Compile the emits template into a render function
   // Slots: {{paramName}} for escaped text, {{children}} for raw LaTeX
   const render = (
@@ -73,7 +88,10 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
       | import("../sdk/types.js").ChartData,
   ): string => {
     const validated = schema.parse(params);
-    let output = spec.emits;
+    // `{{ name }}` means `{{name}}`. Done first, so inserted text is never read as a slot here.
+    let output = spec.emits.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (written, name: string) =>
+      isSlot(name) ? `{{${name}}}` : written,
+    );
 
     // Replace token slots with resolved macros
     for (const [name, param] of Object.entries(spec.params)) {

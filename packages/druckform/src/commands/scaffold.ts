@@ -1,8 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { assertNotBase } from "../template/loader.js";
+
+const userTemplatesDir = () =>
+  process.env.DRUCKFORM_TEMPLATES_DIR ?? path.resolve(process.cwd(), "templates");
 
 export function resolveUserTemplatesDir(): string {
-  const dir = process.env.DRUCKFORM_TEMPLATES_DIR ?? path.resolve(process.cwd(), "templates");
+  const dir = userTemplatesDir();
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -11,6 +15,7 @@ export function newTemplate(opts: { name: string; extends?: string }): {
   dir: string;
   file: string;
 } {
+  assertNotBase(opts.name, path.join(userTemplatesDir(), opts.name));
   const dir = path.join(resolveUserTemplatesDir(), opts.name);
   fs.mkdirSync(path.join(dir, "components"), { recursive: true });
   const file = path.join(dir, "template.yaml");
