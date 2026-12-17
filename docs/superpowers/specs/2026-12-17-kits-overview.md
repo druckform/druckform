@@ -1,7 +1,7 @@
 # Kits: overview of decisions
 
 **Date:** 2026-12-17
-**Status:** Awaiting confirmation. Each delivery step gets its own spec, plan and PR.
+**Status:** Confirmed 2026-12-17. Each delivery step gets its own spec, plan and PR.
 
 ## Goal
 
@@ -95,7 +95,10 @@ top-level.
   can block the network. The Docker image and CI move to Node 26; CI keeps testing 22.
 
 **Limits, stated openly:** Node's permission model does not stop deliberately malicious code. A kit
-that may start programs can do anything. LaTeX produced by a kit is not covered by Node permissions.
+that may start programs can do anything. LaTeX produced by a kit is not covered by Node permissions
+and can read and write files, also for YAML-only kits.
+
+**Open:** how to contain LaTeX, see `2026-12-17-kit-sandbox-prototype.md`.
 
 ## LaTeX packages
 
@@ -125,8 +128,8 @@ with the exact replacement.
 
 ## Delivery
 
-0. **Prototype** of the restricted process. If it fails, kits still ship with declared and approved
-   permissions, but without technical blocking, and the prompt says so.
+0. **Prototype** of the restricted process (done, works for component code). Had it failed, kits would have
+   shipped with approval only.
 1. **Kit format**, `use:`, reference types and template rules. `consulting` is converted but stays
    bundled.
 2. **Project config**, local folders, compile cache, short `render`.
