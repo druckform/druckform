@@ -1,0 +1,12 @@
+name: finding
+description: "Fixture: alpha's finding."
+ref: finding
+params:
+  id: { type: string, required: true }
+  title: { type: string, required: true }
+  mark: { type: token, default: alphaMark }
+slots:
+  children: true
+emits: |
+  \alphaFinding{{{mark}}{{title}}}\label{{{label}}}
+  {{children}}

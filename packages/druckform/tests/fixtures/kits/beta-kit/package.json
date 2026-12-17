@@ -1,0 +1,5 @@
+{
+  "name": "@fixture/beta-kit",
+  "version": "0.1.0",
+  "description": "Fixture: clashes with alpha-kit; has an alias of its own component."
+}

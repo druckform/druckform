@@ -1,0 +1,4 @@
+components:
+  issue:
+    extends: finding
+    defaults: { title: Issue }

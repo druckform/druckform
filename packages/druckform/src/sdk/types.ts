@@ -14,12 +14,15 @@ export interface Finding {
   file?: string;
 }
 
+/** Where a template comes from: druckform, the user's templates folder or a kit. */
+export type TemplateOrigin = "bundled" | "user" | "kit";
+
 export interface TemplatesContract {
   schemaVersion: "1";
   templates: Array<{
     name: string;
     extends: string | null;
-    origin: "bundled" | "user";
+    origin: TemplateOrigin;
     description?: string;
   }>;
 }
@@ -393,12 +396,14 @@ export interface ResolvedComponentEntry {
   refType?: string;
   /** The definition this component replaced when a template overrode it with its own `source`. */
   replaces?: ComponentDef;
+  /** Full name of the kit that registers this component; absent for template components. */
+  kit?: string;
 }
 
 export interface ResolvedTemplate {
   name: string;
   description?: string;
-  origin: "bundled" | "user";
+  origin: TemplateOrigin;
   extendsChain: string[];
   /** Style merged down the extends chain (root → leaf). */
   style?: StyleConfig;
@@ -407,6 +412,10 @@ export interface ResolvedTemplate {
   components: Record<string, ResolvedComponentEntry>;
   /** Every component's `refType`, plus the engine's own `fig`, `tab` and `section`; alphabetical. */
   refTypes: string[];
+  /** The active kits, in `use` order. */
+  kits: Array<{ name: string; prefix?: string }>;
+  /** Problems that do not stop a render, e.g. two kits with different defaults for a token. */
+  warnings: Finding[];
 }
 
 // ── AST ─────────────────────────────────────────────────────────────────────

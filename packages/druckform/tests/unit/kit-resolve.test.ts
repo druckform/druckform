@@ -1,0 +1,364 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { KitUse } from "../../src/kit/use.js";
+import { composeDocument } from "../../src/latex/composer.js";
+import { parseMarkdownString } from "../../src/parse/parser.js";
+import type { ResolvedTemplate, StyleConfig } from "../../src/sdk/types.js";
+import { loadCatalog } from "../../src/template/catalog.js";
+import { resolveTemplate } from "../../src/template/resolver.js";
+import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
+
+const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
+const ALPHA: KitUse = { kit: "@fixture/alpha-kit" };
+const BETA: KitUse = { kit: "@fixture/beta-kit" };
+const BETA_B: KitUse = { ...BETA, prefix: "b" };
+
+let root: string;
+let kitsDir: string;
+let templatesDir: string;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-kit-resolve-"));
+  kitsDir = path.join(root, "kits");
+  templatesDir = path.join(root, "templates");
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+/** Resolves against the bundled templates plus the temp and fixture kits and templates. */
+function resolve(template: string, use: KitUse[] = []): Promise<ResolvedTemplate> {
+  const { templates, kits } = loadCatalog({
+    userTemplatesDir: templatesDir,
+    kitDirs: [FIXTURE_KITS, kitsDir],
+  });
+  return resolveTemplate(template, templates, { kits, use });
+}
+
+/** Writes a user template `mine` that extends base. */
+function writeTemplate(yaml: string, files: Record<string, string> = {}): void {
+  writeFiles(path.join(templatesDir, "mine"), {
+    "template.yaml": `name: mine\nextends: base\n${yaml}`,
+    ...files,
+  });
+}
+
+function compose(template: ResolvedTemplate, markdown: string): string {
+  const style = template.style as StyleConfig;
+  return composeDocument(parseMarkdownString(markdown), template, style, new Map(), root).tex;
+}
+
+const X: KitUse = { kit: "@x/kit" };
+const Y: KitUse = { kit: "@y/kit" };
+
+describe("resolveTemplate with kits", () => {
+  it.each(["base", "report"])("adds a kit's components and tokens to %s", async (name) => {
+    const resolved = await resolve(name, [ALPHA]);
+    expect(resolved.components.finding).toMatchObject({
+      kit: "@fixture/alpha-kit",
+      refType: "finding",
+      templateDir: path.join(FIXTURE_KITS, "alpha-kit"),
+    });
+    expect(resolved.components["heads-up"]?.kit).toBe("@fixture/alpha-kit");
+    expect(resolved.components.callout?.kit).toBeUndefined();
+    expect(resolved.style?.tokens.colors?.alphaMark).toBe("#112233");
+    expect(resolved.style?.tokens.colors?.accent).toBeDefined();
+    expect(resolved.kits).toEqual([{ name: "@fixture/alpha-kit" }]);
+    expect(resolved.warnings).toEqual([]);
+  });
+
+  it.each(["base", "@fixture/alpha-kit"])("adds nothing to %s without use", async (name) => {
+    const resolved = await resolve(name);
+    expect(resolved.components.finding).toBeUndefined();
+    expect(resolved.style?.tokens.colors).not.toHaveProperty("alphaMark");
+    expect(resolved.kits).toEqual([]);
+    expect(resolved.warnings).toEqual([]);
+  });
+
+  it("resolves a kit template that extends another one, with origin 'kit'", async () => {
+    const resolved = await resolve("@fixture/alpha-kit/letter", [ALPHA]);
+    expect(resolved.origin).toBe("kit");
+    expect(resolved.extendsChain).toEqual([
+      "base",
+      "@fixture/alpha-kit",
+      "@fixture/alpha-kit/letter",
+    ]);
+    expect(resolved.components.finding?.kit).toBe("@fixture/alpha-kit");
+  });
+
+  it("names a kit that is not available, and the ones that are", async () => {
+    await expect(resolve("base", [{ kit: "@x/y" }])).rejects.toThrow(
+      /Kit '@x\/y' is not available.*@fixture\/alpha-kit/,
+    );
+    const { templates } = loadCatalog();
+    await expect(resolveTemplate("base", templates, { use: [ALPHA] })).rejects.toThrow(
+      /Kit '@fixture\/alpha-kit' is not available/,
+    );
+  });
+
+  it("treats a short name and its full name as the same kit", async () => {
+    writeKit(kitsDir, "demo", "@druckform/demo-kit", {
+      "components/a.component.yaml": componentYaml("a"),
+    });
+    const full = "@druckform/demo-kit";
+    const resolved = await resolve("base", [{ kit: "demo" }, { kit: full }]);
+    expect(resolved.kits).toEqual([{ name: full }]);
+    await expect(resolve("base", [{ kit: "demo" }, { kit: full, prefix: "d" }])).rejects.toThrow(
+      /@druckform\/demo-kit.*different prefixes/,
+    );
+  });
+
+  it("registers a component declared with source in kit.yaml", async () => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "kit.yaml":
+        "components: { a: { source: parts/a.component.yaml, defaults: { k: v }, description: D } }",
+      "parts/a.component.yaml": componentYaml("a"),
+    });
+    const { components } = await resolve("base", [{ ...X, prefix: "p" }]);
+    expect(components["p-a"]).toMatchObject({
+      kit: "@x/kit",
+      sourcePath: path.join(kitsDir, "x/parts/a.component.yaml"),
+      defaults: { k: "v" },
+      description: "D",
+    });
+  });
+
+  it("keeps the order base, kits in use order, template", async () => {
+    writeTemplate("", { "components/own.component.yaml": componentYaml("own") });
+    const names = Object.keys((await resolve("mine", [BETA_B, ALPHA])).components);
+    const order = ["callout", "b-finding", "finding", "own"].map((n) => names.indexOf(n));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const baseNames = Object.keys((await resolve("base")).components);
+    expect(names.slice(0, baseNames.length)).toEqual(baseNames);
+  });
+});
+
+describe("clashes between kits", () => {
+  it("names both kits, the components and the prefix syntax", async () => {
+    const error = await resolve("base", [ALPHA, BETA]).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    const { message } = error as Error;
+    expect(message).toContain("@fixture/alpha-kit");
+    expect(message).toContain("'finding'");
+    expect(message).toContain("'impact'");
+    expect(message).toMatch(
+      /use: \["@fixture\/alpha-kit", \{ kit: "@fixture\/beta-kit", prefix: \S+ \}\]/,
+    );
+  });
+
+  it("a prefix separates names and reference types", async () => {
+    const resolved = await resolve("base", [ALPHA, BETA_B]);
+    expect(Object.keys(resolved.components)).toEqual(
+      expect.arrayContaining(["finding", "b-finding", "b-impact", "b-issue"]),
+    );
+    expect(resolved.components.issue).toBeUndefined();
+    expect(resolved.refTypes).toEqual(["b-finding", "fig", "finding", "section", "tab"]);
+    expect(resolved.kits).toEqual([
+      { name: "@fixture/alpha-kit" },
+      { name: "@fixture/beta-kit", prefix: "b" },
+    ]);
+  });
+
+  it("prefixed components nest, label and can be referenced", async () => {
+    const tex = compose(
+      await resolve("base", [ALPHA, BETA_B]),
+      '::::b-finding{id="F-1" title="T"}\n:::b-impact\nLoss\n:::\n::::\n\n' +
+        ':::finding{id="F-1" title="A"}\nx\n:::\n\nSee :ref[F-1]{kind=b-finding}.',
+    );
+    expect(tex).toContain("\\betaFinding{T}\\label{b-finding:F-1}");
+    expect(tex).toContain("\\betaImpact{");
+    expect(tex).toContain("\\label{finding:F-1}");
+    expect(tex).toContain("\\ref{b-finding:F-1}");
+  });
+
+  it("a prefixed kit's alias of its own component resolves to the prefixed one", async () => {
+    const { components } = await resolve("base", [ALPHA, BETA_B]);
+    expect(components["b-issue"]?.sourcePath).toBe(components["b-finding"]?.sourcePath);
+    expect(components["b-issue"]).toMatchObject({
+      kit: "@fixture/beta-kit",
+      refType: "b-finding",
+      defaults: { title: "Issue" },
+    });
+  });
+
+  it("a prefix does not change the reference type of an aliased base component", async () => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "kit.yaml": "components: { picture: { extends: base.figure } }",
+    });
+    const resolved = await resolve("base", [{ ...X, prefix: "p" }]);
+    expect(resolved.components["p-picture"]?.refType).toBe("fig");
+    expect(resolved.refTypes).not.toContain("p-fig");
+  });
+
+  it("rejects one reference type declared by two kits under different names", async () => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "components/bug.component.yaml": componentYaml("bug", "ref: finding\n"),
+    });
+    await expect(resolve("base", [ALPHA, X])).rejects.toThrow(
+      /@fixture\/alpha-kit.*@x\/kit.*reference type 'finding'.*\{ kit: "@x\/kit", prefix: /,
+    );
+    expect((await resolve("base", [ALPHA, { ...X, prefix: "x" }])).refTypes).toContain("x-finding");
+  });
+
+  it.each(["fig", "tab", "section"])("rejects a kit that declares the type %s", async (type) => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "components/pic.component.yaml": componentYaml("pic", `ref: ${type}\n`),
+    });
+    for (const use of [X, { ...X, prefix: "p" }]) {
+      await expect(resolve("base", [use])).rejects.toThrow(
+        new RegExp(`@x/kit.*'pic'.*reference type '${type}'`),
+      );
+    }
+  });
+
+  it("warns when two kits give a token different defaults; the first wins", async () => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "kit.yaml": 'tokens: { colors: { alphaMark: "#FFFFFF", own: "#000000" } }',
+    });
+    const resolved = await resolve("base", [ALPHA, X]);
+    expect(resolved.style?.tokens.colors).toMatchObject({ alphaMark: "#112233", own: "#000000" });
+    expect(resolved.warnings).toHaveLength(1);
+    expect(resolved.warnings[0]?.severity).toBe("warning");
+    expect(resolved.warnings[0]?.message).toMatch(/'alphaMark'.*@fixture\/alpha-kit.*@x\/kit/);
+  });
+
+  it("warns when a token is a colour in one kit and a spacing in another", async () => {
+    writeKit(kitsDir, "x", "@x/kit", { "kit.yaml": "tokens: { spacing: { alphaMark: 1em } }" });
+    const resolved = await resolve("base", [ALPHA, X]);
+    expect(resolved.warnings).toHaveLength(1);
+    expect(resolved.style?.tokens.spacing).not.toHaveProperty("alphaMark");
+  });
+
+  it("accepts the same token default twice", async () => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "kit.yaml": 'tokens: { colors: { alphaMark: "#112233" } }',
+    });
+    expect((await resolve("base", [ALPHA, X])).warnings).toEqual([]);
+  });
+
+  it("merges identical frontmatter fields and rejects different ones", async () => {
+    writeKit(kitsDir, "x", "@x/kit", { "kit.yaml": "frontmatter: { client: { type: string } }" });
+    writeKit(kitsDir, "y", "@y/kit", {
+      "kit.yaml": "frontmatter: { client: { required: false }, phase: {} }",
+    });
+    const { frontmatter } = await resolve("base", [X, Y]);
+    expect(Object.keys(frontmatter ?? {})).toEqual(
+      expect.arrayContaining(["title", "client", "phase"]),
+    );
+    writeKit(kitsDir, "y", "@y/kit", { "kit.yaml": "frontmatter: { client: { required: true } }" });
+    await expect(resolve("base", [X, Y])).rejects.toThrow(/@x\/kit.*@y\/kit.*'client'/);
+  });
+});
+
+describe("kits and base", () => {
+  it.each([
+    ["components: { callout: { source: c.yaml } }", "'callout'"],
+    ['tokens: { colors: { accent: "#000000" } }', "'accent'"],
+    ["tokens: { spacing: { accent: 1em } }", "'accent'"],
+    ["frontmatter: { title: {} }", "'title'"],
+  ])("rejects a kit with %s", async (yaml, key) => {
+    writeKit(kitsDir, "x", "@x/kit", { "kit.yaml": yaml });
+    for (const use of [X, { ...X, prefix: "p" }]) {
+      const error = (await resolve("base", [use]).catch((e: Error) => e)) as Error;
+      expect(error.message).toContain("@x/kit");
+      expect(error.message).toContain(key);
+    }
+  });
+
+  it("rejects a prefix that turns a kit component into a base component", async () => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "components/summary.component.yaml": componentYaml("summary"),
+    });
+    await expect(resolve("base", [{ ...X, prefix: "todo" }])).rejects.toThrow(
+      /prefix 'todo'.*@x\/kit.*'todo-summary'/,
+    );
+  });
+
+  it.each(["nope", "base.nope", "base.own", "@fixture/alpha-kit.finding"])(
+    "rejects a kit alias of %s",
+    async (target) => {
+      writeKit(kitsDir, "x", "@x/kit", {
+        "kit.yaml": `components: { a: { extends: "${target}" } }`,
+        "components/own.component.yaml": componentYaml("own"),
+      });
+      const error = (await resolve("base", [ALPHA, X]).catch((e: Error) => e)) as Error;
+      expect(error.message).toMatch(/Kit '@x\/kit'.*'a'/);
+      expect(error.message).toContain(target);
+    },
+  );
+
+  it.each(["own", "@x/kit.own"])("accepts a kit alias of its own component as %s", async (t) => {
+    writeKit(kitsDir, "x", "@x/kit", {
+      "kit.yaml": `components: { a: { extends: "${t}" } }`,
+      "components/own.component.yaml": componentYaml("own"),
+    });
+    const { components } = await resolve("base", [{ ...X, prefix: "p" }]);
+    expect(components["p-a"]?.def.meta.name).toBe("own");
+  });
+
+  it("a kit's alias of a base component follows the template's restyle", async () => {
+    writeTemplate("", { "components/callout.component.yaml": componentYaml("callout") });
+    const { components } = await resolve("mine", [ALPHA]);
+    expect(components["heads-up"]?.sourcePath).toBe(
+      path.join(templatesDir, "mine/components/callout.component.yaml"),
+    );
+    expect(components["heads-up"]).toMatchObject({
+      kit: "@fixture/alpha-kit",
+      defaults: { variant: "warn" },
+    });
+  });
+});
+
+describe("kits and the template", () => {
+  it("the template's value for a kit token wins without a warning", async () => {
+    writeTemplate('style: { tokens: { colors: { alphaMark: "#ABCDEF" } } }');
+    const resolved = await resolve("mine", [ALPHA]);
+    expect(resolved.style?.tokens.colors?.alphaMark).toBe("#ABCDEF");
+    expect(resolved.warnings).toEqual([]);
+  });
+
+  it.each([
+    ["source", "components: { finding: { source: f.component.yaml } }"],
+    ["extends", "components: { finding: { extends: finding, defaults: { title: x } } }"],
+    ["null", "components: { finding: null }"],
+    ["a discovered file", ""],
+  ])("rejects the template's own entry for a kit component: %s", async (kind, yaml) => {
+    const file = kind === "a discovered file" ? "components/finding.component.yaml" : "f.yaml";
+    writeTemplate(yaml, { [file]: componentYaml("finding") });
+    await expect(resolve("mine", [ALPHA])).rejects.toThrow(
+      /Template 'mine'.*'finding'.*@fixture\/alpha-kit.*overrides/,
+    );
+  });
+
+  it("the overrides hint uses the component's name without the prefix", async () => {
+    writeTemplate("", { "components/b-finding.component.yaml": componentYaml("b-finding") });
+    await expect(resolve("mine", [BETA_B])).rejects.toThrow(
+      /'b-finding'.*overrides: \{ "@fixture\/beta-kit": \{ finding: /,
+    );
+  });
+
+  it("the template's own component is fine while the kit is inactive or prefixed", async () => {
+    writeTemplate("", { "components/finding.component.yaml": componentYaml("finding") });
+    expect((await resolve("mine")).components.finding?.kit).toBeUndefined();
+    const { components } = await resolve("mine", [BETA_B]);
+    expect(components.finding?.kit).toBeUndefined();
+    expect(components["b-finding"]?.kit).toBe("@fixture/beta-kit");
+  });
+
+  it("the template can add an alias of a kit component under a new name", async () => {
+    writeTemplate("components: { key-finding: { extends: finding, defaults: { title: Key } } }");
+    const { components } = await resolve("mine", [ALPHA]);
+    expect(components["key-finding"]).toMatchObject({
+      refType: "finding",
+      defaults: { title: "Key" },
+    });
+    expect(components["key-finding"]?.kit).toBeUndefined();
+  });
+
+  it("an alias that names the kit follows that kit's prefix", async () => {
+    writeTemplate('components: { key: { extends: "@fixture/beta-kit.finding" } }');
+    const { components } = await resolve("mine", [ALPHA, BETA_B]);
+    expect(components.key?.sourcePath).toBe(components["b-finding"]?.sourcePath);
+    expect(components.key?.refType).toBe("b-finding");
+  });
+});

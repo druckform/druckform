@@ -1,5 +1,15 @@
 import path from "node:path";
 import { loadComponent } from "../component/loader.js";
+import type { KitEntry } from "../kit/loader.js";
+import {
+  assertKitRefTypes,
+  assertNotKitComponent,
+  buildKitLayer,
+  ENGINE_REF_TYPES,
+  type KitLayer,
+  withPrefix,
+} from "../kit/merge.js";
+import type { KitUse } from "../kit/use.js";
 import type {
   ComponentDef,
   FrontmatterSpec,
@@ -10,29 +20,7 @@ import type {
 import { mergeStyle } from "../style/merge.js";
 import { discoverComponents } from "./discover.js";
 import type { TemplateEntry } from "./loader.js";
-
-interface ConcreteEntry {
-  kind: "concrete";
-  sourcePath: string;
-  templateDir: string;
-  defaults: Record<string, string>;
-  description?: string;
-  example?: string;
-  /** The concrete entry this one replaced when a template overrode it with its own source. */
-  replaces?: ConcreteEntry;
-  /** Where an alias's reference type comes from when its target is an override; it replaces nothing. */
-  refFallback?: ConcreteEntry;
-}
-
-interface AliasEntry {
-  kind: "alias";
-  aliasOf: string;
-  defaults: Record<string, string>;
-  description?: string;
-  example?: string;
-}
-
-type MergedEntry = ConcreteEntry | AliasEntry;
+import type { AliasEntry, ConcreteEntry, MergedEntry } from "./merged-entry.js";
 
 /**
  * Resolve one alias entry by following `aliasOf` hops to a concrete entry.
@@ -73,6 +61,8 @@ function resolveAlias(
     defaults,
     ...(description !== undefined ? { description } : {}),
     ...(example !== undefined ? { example } : {}),
+    ...(start.kit ? { kit: start.kit } : {}),
+    ...(cur.sourceKit ? { sourceKit: cur.sourceKit } : {}),
     // An alias overrides nothing, but its reference type is the target's.
     ...((cur.replaces ?? cur.refFallback) ? { refFallback: cur.replaces ?? cur.refFallback } : {}),
   };
@@ -120,13 +110,17 @@ interface LoadedEntry {
 /**
  * Loads an entry's definition and, for an override, the definition it replaced.
  * The reference type is the component's own `meta.ref`, else the replaced
- * definition's effective type (which itself falls back down the chain).
+ * definition's effective type (which itself falls back down the chain). A kit's
+ * prefix applies to the types its own files declare.
  */
 async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
   const def = await loadComponent(entry.sourcePath, "");
   const inherited = entry.replaces ?? entry.refFallback;
   const replaced = inherited ? await loadEntry(inherited) : undefined;
-  const refType = def.meta.ref ?? replaced?.refType;
+  const refType =
+    def.meta.ref !== undefined
+      ? withPrefix(entry.sourceKit?.prefix, def.meta.ref)
+      : replaced?.refType;
   return {
     def,
     ...(refType !== undefined ? { refType } : {}),
@@ -134,9 +128,14 @@ async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
   };
 }
 
+/**
+ * Resolves a template: `base`, then the kits named by `opts.use` in that order,
+ * then the rest of the `extends` chain.
+ */
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
+  opts: { kits?: Map<string, KitEntry>; use?: KitUse[] } = {},
 ): Promise<ResolvedTemplate> {
   // 1. Linearize the inheritance chain
   const chain = linearize(name, allTemplates);
@@ -174,6 +173,9 @@ export async function resolveTemplate(
   // Every component name `base` registers, aliases included. These cannot be removed.
   const baseComponentNames = new Set<string>();
 
+  // Set once `base` is processed, which is always first.
+  let kitLayer: KitLayer | undefined;
+
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
 
@@ -189,6 +191,7 @@ export async function resolveTemplate(
     // Auto-discover components from the components/ directory before processing explicit entries,
     // so explicit entries override auto-discovered ones.
     for (const [name, sourcePath] of discoverComponents(entry)) {
+      if (kitLayer) assertNotKitComponent(kitLayer, tplName, name);
       mergedComponents.set(name, {
         kind: "concrete",
         sourcePath,
@@ -199,6 +202,7 @@ export async function resolveTemplate(
     }
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
+      if (kitLayer) assertNotKitComponent(kitLayer, tplName, compName);
       if (override === null) {
         if (baseComponentNames.has(compName)) {
           throw new Error(
@@ -238,7 +242,11 @@ export async function resolveTemplate(
         // friendly alias is declared (`note: { extends: base.callout }`). A value
         // with no dot is read as a bare component name.
         const dot = override.extends.lastIndexOf(".");
-        const parentName = dot >= 0 ? override.extends.slice(dot + 1) : override.extends;
+        const owner = dot >= 0 ? override.extends.slice(0, dot) : undefined;
+        const writtenName = override.extends.slice(dot + 1);
+        // `<kit>.<component>` finds the component whatever prefix the document gives the kit.
+        const kitRef = kitLayer?.refs.find((r) => r.name === owner);
+        const parentName = withPrefix(kitRef?.prefix, writtenName);
         const existing = mergedComponents.get(parentName);
         if (!existing) {
           throw new Error(`Component '${compName}' extends unknown parent '${override.extends}'`);
@@ -282,8 +290,25 @@ export async function resolveTemplate(
       // else: component not mentioned = inherited as-is
     }
 
-    if (tplName === "base")
+    if (tplName === "base") {
       for (const compName of mergedComponents.keys()) baseComponentNames.add(compName);
+
+      kitLayer = buildKitLayer(opts.use ?? [], opts.kits ?? new Map(), {
+        components: baseComponentNames,
+        ...(mergedStyle ? { style: mergedStyle } : {}),
+        ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),
+      });
+      for (const [compName, kitEntry] of kitLayer.components) {
+        mergedComponents.set(compName, kitEntry);
+      }
+      if (kitLayer.refs.length > 0) {
+        mergedStyle = mergeStyle(mergedStyle, {
+          $schema: mergedStyle?.$schema ?? "style-v1",
+          tokens: kitLayer.tokens,
+        });
+        mergedFrontmatter = { ...mergedFrontmatter, ...kitLayer.frontmatter };
+      }
+    }
   }
 
   const resolvedComponents = resolveAliases(mergedComponents, name);
@@ -300,10 +325,17 @@ export async function resolveTemplate(
         templateDir,
         ...(refType !== undefined ? { refType } : {}),
         ...(replaces ? { replaces } : {}),
+        ...(concrete.kit ? { kit: concrete.kit.name } : {}),
         ...(description !== undefined ? { description } : {}),
         ...(example !== undefined ? { example } : {}),
       };
       return [compName, entry] as const;
+    }),
+  );
+  assertKitRefTypes(
+    loaded.flatMap(([compName, { def }]) => {
+      const kit = resolvedComponents.get(compName)?.sourceKit;
+      return kit ? [{ name: compName, kit, def }] : [];
     }),
   );
   // Built from the awaited array, so the order is the merge order and not the
@@ -313,9 +345,7 @@ export async function resolveTemplate(
   // fig, tab and section are the engine's own: headings and tables write them.
   const refTypes = [
     ...new Set([
-      "fig",
-      "tab",
-      "section",
+      ...ENGINE_REF_TYPES,
       ...Object.values(components).flatMap((c) => (c.refType !== undefined ? [c.refType] : [])),
     ]),
   ].sort();
@@ -334,6 +364,8 @@ export async function resolveTemplate(
     ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),
     components,
     refTypes,
+    kits: kitLayer?.refs ?? [],
+    warnings: kitLayer?.warnings ?? [],
   };
 }
 

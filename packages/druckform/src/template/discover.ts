@@ -1,11 +1,35 @@
 import fs from "node:fs";
 import path from "node:path";
-import { loadYaml } from "../parse/yaml.js";
-import type { TemplateEntry } from "./loader.js";
+import { loadYaml, YAMLException } from "../parse/yaml.js";
+import type { ComponentOverrideSpec } from "../sdk/types.js";
+
+/** The `name` in a declarative component file, or null when it has none. */
+function readComponentName(file: string): string | null {
+  try {
+    const parsed = loadYaml(fs.readFileSync(file, "utf8")) as { name?: string } | null;
+    return parsed?.name ?? null;
+  } catch (err) {
+    if (!(err instanceof YAMLException)) throw err;
+    throw new Error(`component file ${file} is not valid YAML: ${err.message}`);
+  }
+}
+
+/** A template or kit folder: its `components/` files and the entries its YAML declares. */
+interface ComponentSource {
+  dir: string;
+  config: { components?: Record<string, ComponentOverrideSpec | null> };
+}
 
 // Derived component name → absolute source path, for files under `<dir>/components/`
-// that the template.yaml does not already declare (by name) or reference (by source).
-export function discoverComponents(entry: TemplateEntry): Map<string, string> {
+// that the YAML does not already declare (by name) or reference (by source).
+export function discoverComponents(entry: ComponentSource): Map<string, string> {
+  const found = scanComponentFiles(entry);
+  for (const name of found.keys()) if (name.startsWith("block:")) found.delete(name);
+  return found;
+}
+
+/** Like `discoverComponents`, but keeps `block:*` names, which are never registered by discovery. */
+export function scanComponentFiles(entry: ComponentSource): Map<string, string> {
   const found = new Map<string, string>();
   const compDir = path.join(entry.dir, "components");
   if (!fs.existsSync(compDir)) return found;
@@ -26,12 +50,11 @@ export function discoverComponents(entry: TemplateEntry): Map<string, string> {
 
     let name: string | null = null;
     if (file.endsWith(".component.yaml") || file.endsWith(".yaml") || file.endsWith(".yml")) {
-      const parsed = loadYaml(fs.readFileSync(abs, "utf8")) as { name?: string } | null;
-      name = parsed?.name ?? null;
+      name = readComponentName(abs);
     } else if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".mjs")) {
       name = file.replace(/\.[^.]+$/, ""); // filename stem (convention: stem === meta.name)
     }
-    if (!name || name.startsWith("block:") || explicitNames.has(name)) continue;
+    if (!name || explicitNames.has(name)) continue;
     found.set(name, abs);
   }
   return found;
