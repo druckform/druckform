@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { findProjectFile, loadProject, type Project, projectFolder } from "../project/project.js";
+import { isBaseComponent } from "../template/catalog.js";
 import { assertNotBase } from "../template/loader.js";
 
 function projectAround(cwd: string): Project | undefined {
@@ -119,6 +120,11 @@ export function newComponent(opts: {
     }
     compDir = path.join(tplDir, "components");
   } else if (project) {
+    if (isBaseComponent(opts.name)) {
+      throw new Error(
+        `'${opts.name}' is a component of 'base'. Choose another name, or redraw it in a project template with --template.`,
+      );
+    }
     compDir = projectFolder(project, "components");
   } else {
     throw new Error("--template is required outside a project (a folder with a druckform.yaml).");

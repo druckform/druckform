@@ -24,12 +24,14 @@ describe("runWithEngine", () => {
   it("runs the local handler when engine resolves local (forced)", async () => {
     const local = vi.fn(async () => {});
     const spawn = vi.fn();
+    // An existing document and a missing tool: only the flag keeps it local.
+    writeFiles(root, { "d.md": "" });
     await runWithEngine({
       engineFlag: "local",
       rawArgs: ["render", "--engine", "local", "--in", "d.md", "--out", "o.pdf"],
       paths: { in: "d.md", out: "o.pdf" },
       local,
-      deps: { probe: () => allFound, spawn, exit: () => {}, cwd: "/w", env: {} },
+      deps: { probe: () => missing, spawn, exit: () => {}, cwd: root, env: {} },
     });
     expect(local).toHaveBeenCalledOnce();
     expect(spawn).not.toHaveBeenCalled();
@@ -106,7 +108,11 @@ describe("runWithEngine with the Docker engine", () => {
   });
 
   it("looks for the project from the current folder without a document", async () => {
-    writeFiles(root, { "druckform.yaml": "style: brand/brand.yaml\n", "drafts/x": "" });
+    writeFiles(root, {
+      "druckform.yaml": "style: brand/brand.yaml\n",
+      "brand/brand.yaml": "",
+      "drafts/x": "",
+    });
     const cwd = path.join(root, "drafts");
     const { mounts } = await relay(cwd, ["preview-component"], { out: "p.pdf" });
     expect(mounts).toEqual([mount(cwd), mount(root), mount(path.join(root, "brand"))]);

@@ -22,11 +22,23 @@ describe("projectMountDirs", () => {
   });
 
   it("adds the folder of a style file outside the project", () => {
-    writeFiles(dir, { "offers/druckform.yaml": "style: ../brand/brand.yaml\n" });
+    writeFiles(dir, {
+      "offers/druckform.yaml": "style: ../brand/brand.yaml\n",
+      "brand/brand.yaml": "",
+    });
     expect(projectMountDirs(path.join(dir, "offers"))).toEqual([
       path.join(dir, "offers"),
       path.join(dir, "brand"),
     ]);
+  });
+
+  // Docker would create it.
+  it.each([
+    ["missing", {}],
+    ["a file", { brand: "" }],
+  ])("leaves out the folder of the style file when it is %s", (_, files) => {
+    writeFiles(dir, { "offers/druckform.yaml": "style: ../brand/brand.yaml\n", ...files });
+    expect(projectMountDirs(path.join(dir, "offers"))).toEqual([path.join(dir, "offers")]);
   });
 
   it.each([

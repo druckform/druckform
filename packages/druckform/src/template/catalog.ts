@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type KitEntry, loadAllKits } from "../kit/loader.js";
 import { findProjectFile, loadProject, type Project, projectFolder } from "../project/project.js";
-import { loadAllTemplates, type TemplateEntry } from "./loader.js";
+import { discoverComponents } from "./discover.js";
+import { loadAllTemplates, loadTemplateEntry, type TemplateEntry } from "./loader.js";
 
 /** Everything a document can name: templates (kit templates included) and kits. */
 export interface Catalog {
@@ -20,6 +21,13 @@ const PACKAGE_DIR = fs.existsSync(path.resolve(MODULE_DIR, "../../templates/base
   : path.resolve(MODULE_DIR, "..");
 
 export const BUNDLED_TEMPLATES_DIR = path.join(PACKAGE_DIR, "templates");
+
+/** Whether `base` has a component of this name, aliases included. */
+export function isBaseComponent(name: string): boolean {
+  const base = loadTemplateEntry(path.join(BUNDLED_TEMPLATES_DIR, "base"), "bundled");
+  if (!base) return false;
+  return Object.hasOwn(base.config.components ?? {}, name) || discoverComponents(base).has(name);
+}
 
 /**
  * Loads the bundled templates and kits, plus the user's templates and, with

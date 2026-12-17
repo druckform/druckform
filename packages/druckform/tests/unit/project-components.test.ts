@@ -141,6 +141,7 @@ describe("the components of a project", () => {
   it.each([
     ["is not valid YAML", 'name: "a\n'],
     ["cannot be loaded", "name: signature\n"],
+    ["has a name that is not text", "name: 42\n"],
   ])("with a file that %s are a project error with its path", async (_, text) => {
     writeFiles(project, { "components/signature.component.yaml": text });
     const error = await failure();

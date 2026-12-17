@@ -89,6 +89,21 @@ describe("scaffolding in a project", () => {
     expect(() => newComponent({ ...signature, kind, cwd })).toThrow("Component already exists");
   });
 
+  // With an entry in template.yaml, an alias, and only a file.
+  it.each(["callout", "note", "chart"])("new component refuses the name %s of base", (name) => {
+    expect(() => newComponent({ name, acceptsChildren: true, kind: "yaml", cwd })).toThrow(
+      `'${name}' is a component of 'base'. Choose another name, or redraw it in a project template with --template.`,
+    );
+    expect(fs.existsSync(path.join(project, "components"))).toBe(false);
+  });
+
+  it("new component redraws a component of base in a project template", () => {
+    newTemplate({ name: "acme", cwd });
+    const redrawn = { name: "callout", acceptsChildren: true, kind: "ts", cwd } as const;
+    const { file } = newComponent({ ...redrawn, template: "acme" });
+    expect(file).toBe(path.join(project, "templates/acme/components/callout.ts"));
+  });
+
   it("new component writes to the project template it names", () => {
     newTemplate({ name: "acme", cwd });
     const { file } = newComponent({ ...signature, template: "acme", kind: "ts", cwd });
