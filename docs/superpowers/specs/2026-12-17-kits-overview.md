@@ -61,8 +61,9 @@ use: [consulting]                        # short for @druckform/consulting-kit
 
 ## Kit format and sources
 
-- `templates/`, `components/`, and a `package.json` with a `druckform` section: permissions, LaTeX
-  packages and supported druckform versions.
+- `templates/`, `components/`, a `package.json` with a `druckform` section (permissions, LaTeX packages,
+  supported druckform versions), and an optional `kit.yaml` with style tokens, aliases and frontmatter
+  fields of the components.
 - Names (convention): `@druckform/consulting-kit`, `druckform-legal-kit`, `@acme/druckform-kit`,
   npm keyword `druckform`.
 - Sources: npm and git (including private ones), a `.tgz` file, a local folder. Git references name
@@ -98,7 +99,9 @@ top-level.
 that may start programs can do anything. LaTeX produced by a kit is not covered by Node permissions
 and can read and write files, also for YAML-only kits.
 
-**Open:** how to contain LaTeX, see `2026-12-17-kit-sandbox-prototype.md`.
+LaTeX is therefore contained on every render, with or without kits: the system sandbox on macOS and
+Linux, and only the needed folders in Docker. Where no sandbox is available, druckform warns. See
+`2026-12-17-kit-sandbox-prototype.md`.
 
 ## LaTeX packages
 
@@ -133,6 +136,7 @@ with the exact replacement.
 1. **Kit format**, `use:`, reference types and template rules. `consulting` is converted but stays
    bundled.
 2. **Project config**, local folders, compile cache, short `render`.
+   Then, as its own step before 3: **LaTeX containment**.
 3. **`druck kit` commands**, lockfile, permissions, user-wide kits, Docker, LaTeX cache.
 4. **`@druckform/consulting-kit`** published separately from this repo, company plugins, old names
    removed, skills updated.
