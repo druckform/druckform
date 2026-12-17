@@ -451,6 +451,36 @@ export const render = () => "x";
     ]);
   });
 
+  it.each([
+    ["transform", "z.object({ id: z.string(), title: z.string() }).transform((v) => v)"],
+    ["preprocess", "z.preprocess((v) => v, z.object({ id: z.string(), title: z.string() }))"],
+  ])("handles a schema wrapped in %s on either side", async (_kind, schema) => {
+    const wrapped = `import { z } from "zod";
+export const schema = ${schema};
+export const meta = { name: "finding", description: "d", acceptsChildren: true };
+export const render = () => "x";
+`;
+    writeKit(path.join(root, "kits"), "x", "@x/kit", { "components/finding.ts": wrapped });
+    const broken = 'name: broken\ndescription: d\nparams: {}\nemits: "{{nope}}"\n';
+    for (const [kit, source, content] of [
+      ["@fixture/beta-kit", "f.ts", wrapped],
+      ["@x/kit", "f.yaml", finding(PARAMS)],
+    ] as const) {
+      writeTemplate(`overrides: { "${kit}": { finding: { source: ${source} } } }\n`, {
+        [source]: content,
+        "components/broken.component.yaml": broken,
+      });
+      const { findings, exits } = await doctor();
+      expect(findings).toEqual([
+        expect.objectContaining({
+          component: "broken",
+          message: expect.stringContaining("unknown slot '{{nope}}'"),
+        }),
+      ]);
+      expect(exits).toEqual([1]);
+    }
+  });
+
   const calloutLike = (name: string, params: string) =>
     `name: ${name}\ndescription: d\nparams: { ${params} }\nslots: { children: true }\nemits: "{{children}}"\n`;
   const TITLE = "title: { type: string, required: true }";

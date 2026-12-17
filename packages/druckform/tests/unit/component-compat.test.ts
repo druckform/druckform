@@ -20,6 +20,7 @@ function def(
 }
 
 const text = z.string();
+const num = z.coerce.number();
 const level = z.enum(["low", "high"]);
 
 describe("compareDefs", () => {
@@ -94,38 +95,42 @@ describe("compareDefs", () => {
 describe("compareDefs: what a param accepts", () => {
   const compare = (original: ZodType, override: ZodType) =>
     compareDefs(def({ x: original }), def({ x: override }));
-  const num = z.coerce.number();
 
   it.each<[string, ZodType, ZodType, RegExp]>([
-    ["text → number", text, num, /'x' expects a number, but was text/],
+    ["text → number", text, num, /'x' expects a number and rejects 'druckform sample'/],
     ["text → optional number", text.optional(), num.optional(), /expects a number/],
     ["text → uncoerced boolean", text, z.boolean(), /expects a boolean/],
     ["text → date", text, z.coerce.date(), /expects a value of type date/],
-    ["text with a minimum length → number", text.min(3), num, /expects a number/],
-    ["number → integer", num, num.int(), /'x' expects an integer, but was a number/],
-    ["number → uncoerced number", num, z.number(), /attribute values are text.*z\.coerce/],
-    ["text → number or boolean", text, z.union([num, z.boolean()]), /'x' rejects/],
-    ["text → refined text", text, text.refine(() => false), /'x' rejects/],
+    ["text with a minimum length → number", text.min(30), num, /expects a number/],
+    ["number → integer", num, num.int(), /'x' expects an integer and rejects '1234567.5'/],
+    ["number → uncoerced number", num, z.number(), /rejects '1234567'.*use z\.coerce\.number/],
+    ["text → number or boolean", text, z.union([num, z.boolean()]), /'x' accepts less/],
+    ["text → refined text", text, text.refine(() => false), /'x' accepts less/],
     ["number → fixed values", num, z.enum(["1", "2"]), /'x' only accepts '1', '2'/],
+    ["a range → fewer values", num.int().min(1).max(3), z.enum(["1", "2"]), /only accepts/],
     ["values → number", z.enum(["1", "auto"]), num, /missing value 'auto' of 'x'/],
     ["values → limited text", level, text.max(3), /missing value 'high' of 'x'/],
     ["values → union", level, z.union([z.literal("low"), num]), /missing value 'high' of 'x'/],
-    ["a new pattern", text, text.regex(/^a/), /'x' is limited more.*pattern '\^a'/],
-    ["two new patterns", text, text.regex(/^a/).regex(/b$/), /pattern '\^a', pattern 'b\$'/],
-    ["a new format", text, z.email(), /format 'email'/],
-    ["a new format without a pattern", text, z.url(), /format 'uri'/],
-    ["a pattern next to the original's", text.regex(/^a/), text.regex(/^a/).regex(/b$/), /'b\$'/],
-    ["a limit next to the original's pattern", text.regex(/^a/), text.regex(/^a/).max(9), /th 9/],
-    ["a new minLength", text, text.min(1), /minLength 1/],
-    ["a higher minLength", text.min(1), text.min(2), /minLength 2 instead of 1/],
-    ["a new maxLength", text.default("a"), text.max(9).default("a"), /maxLength 9/],
-    ["a lower maxLength", text.max(9), text.max(8).nullable(), /maxLength 8 instead of 9/],
-    ["a new minimum", num, num.min(0), /minimum 0/],
-    ["a higher minimum", num.min(0), num.min(1), /minimum 1 instead of 0/],
-    ["a lower maximum", num.max(9), num.max(8), /maximum 8 instead of 9/],
-    ["an exclusive minimum", num.min(0), num.gt(0), /exclusiveMinimum 0/],
-    ["an exclusive maximum", num.max(9), num.lt(9), /exclusiveMaximum 9/],
-    ["a limit on an integer", num.int(), num.int().max(5), /maximum 5/],
+    ["a new pattern", text, text.regex(/^a/), /accepts less.*must match pattern \/\^a\//],
+    ["two new patterns", text, text.regex(/^a/).regex(/b$/), /\/\^a\/.*\/b\$\//],
+    ["a new format", text, z.email(), /Invalid email/],
+    ["a new format without a pattern", text, z.url(), /Invalid URL/],
+    ["a pattern next to the original's", text.regex(/^a/), text.regex(/^a/).regex(/b$/), /\/b\$/],
+    ["a limit next to the original's pattern", text.regex(/^a/), text.regex(/^a/).max(9), /<=9/],
+    ["a pattern next to the original's limit", text.min(30), text.regex(/^a/), /\/\^a\//],
+    ["a new minLength", text, text.min(1), />=1 char/],
+    ["a higher minLength", text.min(1), text.min(2), />=2 char/],
+    ["a new maxLength", text.default("a"), text.max(99).default("a"), /<=99 char/],
+    ["a lower maxLength", text.max(9), text.max(8).nullable(), /<=8 char/],
+    ["a new minimum", num, num.min(0), />=0/],
+    ["a higher minimum", num.min(0), num.min(1), />=1/],
+    ["a minimum between whole numbers", num.gt(0.5), num.min(1), />=1/],
+    ["a lower maximum", num.max(9), num.max(8), /<=8/],
+    ["an exclusive minimum", num.min(0), num.gt(0), />0/],
+    ["an exclusive maximum", num.max(9), num.lt(9), /<9/],
+    ["a maximum on an integer", num.int(), num.int().max(5), /<=5/],
+    ["a minimum on an integer", num.int(), num.int().min(0), /accepts less.*>=0/],
+    ["a check only the override has", text.min(1), text.refine((v) => v !== "a"), /'a'/],
   ])("reports %s once", (_case, original, override, message) => {
     const messages = compare(original, override);
     expect(messages).toHaveLength(1);
@@ -144,6 +149,15 @@ describe("compareDefs: what a param accepts", () => {
     ["an exclusive limit that means the same for integers", num.int().gt(0), num.int().min(1)],
     ["limits that became exclusive but wider", num.min(1), num.gt(0)],
     ["a param whose original never took text", z.number(), z.number().min(5)],
+    ["a check written as a pattern", text.refine((v) => /^#/.test(v)), text.regex(/^#/)],
+    ["a check written as a length", text.refine((v) => v.length > 0), text.min(1)],
+    ["a check written as a minimum", num.refine((v) => v > 0), num.positive()],
+    ["trimmed text written as a pattern", text.trim().min(1), text.regex(/\S/)],
+    ["a length written as a pattern", text.max(20), text.regex(/^.{0,20}$/)],
+    ["a pattern that implies the new limit", text.regex(/^\d{4}$/), text.regex(/^\d{4}$/).max(4)],
+    ["a pattern that matches everything", text, text.regex(/.*/)],
+    ["a number written as a pattern", num, text.regex(/^-?\d+(\.\d+)?$/)],
+    ["a limit before a transform", text.max(4).transform(Number).pipe(z.number()), num],
     ["fixed values with a fallback", text, level.catch("low")],
     ["nullable values", level.nullable(), level],
   ])("accepts %s", (_case, original, override) => {
@@ -155,7 +169,11 @@ describe("compareDefs: what a param accepts", () => {
     ["a pattern that became a number", text.regex(/^\d+$/), num],
     ["a pattern that became values", text.regex(/^(low|high)$/), level],
     ["a range that became values", num.int().min(1).max(2), z.enum(["1", "2"])],
-    ["limits after a transform", num, z.preprocess((v) => Number(v) * 100, z.number().min(50))],
+    [
+      "limits after a transform",
+      num.min(1),
+      z.preprocess((v) => Number(v) * 100, z.number().min(50)),
+    ],
     ["an async check", text, text.refine(async () => false)],
   ])("does not guess about %s", (_case, original, override) => {
     expect(compare(original, override)).toEqual([]);
@@ -192,5 +210,79 @@ describe("compareDefs: params an alias sets", () => {
 
   it("a default of a component that is no alias does not excuse a missing param", () => {
     expect(compareDefs(original, def({}), { defaults: { variant: "low" } })).toHaveLength(2);
+  });
+});
+
+describe("compareDefs: required params", () => {
+  it.each<[string, ZodType]>([
+    ["a fallback", text.catch("a")],
+    ["a preprocess step that fills it", z.preprocess((v) => v ?? "a", text)],
+  ])("accepts %s although JSON Schema calls the param required", (_case, param) => {
+    expect(compareDefs(def({ id: text.optional() }), def({ id: param }))).toEqual([]);
+    expect(compareDefs(def({}), def({ id: param }))).toEqual([]);
+  });
+});
+
+describe("compareDefs: schemas that are not plain objects", () => {
+  const withSchema = (schema: ZodType): ComponentDef => ({
+    ...def({}),
+    schema: schema as ComponentDef["schema"],
+    jsonSchema: paramsJsonSchema(schema),
+  });
+  const full = z.object({ id: text, title: text });
+  const onlyId = z.object({ id: text });
+  const same = (v: unknown) => v;
+
+  it("compares the input of a transformed object", () => {
+    const original = withSchema(full.transform(same));
+    expect(compareDefs(original, withSchema(full.transform(same)))).toEqual([]);
+    expect(compareDefs(original, withSchema(onlyId.transform(same)))).toEqual([
+      "missing param 'title'",
+    ]);
+    const narrower = withSchema(z.object({ id: num, title: text }).transform(same));
+    expect(compareDefs(original, narrower)).toEqual([expect.stringMatching(/'id' expects a num/)]);
+  });
+
+  it("compares names where only JSON Schema lists the params", () => {
+    const lazy = (schema: ZodType) => withSchema(z.lazy(() => schema));
+    expect(compareDefs(lazy(full), lazy(onlyId))).toEqual(["missing param 'title'"]);
+    expect(compareDefs(lazy(onlyId), lazy(full))).toEqual([
+      expect.stringMatching(/'title' is required/),
+    ]);
+    expect(compareDefs(lazy(full), lazy(full))).toEqual([]);
+  });
+
+  it.each<[string, ZodType]>([
+    ["a preprocessed object", z.preprocess(same, onlyId)],
+    ["a union", z.union([onlyId, z.object({ other: text })])],
+  ])("does not guess about the params of %s", (_case, schema) => {
+    expect(compareDefs(def({ id: text, title: text }), withSchema(schema))).toEqual([]);
+    expect(compareDefs(withSchema(schema), def({ more: text }))).toEqual([]);
+  });
+
+  it("does not report a param that a loose object still receives", () => {
+    expect(compareDefs(withSchema(full), withSchema(z.looseObject({ id: text })))).toEqual([]);
+  });
+});
+
+describe("compareDefs: chart data", () => {
+  const chart = def({}, undefined, { name: "chart", chartData: true });
+  const like = (meta: Partial<ComponentMeta>) => def({}, undefined, { name: "chart", ...meta });
+
+  it("accepts a chart that takes chart data but no children", () => {
+    expect(compareDefs(chart, like({ chartData: true, acceptsChildren: false }))).toEqual([]);
+  });
+
+  it.each([true, false])("reports a chart without chartData (acceptsChildren: %s)", (accepts) => {
+    expect(compareDefs(chart, like({ acceptsChildren: accepts }))).toEqual([
+      expect.stringMatching(/does not take chart data/),
+    ]);
+  });
+
+  it("a redrawn chart alias may take the data as children instead", () => {
+    expect(compareDefs(chart, like({ name: "bar" }))).toEqual([]);
+    expect(compareDefs(chart, like({ name: "bar", acceptsChildren: false }))).toEqual([
+      expect.stringMatching(/does not accept content/),
+    ]);
   });
 });
