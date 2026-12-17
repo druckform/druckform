@@ -96,7 +96,7 @@ jobs:
 
       - name: Set up QEMU (cross-build linux/arm64 on the amd64 runner)
         if: steps.changesets.outputs.published == 'true'
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
         if: steps.changesets.outputs.published == 'true'
