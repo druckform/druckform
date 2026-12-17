@@ -259,6 +259,65 @@ describe("the style of a document", () => {
   });
 });
 
+describe("the components of a project", () => {
+  const signature = (extra = "") =>
+    "name: signature\ndescription: S\nparams: { name: { type: string, required: true } }\n" +
+    `${extra}emits: "SIGNED-{{name}}"\n`;
+  const body = ':::signature{name="Ada"}\n:::';
+
+  it("can be used in a document", async () => {
+    writeFiles(root, {
+      "p/druckform.yaml": "",
+      "p/components/signature.component.yaml": signature(),
+    });
+    const file = writeDoc("", body);
+    expect((await lint(file)).out).toMatchObject({ ok: true, findings: [] });
+    expect((await render(file)).out.status).toBe("ok");
+    expect(composed.tex).toContain("SIGNED-Ada");
+    // Another project does not see it.
+    expect((await lint(writeDoc("", body, "outside/doc.md"))).out.ok).toBe(false);
+  });
+
+  it("have their params checked", async () => {
+    writeFiles(root, {
+      "p/druckform.yaml": "",
+      "p/components/signature.component.yaml": signature(),
+    });
+    const { out } = await lint(writeDoc("", ":::signature\n:::"));
+    expect(out.findings).toHaveLength(1);
+    expect(out.findings[0]).toMatchObject({ severity: "error", component: "signature" });
+    expect(out.findings[0]?.message).toContain("name");
+  });
+
+  it("can get their colours from the project's style", async () => {
+    writeFiles(root, {
+      "p/druckform.yaml": "",
+      "p/components/signature.component.yaml": signature("requiredTokens: [ink]\n"),
+      "p/brand.yaml": 'tokens: { colors: { ink: "#123456" } }\n',
+    });
+    const file = writeDoc("", body);
+    const { out } = await lint(file);
+    expect(out.findings).toHaveLength(1);
+    expect(out.findings[0]?.message).toContain("ink");
+    expect((await render(file)).out.status).toBe("error");
+
+    writeFiles(root, { "p/druckform.yaml": "style: brand.yaml" });
+    expect((await lint(file)).out).toMatchObject({ ok: true, findings: [] });
+    expect((await render(file)).out.status).toBe("ok");
+  });
+
+  it("that clash with a kit are one finding", async () => {
+    writeKit(kits, "x", "@x/kit", { "components/signature.component.yaml": signature() });
+    writeFiles(root, {
+      "p/druckform.yaml": "",
+      "p/components/signature.component.yaml": signature(),
+    });
+    const error = await onlyError(writeDoc('use: ["@x/kit"]', body));
+    expect(error.component).toBe("project");
+    expect(error.message).toContain("the active kit '@x/kit'");
+  });
+});
+
 describe("the project in the output", () => {
   it("is in the contracts, also with lint errors", async () => {
     writeFiles(root, { "p/druckform.yaml": "" });

@@ -13,6 +13,12 @@ import {
 import { activeOverrides, readOverrides } from "../kit/overrides.js";
 import { collectKitRefTypes, ENGINE_REF_TYPES, kitRefKind } from "../kit/ref-types.js";
 import type { KitUse } from "../kit/use.js";
+import {
+  assertNotProjectComponent,
+  checkProjectRefTypes,
+  readProjectComponents,
+} from "../project/components.js";
+import { type Project, ProjectError } from "../project/project.js";
 import type {
   ComponentDef,
   FrontmatterSpec,
@@ -166,14 +172,20 @@ function redraw(
 
 /**
  * Resolves a template: `base`, then the kits named by `opts.use` in that order
- * (after those that a bundled template still activates itself), then the rest of the
- * `extends` chain. `opts.externalStyle` (from the project and `--style`) is not merged;
- * it only settles kits' token clashes, as a template's style does.
+ * (after those that a bundled template still activates itself), then the components of
+ * `opts.project`, then the rest of the `extends` chain. `opts.externalStyle` (from the
+ * project and `--style`) is not merged; it only settles kits' token clashes, as a
+ * template's style does.
  */
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
-  opts: { kits?: Map<string, KitEntry>; use?: KitUse[]; externalStyle?: StyleConfig } = {},
+  opts: {
+    kits?: Map<string, KitEntry>;
+    use?: KitUse[];
+    externalStyle?: StyleConfig;
+    project?: Project;
+  } = {},
 ): Promise<ResolvedTemplate> {
   // 1. Linearize the inheritance chain
   const chain = linearize(name, allTemplates);
@@ -231,6 +243,8 @@ export async function resolveTemplate(
   let kitLayer: KitLayer | undefined;
   // `base` and the kits, before the rest of the chain changes anything.
   let kitDefinitions = new Map<string, MergedEntry>();
+  // Empty until `base` is processed: what `base` registers is checked when they are read.
+  let projectComponents = new Map<string, ConcreteEntry>();
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -254,6 +268,7 @@ export async function resolveTemplate(
         const source = path.relative(entry.dir, sourcePath).split(path.sep).join("/");
         assertNotKitComponent(kitLayer, tplName, name, { source });
       }
+      assertNotProjectComponent(projectComponents, tplName, name);
       mergedComponents.set(name, {
         kind: "concrete",
         sourcePath,
@@ -288,6 +303,7 @@ export async function resolveTemplate(
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
       if (kitLayer) assertNotKitComponent(kitLayer, tplName, compName, override);
+      assertNotProjectComponent(projectComponents, tplName, compName);
       if (override === null) {
         if (baseComponentNames.has(compName)) {
           throw new Error(
@@ -340,6 +356,8 @@ export async function resolveTemplate(
               kits,
               mergedComponents,
               ownerTemplate !== undefined &&
+                // That name is then the project's, not the template's.
+                !projectComponents.has(writtenName) &&
                 (ownerTemplate.origin !== "kit" || chain.includes(ownerTemplate.config.name)),
             )
           : writtenName;
@@ -405,6 +423,10 @@ export async function resolveTemplate(
         });
         mergedFrontmatter = { ...mergedFrontmatter, ...kitLayer.frontmatter };
       }
+      if (opts.project) {
+        projectComponents = readProjectComponents(opts.project, baseComponentNames, kitLayer);
+        for (const [compName, entry] of projectComponents) mergedComponents.set(compName, entry);
+      }
     }
   }
 
@@ -414,7 +436,12 @@ export async function resolveTemplate(
   const loaded = await Promise.all(
     [...resolvedComponents.entries()].map(async ([compName, concrete]) => {
       const { sourcePath, templateDir, defaults, description, example } = concrete;
-      const { def, refType, replaces } = await loadEntry(concrete);
+      const { def, refType, replaces } = await loadEntry(concrete).catch((err: unknown) => {
+        // Also for a template's alias of a project component, whose load may fail first.
+        if (templateDir !== opts.project?.dir) throw err;
+        const message = err instanceof Error ? err.message : String(err);
+        throw new ProjectError(`${sourcePath} cannot be loaded: ${message}`);
+      });
       const entry: ResolvedComponentEntry = {
         def,
         defaults,
@@ -441,6 +468,12 @@ export async function resolveTemplate(
         : [concrete?.sourceKit, def];
       return kit && kitDef ? [{ name: compName, kit, def: kitDef }] : [];
     }),
+  );
+  checkProjectRefTypes(
+    projectComponents,
+    new Map(loaded.map(([compName, { def }]) => [compName, def])),
+    kitLayer?.refs ?? [],
+    kitRefTypes,
   );
   for (const [compName, entry] of loaded) {
     const kit = resolvedComponents.get(compName)?.refKindKit;

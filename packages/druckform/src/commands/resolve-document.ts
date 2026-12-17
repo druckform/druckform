@@ -62,6 +62,7 @@ export async function resolveForDocument(
       kits: catalog.kits,
       use,
       ...(external.style ? { externalStyle: external.style } : {}),
+      ...(project ? { project } : {}),
     });
     const legacy = legacyUses(resolved.extendsChain, catalog.templates, use, catalog.kits);
     resolved.warnings.push(...legacy.map((kit) => legacyWarning(name, kit)));
