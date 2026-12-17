@@ -1,7 +1,10 @@
 import type { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { collectMountDirs, defaultImage, relayToDocker, stripEngineFlag } from "./docker-relay.js";
 import { glossaryFiles } from "./glossary-mounts.js";
 import { formatReport, probeTools, type ToolStatus } from "./probe-tools.js";
+import { projectMountDirs } from "./project-mounts.js";
 import { decideEngine, resolveEngineMode } from "./resolve-engine.js";
 
 export interface RunEngineOpts {
@@ -31,6 +34,13 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
   const exit = d.exit ?? ((code: number) => process.exit(code));
   const stderr = d.stderr ?? ((s: string) => void process.stderr.write(s));
 
+  const document = opts.paths.in === undefined ? undefined : path.resolve(cwd, opts.paths.in);
+  // The command reports a missing document. Docker would first create its folder to mount it.
+  if (document !== undefined && !fs.existsSync(document)) {
+    await opts.local();
+    return;
+  }
+
   const mode = resolveEngineMode(opts.engineFlag, env.DRUCK_ENGINE);
   const { engine, statuses } = decideEngine(mode, d.probe ?? probeTools);
   if (mode === "auto" && statuses) stderr(`${formatReport(statuses, engine)}\n`);
@@ -41,6 +51,7 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
       cwd,
       ...opts.paths,
       ...(opts.paths.in ? { extraFiles: glossaryFiles(opts.paths.in, cwd) } : {}),
+      extraDirs: projectMountDirs(document === undefined ? cwd : path.dirname(document)),
       ...(templatesDir ? { templatesDir } : {}),
     });
     const image = env.DRUCK_DOCKER_IMAGE ?? defaultImage();

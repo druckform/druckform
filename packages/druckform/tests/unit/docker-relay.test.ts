@@ -55,6 +55,11 @@ describe("collectMountDirs", () => {
     });
     expect(dirs).toContain("/x/shared dir");
   });
+
+  it("mounts each extra folder once", () => {
+    const extraDirs = ["/work/proj", "/x/brand"];
+    expect(collectMountDirs({ cwd: "/work/proj", extraDirs })).toEqual(extraDirs);
+  });
 });
 
 describe("buildDockerArgs", () => {
