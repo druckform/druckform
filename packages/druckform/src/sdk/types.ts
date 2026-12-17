@@ -34,6 +34,23 @@ export interface TemplatesContract {
   error?: ContractError;
 }
 
+export interface KitsContract {
+  schemaVersion: "1";
+  kits: Array<{
+    /** Package name; `use:` takes it or the short name. */
+    name: string;
+    /** Only for official kits: `x` for `@druckform/x-kit`. */
+    shortName?: string;
+    description?: string;
+    /** Component names without a prefix. */
+    components: string[];
+    /** Addresses a document's `template:` takes. */
+    templates: string[];
+  }>;
+  /** Set when the kits or templates could not be loaded; `kits` is then empty. */
+  error?: ContractError;
+}
+
 export interface ComponentsContract {
   schemaVersion: "1";
   template: string;

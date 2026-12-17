@@ -19,6 +19,7 @@ export type {
   FrontmatterValue,
   GlossaryEntry,
   GlossaryView,
+  KitsContract,
   LintContract,
   NumberFormat,
   Profile,

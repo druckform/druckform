@@ -2,6 +2,7 @@ import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
 import { componentsCommand } from "./commands/components.js";
 import { doctorCommand } from "./commands/doctor.js";
+import { kitListCommand } from "./commands/kit-list.js";
 import { lintCommand } from "./commands/lint.js";
 import { previewComponentCommand } from "./commands/preview-component.js";
 import { renderCommand } from "./commands/render.js";
@@ -47,6 +48,18 @@ yargs(hideBin(process.argv))
     async (argv) => {
       await componentsCommand(argv.template, argv.json, useOf(argv));
     },
+  )
+  .command("kit", "Work with kits: packages of components and templates", (y) =>
+    y
+      .command(
+        "list",
+        "List available kits",
+        (list) => list.option("json", { type: "boolean", default: false }),
+        (argv) => {
+          kitListCommand(argv.json);
+        },
+      )
+      .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
   )
   .command(
     "lint",
