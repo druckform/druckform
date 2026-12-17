@@ -16,7 +16,7 @@ import {
   visibilityParams,
 } from "../parse/visibility.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
-import { escapeTeX } from "../sdk/tex.js";
+import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
 import type {
   ASTNode,
   ChartData,
@@ -149,6 +149,15 @@ export function composeDocument(
       ...baseCtx,
       resolveSection: sectionResolver(file),
       templateDir: entry.templateDir,
+      label: (id: string) => {
+        if (entry.refType === undefined) {
+          throw new Error(
+            `Component '${entry.def.meta.name}' does not declare a reference type (set meta.ref, or ref: in YAML) but asked for a label`,
+          );
+        }
+        return `${entry.refType}:${sanitizeLabelId(id)}`;
+      },
+      refTypes: template.refTypes,
       asset: createAssetResolver({ templateDir: entry.templateDir, workDir, cache: svgCache }),
     };
   }

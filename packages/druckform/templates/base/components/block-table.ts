@@ -1,8 +1,13 @@
-import { type BlockElement, type RenderCtx, sanitizeLabelId } from "@druckform/core";
+import type { BlockElement, RenderCtx } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({});
-export const meta = { name: "block:table", description: "Markdown table", acceptsChildren: false };
+export const meta = {
+  name: "block:table",
+  description: "Markdown table",
+  acceptsChildren: false,
+  ref: "tab",
+};
 export const preamble = [
   "\\usepackage{tabularx}",
   "\\usepackage{booktabs}",
@@ -93,7 +98,8 @@ function factor(widths: number[], i: number): number {
 }
 
 type TableElement = Extract<BlockElement, { kind: "table" }>;
-type Parts = { cols: string; header: string; body: string };
+/** `label` is the ready `\label{…}` of a table with an id, else "". */
+type Parts = { cols: string; header: string; body: string; label: string };
 
 function tableParts(element: TableElement, ctx: RenderCtx): Parts {
   const attrs = element.attrs;
@@ -112,13 +118,14 @@ function tableParts(element: TableElement, ctx: RenderCtx): Parts {
     .join("");
   const header = `${element.header.map((c) => `\\textbf{${c}}`).join(" & ")} \\\\`;
   const body = element.rows.map((r) => `${r.join(" & ")} \\\\`).join("\n");
-  return { cols, header, body };
+  const label = attrs.id !== undefined ? `\\label{${ctx.label(attrs.id)}}` : "";
+  return { cols, header, body, label };
 }
 
 const COMPACT = "\\small\\renewcommand{\\arraystretch}{0.85}";
 
 // Non-breaking form: usable inside boxes (minipage, pull quote, float).
-function fallbackTable(element: TableElement, { cols, header, body }: Parts): string {
+function fallbackTable(element: TableElement, { cols, header, body, label }: Parts): string {
   const attrs = element.attrs;
   const tabular = [
     `\\begin{tabularx}{\\linewidth}{${cols}}`,
@@ -136,7 +143,6 @@ function fallbackTable(element: TableElement, { cols, header, body }: Parts): st
   if (hasCaption) lines.push("\\par\\medskip\\noindent", "\\begin{minipage}{\\linewidth}");
   if (compact) lines.push(`${hasCaption ? "" : "\\noindent"}{${COMPACT}`);
   if (hasCaption) {
-    const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
     lines.push(`\\captionof{table}{${attrs.caption}}${label}`);
     // capt-of leaves the caption nearly touching \toprule; add a little air.
     lines.push("\\vspace{4pt}");
@@ -149,12 +155,11 @@ function fallbackTable(element: TableElement, { cols, header, body }: Parts): st
 
 // Page-breaking form: caption and label only in the first head, header row
 // repeated on every page, no rule where a page break falls.
-function longTable(element: TableElement, { cols, header, body }: Parts): string {
+function longTable(element: TableElement, { cols, header, body, label }: Parts): string {
   const attrs = element.attrs;
   const compact = attrs.classes.includes("compact") ? COMPACT : "";
   let caption = "";
   if (attrs.caption !== undefined) {
-    const label = attrs.id !== undefined ? `\\label{tab:${sanitizeLabelId(attrs.id)}}` : "";
     caption = `\\caption{${attrs.caption}}${label}\\\\\n`;
   }
   return [

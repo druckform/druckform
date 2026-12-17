@@ -16,6 +16,7 @@ import {
   escalateUnclosedFences,
   filterVisible,
   invalidAudienceDefaults,
+  isTodoDirective,
   stripEngineAttrs,
 } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
@@ -69,6 +70,25 @@ function paramFinding(
   }
 }
 
+/** The finding for a `ref` whose `kind` names no reference type of the template, or undefined. */
+function refTypeFinding(
+  name: string,
+  entry: ResolvedComponentEntry,
+  params: Record<string, string>,
+  resolved: ResolvedTemplate,
+  location: Pick<Finding, "file" | "line">,
+): Finding | undefined {
+  if (!isTodoDirective(name, resolved.components, "ref")) return undefined;
+  const kind = { ...entry.defaults, ...params }.kind ?? "fig";
+  if (resolved.refTypes.includes(kind)) return undefined;
+  return {
+    severity: "error",
+    component: name,
+    message: `Unknown reference type '${kind}'; known types: ${resolved.refTypes.join(", ")}`,
+    ...location,
+  };
+}
+
 /** Checks the inline directives of a text node the way the renderer resolves them. */
 function lintInline(
   node: Extract<ASTNode, { type: "text" }>,
@@ -97,7 +117,9 @@ function lintInline(
         ...location,
       });
     } else {
-      const found = paramFinding(meta.name, entry, meta.params, location);
+      const found =
+        paramFinding(meta.name, entry, meta.params, location) ??
+        refTypeFinding(meta.name, entry, meta.params, resolved, location);
       if (found) findings.push(found);
     }
     return true;

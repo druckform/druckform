@@ -4,6 +4,8 @@ import { escapeTeX, sanitizeLabelId } from "../../src/sdk/tex.js";
 import { renderComponent } from "../helpers/render-component.js";
 
 const FIGURE = path.resolve(import.meta.dirname, "../../templates/base/components/figure.ts");
+/** The label `figure` writes in a template where it declares the `fig` type. */
+const figCtx = { label: (id: string) => `fig:${sanitizeLabelId(id)}` };
 const REF = path.resolve(import.meta.dirname, "../../templates/base/components/ref.ts");
 
 describe("figure", () => {
@@ -22,7 +24,7 @@ describe("figure", () => {
   });
 
   it("emits a label only when an id is given", async () => {
-    const withId = await renderComponent(FIGURE, { caption: "C", id: "arch" });
+    const withId = await renderComponent(FIGURE, { caption: "C", id: "arch" }, { ctx: figCtx });
     expect(withId).toContain("\\label{fig:arch}");
     const without = await renderComponent(FIGURE, { caption: "C" });
     expect(without).not.toContain("\\label");
@@ -45,7 +47,7 @@ describe("ref", () => {
     // receives its bracket content already escaped by the inline renderer
     // (see tokens-to-latex.ts). Both must sanitise to the same fig: label.
     const id = "system_overview";
-    const figureOut = await renderComponent(FIGURE, { caption: "C", id });
+    const figureOut = await renderComponent(FIGURE, { caption: "C", id }, { ctx: figCtx });
     const refOut = await renderComponent(REF, {}, { children: escapeTeX(id) });
 
     const figureLabel = figureOut.match(/\\label\{(fig:[^}]+)\}/)?.[1];

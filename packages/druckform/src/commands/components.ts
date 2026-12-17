@@ -20,7 +20,7 @@ export async function componentsCommand(template: string, json: boolean): Promis
     schemaVersion: "1",
     template,
     components: Object.entries(resolved.components).map(
-      ([name, { def, defaults, sourcePath, description, example }]) => {
+      ([name, { def, defaults, sourcePath, description, example, refType }]) => {
         const source = (() => {
           try {
             return fs.readFileSync(sourcePath, "utf8");
@@ -45,6 +45,7 @@ export async function componentsCommand(template: string, json: boolean): Promis
           form: def.meta.form ?? "container",
           contractVersion: COMPONENT_CONTRACT_VERSION,
           defaults,
+          ...(refType !== undefined ? { ref: refType } : {}),
           ...(effectiveExample !== undefined ? { example: effectiveExample } : {}),
           ...(source !== undefined ? { source } : {}),
         };

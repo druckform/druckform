@@ -1,6 +1,7 @@
 import path from "node:path";
 import { loadComponent } from "../component/loader.js";
 import type {
+  ComponentDef,
   FrontmatterSpec,
   ResolvedComponentEntry,
   ResolvedTemplate,
@@ -17,6 +18,8 @@ interface ConcreteEntry {
   defaults: Record<string, string>;
   description?: string;
   example?: string;
+  /** The concrete entry this one replaced when a template overrode it with its own source. */
+  replaces?: ConcreteEntry;
 }
 
 interface AliasEntry {
@@ -68,6 +71,7 @@ function resolveAlias(
     defaults,
     ...(description !== undefined ? { description } : {}),
     ...(example !== undefined ? { example } : {}),
+    ...(cur.replaces ? { replaces: cur.replaces } : {}),
   };
 }
 
@@ -103,6 +107,29 @@ function resolveAliases(
   return out;
 }
 
+/** An entry loaded with its definition and the chain of definitions it replaced. */
+interface LoadedEntry {
+  def: ComponentDef;
+  refType?: string;
+  replaces?: ComponentDef;
+}
+
+/**
+ * Loads an entry's definition and, for an override, the definition it replaced.
+ * The reference type is the component's own `meta.ref`, else the replaced
+ * definition's effective type (which itself falls back down the chain).
+ */
+async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
+  const def = await loadComponent(entry.sourcePath, "");
+  const replaced = entry.replaces ? await loadEntry(entry.replaces) : undefined;
+  const refType = def.meta.ref ?? replaced?.refType;
+  return {
+    def,
+    ...(refType !== undefined ? { refType } : {}),
+    ...(replaced ? { replaces: replaced.def } : {}),
+  };
+}
+
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
@@ -118,6 +145,22 @@ export async function resolveTemplate(
   // entries are recorded as alias references and resolved only after the whole
   // chain is merged, so an alias follows a later override of its target.
   const mergedComponents = new Map<string, MergedEntry>();
+
+  /**
+   * The `replaces` field for a component about to be set under `compName` by the
+   * template in `dir`: the entry currently there, unless it came from that same
+   * template (a yaml entry over an auto-discovered file), which keeps what it replaced.
+   */
+  const replacedBy = (compName: string, dir: string): { replaces?: ConcreteEntry } => {
+    const existing = mergedComponents.get(compName);
+    if (!existing) return {};
+    const concrete =
+      existing.kind === "concrete"
+        ? existing
+        : resolveAlias(compName, existing, mergedComponents, name);
+    const replaced = concrete.templateDir === dir ? concrete.replaces : concrete;
+    return replaced ? { replaces: replaced } : {};
+  };
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -139,6 +182,7 @@ export async function resolveTemplate(
         sourcePath,
         templateDir: entry.dir,
         defaults: {},
+        ...replacedBy(name, entry.dir),
       });
     }
 
@@ -167,6 +211,7 @@ export async function resolveTemplate(
           sourcePath,
           templateDir: entry.dir,
           defaults: override.defaults ?? {},
+          ...replacedBy(compName, entry.dir),
           ...(override.description !== undefined ? { description: override.description } : {}),
           ...(override.example !== undefined ? { example: override.example } : {}),
         });
@@ -225,24 +270,35 @@ export async function resolveTemplate(
 
   // 3. Load all component defs
   const loaded = await Promise.all(
-    [...resolvedComponents.entries()].map(
-      async ([compName, { sourcePath, templateDir, defaults, description, example }]) => {
-        const def = await loadComponent(sourcePath, "");
-        const entry: ResolvedComponentEntry = {
-          def,
-          defaults,
-          sourcePath,
-          templateDir,
-          ...(description !== undefined ? { description } : {}),
-          ...(example !== undefined ? { example } : {}),
-        };
-        return [compName, entry] as const;
-      },
-    ),
+    [...resolvedComponents.entries()].map(async ([compName, concrete]) => {
+      const { sourcePath, templateDir, defaults, description, example } = concrete;
+      const { def, refType, replaces } = await loadEntry(concrete);
+      const entry: ResolvedComponentEntry = {
+        def,
+        defaults,
+        sourcePath,
+        templateDir,
+        ...(refType !== undefined ? { refType } : {}),
+        ...(replaces ? { replaces } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(example !== undefined ? { example } : {}),
+      };
+      return [compName, entry] as const;
+    }),
   );
   // Built from the awaited array, so the order is the merge order and not the
   // order in which files happen to finish loading.
   const components: Record<string, ResolvedComponentEntry> = Object.fromEntries(loaded);
+
+  // fig, tab and section are the engine's own: headings and tables write them.
+  const refTypes = [
+    ...new Set([
+      "fig",
+      "tab",
+      "section",
+      ...Object.values(components).flatMap((c) => (c.refType !== undefined ? [c.refType] : [])),
+    ]),
+  ].sort();
 
   const leafEntry = allTemplates.get(name);
   if (!leafEntry) throw new Error(`Template not found: ${name}`);
@@ -257,6 +313,7 @@ export async function resolveTemplate(
     ...(mergedStyle ? { style: mergedStyle } : {}),
     ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),
     components,
+    refTypes,
   };
 }
 

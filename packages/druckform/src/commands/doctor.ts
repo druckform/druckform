@@ -20,6 +20,7 @@ interface DeclYaml {
   name: string;
   params?: Record<string, { type?: string }>;
   slots?: { children?: boolean };
+  ref?: string;
   emits?: string;
 }
 
@@ -85,6 +86,7 @@ function checkDeclarativeSlots(resolved: ResolvedTemplate, findings: Finding[]):
       const ok =
         params.has(slot) ||
         (slot === "children" && acceptsChildren) ||
+        (slot === "label" && spec.ref !== undefined && params.has("id")) ||
         slot.startsWith("fm.") ||
         (name === "document" && DOCUMENT_SLOTS.has(slot));
       if (!ok) {
@@ -162,6 +164,8 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     templateDir: entry.templateDir,
     asset: (ref) => path.join(entry.templateDir, ref),
     resolveSection: () => undefined,
+    label: (id) => `probe:${id}`,
+    refTypes: resolved.refTypes,
     glossary: emptyGlossaryView(),
   };
   const layout: DocumentLayout = {

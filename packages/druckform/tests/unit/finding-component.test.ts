@@ -1,5 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { sanitizeLabelId } from "../../src/sdk/tex.js";
 import { renderComponent } from "../helpers/render-component.js";
 
 const dir = path.resolve(import.meta.dirname, "../../templates/consulting/components");
@@ -54,7 +55,11 @@ describe("finding", () => {
   // The figure/ref bug: one side emitted the id raw while the other received it
   // escaped, so the label and the reference disagreed and the PDF said "??".
   it("produces a label byte-identical to what ref{kind=finding} references", async () => {
-    const out = await renderComponent(at("finding.ts"), { ...base, id: "acme_prod_2026" });
+    const out = await renderComponent(
+      at("finding.ts"),
+      { ...base, id: "acme_prod_2026" },
+      { ctx: { label: (id) => `finding:${sanitizeLabelId(id)}` } },
+    );
     const ref = await renderComponent(REF, { kind: "finding" }, { children: "acme_prod_2026" });
     const label = out.match(/\\label\{(finding:[^}]*)\}/)?.[1];
     const target = ref.match(/\\ref\{(finding:[^}]*)\}/)?.[1];

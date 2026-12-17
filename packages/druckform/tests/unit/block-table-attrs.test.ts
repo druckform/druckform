@@ -10,6 +10,7 @@ const baseCtx = {
   token: (n: string) => `\\${n}`,
   style: { colors: {}, fonts: {}, spacing: {} },
   frontmatter: {} as Record<string, string>,
+  label: (id: string) => `tab:${sanitizeLabelId(id)}`,
 };
 type Table = Extract<BlockElement, { kind: "table" }>;
 const table = (over: Partial<Table> = {}): BlockElement => ({

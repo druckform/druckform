@@ -3,7 +3,7 @@ import type { ZodObject, ZodRawShape } from "zod";
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
 /** Bump when the component authoring contract changes shape. */
-export const COMPONENT_CONTRACT_VERSION = "2";
+export const COMPONENT_CONTRACT_VERSION = "3";
 
 export interface Finding {
   severity: "error" | "warning";
@@ -36,6 +36,8 @@ export interface ComponentsContract {
     form: "inline" | "leaf" | "container"; // directive form the component fires in
     contractVersion: string;
     example?: string;
+    /** Reference type of the labels this component writes, e.g. "finding" (`ref:` / `meta.ref`). */
+    ref?: string;
     source?: string; // raw component source text
     /** Param defaults this registration applies, e.g. an alias like `note: { extends: base.callout, defaults: { variant: info } }`. */
     defaults: Record<string, string>;
@@ -180,6 +182,13 @@ export interface RenderCtx {
    * label, relative to the file being rendered. Returns undefined when it does not resolve.
    */
   resolveSection(target: string): string | undefined;
+  /**
+   * The LaTeX label for `id`, namespaced by this component's reference type
+   * (`<type>:<sanitised id>`). Throws when the component declares no reference type.
+   */
+  label(id: string): string;
+  /** Reference types a `:ref` may name in this template, alphabetically. */
+  refTypes: readonly string[];
   /** For an inline directive: its raw, unrendered `[content]` (`""` when absent). */
   directiveContent?: string;
   /** Glossary terms used and defined in this render; one instance per render. */
@@ -318,6 +327,11 @@ export interface ComponentMeta {
    * (the base `code` component). Its own `render` is not called for `::code`.
    */
   codeData?: boolean;
+  /**
+   * Reference type of the labels this component writes (`ctx.label`), e.g. "fig".
+   * `:ref[id]{kind=<type>}` points at them.
+   */
+  ref?: string;
 }
 
 export interface ComponentDef {
@@ -375,6 +389,10 @@ export interface ResolvedComponentEntry {
   description?: string;
   /** Registration override for meta.example, e.g. an alias's own copy-pasteable snippet. */
   example?: string;
+  /** Effective reference type: the component's own `meta.ref`, else that of the definition it replaces. */
+  refType?: string;
+  /** The definition this component replaced when a template overrode it with its own `source`. */
+  replaces?: ComponentDef;
 }
 
 export interface ResolvedTemplate {
@@ -387,6 +405,8 @@ export interface ResolvedTemplate {
   /** Frontmatter schema merged down the extends chain (root → leaf). */
   frontmatter?: FrontmatterSpec;
   components: Record<string, ResolvedComponentEntry>;
+  /** Every component's `refType`, plus the engine's own `fig`, `tab` and `section`; alphabetical. */
+  refTypes: string[];
 }
 
 // ── AST ─────────────────────────────────────────────────────────────────────

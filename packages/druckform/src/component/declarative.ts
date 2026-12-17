@@ -22,6 +22,8 @@ interface DeclarativeComponentYaml {
   requiredTokens?: string[];
   example?: string;
   form?: "inline" | "leaf" | "container";
+  /** Reference type of the labels this component writes; enables the `{{label}}` slot. */
+  ref?: string;
 }
 
 export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
@@ -87,6 +89,12 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
       }
     }
 
+    // Label slot: the component's own label for its `id` param (raw, already sanitised).
+    if (spec.ref !== undefined) {
+      const id = (validated as Record<string, string | undefined>).id;
+      if (id !== undefined) output = output.replaceAll("{{label}}", ctx.label(id));
+    }
+
     // Replace children slot
     if (acceptsChildren) {
       output = output.replaceAll("{{children}}", children);
@@ -115,6 +123,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
       description: spec.description,
       acceptsChildren,
       form: spec.form ?? "container",
+      ...(spec.ref !== undefined ? { ref: spec.ref } : {}),
       ...(spec.example !== undefined ? { example: spec.example } : {}),
       requiredTokens: [...requiredTokens],
     },
