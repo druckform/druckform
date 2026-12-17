@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
 import type { Finding, FrontmatterValue } from "../sdk/types.js";
 import { FRONTMATTER_SCHEMA } from "./frontmatter.js";
+import { type YAMLException, loadYaml } from "./yaml.js";
 
 export interface GlossaryDefinition {
   definition: string;
@@ -66,9 +66,9 @@ export function loadGlossary(
 
     let parsed: unknown;
     try {
-      parsed = yaml.load(text, { schema: FRONTMATTER_SCHEMA });
+      parsed = loadYaml(text, { schema: FRONTMATTER_SCHEMA });
     } catch (e) {
-      const ye = e as yaml.YAMLException;
+      const ye = e as YAMLException;
       err(
         `glossary file ${p} is not valid YAML: ${ye.reason ?? ye.message}`,
         ye.mark ? ye.mark.line + 1 : undefined,

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { Ajv } from "ajv";
-import yaml from "js-yaml";
+import { loadYaml } from "../parse/yaml.js";
 import type { StyleConfig } from "../sdk/types.js";
 
 // Schema is inlined (not read from schemas/style-v1.json) to avoid import.meta.url
@@ -99,7 +99,7 @@ const validate = ajv.compile(STYLE_SCHEMA);
 
 export function loadStyle(stylePath: string): StyleConfig {
   const raw = fs.readFileSync(stylePath, "utf8");
-  const data = yaml.load(raw);
+  const data = loadYaml(raw);
   if (!validate(data)) {
     const errors = validate.errors?.map((e) => `${e.instancePath} ${e.message}`).join("; ");
     throw new Error(`Invalid style.yaml: ${errors}`);
