@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DiagramError } from "../diagram/diagram-error.js";
 import { prerenderDiagrams } from "../diagram/pre-render.js";
-import { ThemeFileError } from "../diagram/theme-file.js";
 import type { DiagramThemeDirs } from "../diagram/types.js";
 import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
@@ -96,14 +96,14 @@ async function renderToFileInner(
     try {
       diagramMap = await prerenderDiagrams(visibleDoc, styleConfig, workDir, themeDirs);
     } catch (err) {
-      if (!(err instanceof ThemeFileError)) throw err;
+      if (!(err instanceof DiagramError)) throw err;
       return {
         schemaVersion: "1",
         status: "error",
         pdf: null,
         error: {
           summary: err.message,
-          findings: [{ severity: "error", component: "style", message: err.message }],
+          findings: [{ severity: "error", component: err.component, message: err.message }],
         },
       };
     }

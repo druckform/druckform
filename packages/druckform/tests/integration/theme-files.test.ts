@@ -11,6 +11,7 @@ vi.mock("node:child_process", async (importActual) => ({
 }));
 
 import { spawnSync } from "node:child_process";
+import { previewComponentCommand } from "../../src/commands/preview-component.js";
 import { renderCommand } from "../../src/commands/render.js";
 import type { RenderContract } from "../../src/sdk/types.js";
 import { run } from "../helpers/run-command.js";
@@ -19,21 +20,25 @@ import { writeFiles } from "../helpers/temp-kit.js";
 const OK = { status: 0, stdout: "", stderr: "" };
 let root: string;
 let missingTool: string | undefined;
+let brokenSvg = false;
 beforeEach(() => {
   Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "druckform-theme-")));
   missingTool = undefined;
+  brokenSvg = false;
   vi.mocked(spawnSync).mockImplementation(((cmd: string, args: string[]) => {
     if (cmd === missingTool) {
       return { status: null, error: Object.assign(new Error("x"), { code: "ENOENT" }) };
     }
-    if (cmd === "mmdc") fs.writeFileSync(args[args.indexOf("-o") + 1] as string, "<svg/>");
+    if (cmd === "mmdc") {
+      const text = fs.readFileSync(args[args.indexOf("-i") + 1] as string, "utf8");
+      if (text.includes("BROKEN")) return { ...OK, status: 1, stderr: "Parse error" };
+      fs.writeFileSync(args[args.indexOf("-o") + 1] as string, "<svg/>");
+    }
+    if (cmd === "rsvg-convert" && brokenSvg) return { ...OK, status: 1, stderr: "Bad SVG" };
     if (cmd === "java") {
-      // Like PlantUML: a problem in the included skin or the diagram fails the run.
       const text = fs.readFileSync(args.at(-1) as string, "utf8");
-      const skin = /^!include (.*)$/m.exec(text)?.[1];
-      const all = text + (skin ? fs.readFileSync(skin, "utf8") : "");
-      if (all.includes("BROKEN")) return { ...OK, status: 200, stderr: "Syntax Error?" };
+      if (text.includes("BROKEN")) return { ...OK, status: 200, stderr: "Syntax Error?" };
     }
     return OK;
   }) as never);
@@ -56,10 +61,14 @@ function render(style?: string, text = DIAGRAMS) {
   );
 }
 
-function expectStyleError(result: { out: RenderContract; code: number }, message: RegExp | string) {
+function expectError(
+  result: { out: RenderContract; code: number },
+  component: string,
+  message: string,
+) {
   expect(result).toMatchObject({ code: 1, out: { status: "error", pdf: null } });
   expect(result.out.error?.findings).toEqual([
-    { severity: "error", component: "style", message: expect.stringMatching(message) },
+    { severity: "error", component, message: expect.stringMatching(message) },
   ]);
   expect(result.out.error?.summary).toBe(result.out.error?.findings[0]?.message);
 }
@@ -89,46 +98,68 @@ describe.each([
   ])("that is missing is a finding, named by %s", async (_source, files, viaOption = false) => {
     writeFiles(root, files);
     const result = await render(viaOption ? option() : undefined);
-    expectStyleError(result, `'${theme()}' does not exist`);
+    expectError(result, "style", `'${theme()}' does not exist`);
   });
 
   it("that is a folder is a finding", async () => {
     writeFiles(root, { "p/style.yaml": style, "p/theme.file/x": "" });
-    expectStyleError(await render(option()), `'${theme()}' cannot be read`);
+    expectError(await render(option()), "style", `'${theme()}' cannot be read`);
   });
 
   it("outside the style's folder is a finding", async () => {
     writeFiles(root, { "p/style.yaml": style.replace("theme.file", "../theme.file") });
-    expectStyleError(await render(option()), "\\.\\./theme\\.file");
+    expectError(await render(option()), "style", "\\.\\./theme\\.file");
   });
 });
 
-describe("an invalid theme file", () => {
-  it.each(["{", "[]", "null", '"x"'])("for mermaid, %s, is a finding", async (text) => {
+describe("an invalid theme file for mermaid", () => {
+  it.each(["{", "[]", "null", '"x"'])("%s is a finding", async (text) => {
     writeFiles(root, { "p/style.yaml": MERMAID, "p/theme.file": text });
     const result = await render(path.join(root, "p/style.yaml"));
-    expectStyleError(result, `'${path.join(root, "p/theme.file")}' is not valid`);
-  });
-
-  it("for plantuml is a finding", async () => {
-    writeFiles(root, { "p/style.yaml": PLANTUML, "p/theme.file": "BROKEN" });
-    const result = await render(path.join(root, "p/style.yaml"));
-    expectStyleError(result, `'${path.join(root, "p/theme.file")}' is not valid: Syntax Error`);
+    expectError(result, "style", `'${path.join(root, "p/theme.file")}' is not valid`);
   });
 });
 
-describe("other errors are still thrown", () => {
-  beforeEach(() => {
-    writeFiles(root, { "p/style.yaml": PLANTUML, "p/theme.file": "skinparam x y\n" });
-  });
+describe("a diagram that cannot be rendered is a finding", () => {
+  const fence = (language: string, text = "x") => `\`\`\`${language}\n${text}\n\`\`\`\n`;
 
-  it.each(["mmdc", "java", "rsvg-convert"])("a missing %s", async (tool) => {
+  it.each([
+    ["mermaid", "mmdc"],
+    ["mermaid", "rsvg-convert"],
+    ["plantuml", "java"],
+    ["plantuml", "rsvg-convert"],
+  ])("%s without %s", async (language, tool) => {
     missingTool = tool;
-    await expect(render(path.join(root, "p/style.yaml"))).rejects.toThrow(/not found — install it/);
+    const result = await render(undefined, fence(language));
+    expectError(result, language, `^'${tool}.*' not found — install it`);
   });
 
-  it("a mistake in the diagram itself", async () => {
-    const result = render(path.join(root, "p/style.yaml"), "```plantuml\nBROKEN\n```\n");
-    await expect(result).rejects.toThrow("PlantUML rendering failed: Syntax Error?");
+  it.each([
+    ["mermaid", "^mermaid rendering failed: Parse error$"],
+    ["plantuml", "^PlantUML rendering failed: Syntax Error\\?$"],
+  ])("%s with a mistake in it", async (language, message) => {
+    expectError(await render(undefined, fence(language, "BROKEN")), language, message);
+  });
+
+  it.each(["mermaid", "plantuml"])("%s whose SVG cannot be converted", async (language) => {
+    brokenSvg = true;
+    const result = await render(undefined, fence(language));
+    expectError(result, language, "^SVG→PDF conversion failed: Bad SVG$");
+  });
+
+  it("in preview-component", async () => {
+    const result = await run<RenderContract>(() =>
+      previewComponentCommand(
+        "base",
+        "infobox",
+        '{"title":"x"}',
+        fence("plantuml", "BROKEN"),
+        undefined,
+        path.join(root, "out.pdf"),
+        true,
+        false,
+      ),
+    );
+    expectError(result, "plantuml", "^PlantUML rendering failed: ");
   });
 });

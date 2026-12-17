@@ -3,20 +3,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { missingToolError } from "../engine/tool-error.js";
 import type { StyleConfig } from "../sdk/types.js";
-import { invalidThemeFile, readThemeFile } from "./theme-file.js";
+import { DiagramError } from "./diagram-error.js";
+import { readThemeFile } from "./theme-file.js";
 
 const THEME_KEY = "diagrams.mermaid.themeVariablesRef";
 
 function loadThemeVariables(dir: string, ref: string): Record<string, string> {
   const { file, text } = readThemeFile(dir, ref, THEME_KEY);
+  const invalid = (reason: string) =>
+    new DiagramError("style", `${THEME_KEY}: the theme file '${file}' is not valid: ${reason}`);
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch (err) {
-    throw invalidThemeFile(file, THEME_KEY, (err as Error).message);
+    throw invalid((err as Error).message);
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw invalidThemeFile(file, THEME_KEY, "it must be a JSON object.");
+    throw invalid("it must be a JSON object.");
   }
   return data as Record<string, string>;
 }

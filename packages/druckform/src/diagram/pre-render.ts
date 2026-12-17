@@ -1,4 +1,5 @@
 import type { ParsedDocument, StyleConfig } from "../sdk/types.js";
+import { DiagramError } from "./diagram-error.js";
 import { parseMaxHeightFraction } from "./fence-info.js";
 import { renderMermaid } from "./mermaid.js";
 import { renderPlantUML } from "./plantuml.js";
@@ -6,6 +7,16 @@ import type { DiagramThemeDirs } from "./types.js";
 
 const MERMAID_FENCE = /^```mermaid( [^\n]*)?\n([\s\S]*?)```$/m;
 const PLANTUML_FENCE = /^```plantuml( [^\n]*)?\n([\s\S]*?)```$/m;
+
+/** Runs `render`; any failure becomes a `DiagramError` of this diagram language. */
+function attempt(language: "mermaid" | "plantuml", render: () => string): string {
+  try {
+    return render();
+  } catch (err) {
+    if (err instanceof DiagramError) throw err;
+    throw new DiagramError(language, err instanceof Error ? err.message : String(err));
+  }
+}
 
 /**
  * Finds fenced diagram blocks in text nodes, renders them to PDF files,
@@ -28,12 +39,8 @@ export async function prerenderDiagrams(
       const maxHeight = parseMaxHeightFraction(match[1]);
       const content = match[2] ?? "";
       if (!results.has(fence)) {
-        const pdfPath = renderMermaid(
-          content,
-          styleConfig,
-          workDir,
-          mermaidIdx++,
-          themeDirs?.mermaid,
+        const pdfPath = attempt("mermaid", () =>
+          renderMermaid(content, styleConfig, workDir, mermaidIdx++, themeDirs?.mermaid),
         );
         results.set(fence, { pdfPath, ...(maxHeight ? { maxHeight } : {}) });
       }
@@ -43,12 +50,8 @@ export async function prerenderDiagrams(
       const maxHeight = parseMaxHeightFraction(match[1]);
       const content = match[2] ?? "";
       if (!results.has(fence)) {
-        const pdfPath = renderPlantUML(
-          content,
-          styleConfig,
-          workDir,
-          plantumlIdx++,
-          themeDirs?.plantuml,
+        const pdfPath = attempt("plantuml", () =>
+          renderPlantUML(content, styleConfig, workDir, plantumlIdx++, themeDirs?.plantuml),
         );
         results.set(fence, { pdfPath, ...(maxHeight ? { maxHeight } : {}) });
       }
