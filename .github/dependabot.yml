@@ -8,6 +8,12 @@ updates:
       # Types must match the lowest supported Node (engines: >=22).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # tsup generates our .d.ts with a compiler API TypeScript 7 dropped.
+      - dependency-name: "typescript"
+        versions: [">=7"]
+      # Changesets 3 needs pnpm >= 10; publishing is pinned to pnpm 9.13.2 (see release.yml).
+      - dependency-name: "@changesets/cli"
+        versions: [">=3"]
     groups:
       dev-tooling:
         patterns: ["turbo", "@biomejs/*", "@changesets/*", "typescript", "tsup", "vitest", "*vitest*"]
