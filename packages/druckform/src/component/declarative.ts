@@ -1,7 +1,7 @@
 import fs from "node:fs";
-import yaml from "js-yaml";
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
+import { loadYaml } from "../parse/yaml.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { ComponentDef, RenderCtx } from "../sdk/types.js";
 
@@ -26,7 +26,7 @@ interface DeclarativeComponentYaml {
 
 export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
   const raw_yaml = fs.readFileSync(yamlPath, "utf8");
-  const spec = yaml.load(raw_yaml) as DeclarativeComponentYaml;
+  const spec = loadYaml(raw_yaml) as DeclarativeComponentYaml;
 
   // Build Zod schema from param specs
   const shape: Record<string, z.ZodTypeAny> = {};

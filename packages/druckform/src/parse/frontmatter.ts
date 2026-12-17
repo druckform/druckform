@@ -1,6 +1,7 @@
-import yaml from "js-yaml";
+import { FAILSAFE_SCHEMA, boolCoreTag, nullCoreTag } from "js-yaml";
 import type { Finding, FrontmatterSpec, FrontmatterValue } from "../sdk/types.js";
 import { DocumentError } from "./document-error.js";
+import { YAMLException, loadYaml } from "./yaml.js";
 
 /** Returns an error finding for each required frontmatter key that is missing. */
 export function validateFrontmatter(
@@ -59,11 +60,7 @@ export function applyFrontmatterDataDefaults(
 // FAILSAFE keeps every scalar a string; the null and bool resolvers are added
 // back as implicit types, which js-yaml applies to plain (unquoted) scalars
 // only, so quoted values stay exactly as written.
-// (@types/js-yaml omits the runtime `types` export, hence the cast.)
-const yamlTypes = (yaml as unknown as { types: Record<"null" | "bool", yaml.Type> }).types;
-export const FRONTMATTER_SCHEMA = yaml.FAILSAFE_SCHEMA.extend({
-  implicit: [yamlTypes.null, yamlTypes.bool],
-});
+export const FRONTMATTER_SCHEMA = FAILSAFE_SCHEMA.withTags(nullCoreTag, boolCoreTag);
 
 // Normalises a parsed tree: booleans to "true"/"false", nulls removed
 // (undefined). Everything else stays the string as written.
@@ -101,9 +98,9 @@ export function extractFrontmatter(
   if (bodyStart === 0) return { frontmatter: {}, frontmatterData: {}, bodyStart: 0 };
   let parsed: unknown;
   try {
-    parsed = yaml.load(lines.slice(1, bodyStart - 1).join("\n"), { schema: FRONTMATTER_SCHEMA });
+    parsed = loadYaml(lines.slice(1, bodyStart - 1).join("\n"), { schema: FRONTMATTER_SCHEMA });
   } catch (e) {
-    if (!(e instanceof yaml.YAMLException)) throw e;
+    if (!(e instanceof YAMLException)) throw e;
     // The YAML text starts at index 1 (after the opening `---`).
     const idx = (e.mark?.line ?? 0) + 1;
     const line = where.srcLine ? where.srcLine(idx) : idx + 1;

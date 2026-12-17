@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { ENGINE_ATTRS, assertValidAudience } from "../parse/visibility.js";
+import { loadYaml } from "../parse/yaml.js";
 import type {
   DocumentLayout,
   Finding,
@@ -76,7 +76,7 @@ function checkDeclarativeSlots(resolved: ResolvedTemplate, findings: Finding[]):
   for (const [name, entry] of Object.entries(resolved.components)) {
     const ext = entry.sourcePath.toLowerCase();
     if (!ext.endsWith(".yaml") && !ext.endsWith(".yml")) continue;
-    const spec = yaml.load(fs.readFileSync(entry.sourcePath, "utf8")) as DeclYaml;
+    const spec = loadYaml(fs.readFileSync(entry.sourcePath, "utf8")) as DeclYaml;
     const emits = spec.emits ?? "";
     const params = new Set(Object.keys(spec.params ?? {}));
     const acceptsChildren = spec.slots?.children === true;

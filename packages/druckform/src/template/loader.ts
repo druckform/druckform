@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
+import { loadYaml } from "../parse/yaml.js";
 import type { TemplateConfig } from "../sdk/types.js";
 
 export interface TemplateEntry {
@@ -33,7 +33,7 @@ export function loadAllTemplates(bundledDir: string, userDir?: string): Map<stri
       if (!fs.existsSync(configPath)) continue;
 
       const raw = fs.readFileSync(configPath, "utf8");
-      const config = yaml.load(raw) as TemplateConfig;
+      const config = loadYaml(raw) as TemplateConfig;
       for (const [compName, spec] of Object.entries(config.components ?? {})) {
         if (compName.startsWith("block:") && spec === null) {
           throw new Error(

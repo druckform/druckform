@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
+import { loadYaml } from "../parse/yaml.js";
 import type { TemplateEntry } from "./loader.js";
 
 // Derived component name → absolute source path, for files under `<dir>/components/`
@@ -26,7 +26,7 @@ export function discoverComponents(entry: TemplateEntry): Map<string, string> {
 
     let name: string | null = null;
     if (file.endsWith(".component.yaml") || file.endsWith(".yaml") || file.endsWith(".yml")) {
-      const parsed = yaml.load(fs.readFileSync(abs, "utf8")) as { name?: string } | null;
+      const parsed = loadYaml(fs.readFileSync(abs, "utf8")) as { name?: string } | null;
       name = parsed?.name ?? null;
     } else if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".mjs")) {
       name = file.replace(/\.[^.]+$/, ""); // filename stem (convention: stem === meta.name)
