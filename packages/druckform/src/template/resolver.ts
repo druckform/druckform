@@ -224,12 +224,11 @@ export async function resolveTemplate(
   const resolvedComponents = resolveAliases(mergedComponents, name);
 
   // 3. Load all component defs
-  const components: Record<string, ResolvedComponentEntry> = {};
-  await Promise.all(
+  const loaded = await Promise.all(
     [...resolvedComponents.entries()].map(
       async ([compName, { sourcePath, templateDir, defaults, description, example }]) => {
         const def = await loadComponent(sourcePath, "");
-        components[compName] = {
+        const entry: ResolvedComponentEntry = {
           def,
           defaults,
           sourcePath,
@@ -237,9 +236,13 @@ export async function resolveTemplate(
           ...(description !== undefined ? { description } : {}),
           ...(example !== undefined ? { example } : {}),
         };
+        return [compName, entry] as const;
       },
     ),
   );
+  // Built from the awaited array, so the order is the merge order and not the
+  // order in which files happen to finish loading.
+  const components: Record<string, ResolvedComponentEntry> = Object.fromEntries(loaded);
 
   const leafEntry = allTemplates.get(name);
   if (!leafEntry) throw new Error(`Template not found: ${name}`);

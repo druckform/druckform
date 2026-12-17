@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as componentLoader from "../../src/component/loader.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -211,5 +212,30 @@ describe("aliases follow the effective parent", () => {
     expect(resolved.components.infobox?.sourcePath).toBe(base.components.callout?.sourcePath);
     expect(resolved.components.infobox?.defaults).toEqual({ variant: "info", accent: "warning" });
     expect(resolved.components.restated?.sourcePath).toBe(base.components.callout?.sourcePath);
+  });
+});
+
+describe("component order", () => {
+  const BUNDLED = path.resolve(import.meta.dirname, "../../templates");
+  const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+  it("follows the merge order even when the first component loads last", async () => {
+    const all = loadAllTemplates(BUNDLED, FIXTURES);
+    const expected = Object.keys((await resolveTemplate("base", all)).components);
+    const real = componentLoader.loadComponent;
+    const spy = vi.spyOn(componentLoader, "loadComponent");
+    let first = true;
+    spy.mockImplementation(async (...args) => {
+      const slow = first;
+      first = false;
+      if (slow) await new Promise((r) => setTimeout(r, 50));
+      return real(...args);
+    });
+    try {
+      const resolved = await resolveTemplate("base", all);
+      expect(Object.keys(resolved.components)).toEqual(expected);
+      expect(first).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
