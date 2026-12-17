@@ -59,14 +59,14 @@ describe("compareDefs", () => {
       /'x' only accepts 'low', 'high'/,
     ],
   ])("reports %s once", (_case, original, override, message) => {
-    const messages = compareDefs(original, override);
+    const messages = compareDefs("x", original, override);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatch(message);
   });
 
   it("reports every difference", () => {
     const original = def({ title: text, severity: level });
-    expect(compareDefs(original, def({}, "inline"))).toHaveLength(3);
+    expect(compareDefs("x", original, def({}, "inline"))).toHaveLength(3);
   });
 
   it.each<[string, ComponentDef, ComponentDef]>([
@@ -82,19 +82,19 @@ describe("compareDefs", () => {
     ],
     ["the default form written out", def({}), def({}, "container")],
   ])("accepts %s", (_case, original, override) => {
-    expect(compareDefs(original, override)).toEqual([]);
+    expect(compareDefs("x", original, override)).toEqual([]);
   });
 
   it("accepts a required param that the registration's defaults fill", () => {
     const original = def({ id: text.optional() });
     const defaults = { id: "a", tone: "b" };
-    expect(compareDefs(original, def({ id: text, tone: text }), { defaults })).toEqual([]);
+    expect(compareDefs("x", original, def({ id: text, tone: text }), { defaults })).toEqual([]);
   });
 });
 
 describe("compareDefs: what a param accepts", () => {
   const compare = (original: ZodType, override: ZodType) =>
-    compareDefs(def({ x: original }), def({ x: override }));
+    compareDefs("x", def({ x: original }), def({ x: override }));
 
   it.each<[string, ZodType, ZodType, RegExp]>([
     ["text → number", text, num, /'x' expects a number and rejects 'druckform sample'/],
@@ -184,18 +184,17 @@ describe("compareDefs: children", () => {
   const leaf = { acceptsChildren: false };
 
   it("reports an override that drops the content", () => {
-    const messages = compareDefs(def({}), def({}, undefined, leaf));
+    const messages = compareDefs("x", def({}), def({}, undefined, leaf));
     expect(messages).toEqual([expect.stringMatching(/does not accept content/)]);
   });
 
   it("accepts an override that newly takes content, or neither does", () => {
-    expect(compareDefs(def({}, undefined, leaf), def({}))).toEqual([]);
-    expect(compareDefs(def({}, undefined, leaf), def({}, undefined, leaf))).toEqual([]);
+    expect(compareDefs("x", def({}, undefined, leaf), def({}))).toEqual([]);
+    expect(compareDefs("x", def({}, undefined, leaf), def({}, undefined, leaf))).toEqual([]);
   });
 
   it("ignores the flag for the document shell, whose body is not passed as children", () => {
-    const shell = def({}, undefined, { name: "document" });
-    expect(compareDefs(shell, def({}, undefined, { name: "document", ...leaf }))).toEqual([]);
+    expect(compareDefs("document", def({}), def({}, undefined, leaf))).toEqual([]);
   });
 });
 
@@ -203,13 +202,13 @@ describe("compareDefs: params an alias sets", () => {
   const original = def({ variant: level.default("low"), accent: text.optional() });
 
   it("does not report them as missing, but the others", () => {
-    expect(compareDefs(original, def({}), { aliasDefaults: { variant: "low" } })).toEqual([
+    expect(compareDefs("x", original, def({}), { aliasDefaults: { variant: "low" } })).toEqual([
       expect.stringContaining("missing param 'accent'"),
     ]);
   });
 
   it("a default of a component that is no alias does not excuse a missing param", () => {
-    expect(compareDefs(original, def({}), { defaults: { variant: "low" } })).toHaveLength(2);
+    expect(compareDefs("x", original, def({}), { defaults: { variant: "low" } })).toHaveLength(2);
   });
 });
 
@@ -218,8 +217,8 @@ describe("compareDefs: required params", () => {
     ["a fallback", text.catch("a")],
     ["a preprocess step that fills it", z.preprocess((v) => v ?? "a", text)],
   ])("accepts %s although JSON Schema calls the param required", (_case, param) => {
-    expect(compareDefs(def({ id: text.optional() }), def({ id: param }))).toEqual([]);
-    expect(compareDefs(def({}), def({ id: param }))).toEqual([]);
+    expect(compareDefs("x", def({ id: text.optional() }), def({ id: param }))).toEqual([]);
+    expect(compareDefs("x", def({}), def({ id: param }))).toEqual([]);
   });
 });
 
@@ -235,54 +234,75 @@ describe("compareDefs: schemas that are not plain objects", () => {
 
   it("compares the input of a transformed object", () => {
     const original = withSchema(full.transform(same));
-    expect(compareDefs(original, withSchema(full.transform(same)))).toEqual([]);
-    expect(compareDefs(original, withSchema(onlyId.transform(same)))).toEqual([
+    expect(compareDefs("x", original, withSchema(full.transform(same)))).toEqual([]);
+    expect(compareDefs("x", original, withSchema(onlyId.transform(same)))).toEqual([
       "missing param 'title'",
     ]);
     const narrower = withSchema(z.object({ id: num, title: text }).transform(same));
-    expect(compareDefs(original, narrower)).toEqual([expect.stringMatching(/'id' expects a num/)]);
+    expect(compareDefs("x", original, narrower)).toEqual([
+      expect.stringMatching(/'id' expects a num/),
+    ]);
   });
 
-  it("compares names where only JSON Schema lists the params", () => {
-    const lazy = (schema: ZodType) => withSchema(z.lazy(() => schema));
-    expect(compareDefs(lazy(full), lazy(onlyId))).toEqual(["missing param 'title'"]);
-    expect(compareDefs(lazy(onlyId), lazy(full))).toEqual([
-      expect.stringMatching(/'title' is required/),
+  it("compares a read-only object", () => {
+    const tone = z.string().catch("plain");
+    const filled = z.preprocess((v) => v ?? "plain", text);
+    for (const extra of [{ tone }, { tone: filled }]) {
+      const override = withSchema(full.extend(extra).readonly());
+      expect(compareDefs("x", withSchema(full.readonly()), override)).toEqual([]);
+    }
+    expect(compareDefs("x", withSchema(full), withSchema(onlyId.readonly()))).toEqual([
+      "missing param 'title'",
     ]);
-    expect(compareDefs(lazy(full), lazy(full))).toEqual([]);
   });
 
   it.each<[string, ZodType]>([
     ["a preprocessed object", z.preprocess(same, onlyId)],
+    ["a read-only preprocessed object", z.preprocess(same, onlyId).readonly()],
+    ["a lazy object", z.lazy(() => onlyId)],
+    ["an object with a fallback", onlyId.catch({ id: "a" })],
+    ["an intersection", onlyId.and(z.object({ other: text }))],
     ["a union", z.union([onlyId, z.object({ other: text })])],
-  ])("does not guess about the params of %s", (_case, schema) => {
-    expect(compareDefs(def({ id: text, title: text }), withSchema(schema))).toEqual([]);
-    expect(compareDefs(withSchema(schema), def({ more: text }))).toEqual([]);
+  ])("reports no params of %s, but lost content", (_case, schema) => {
+    const wrapped = withSchema(schema);
+    expect(compareDefs("x", def({ id: text, title: text }), wrapped)).toEqual([]);
+    expect(compareDefs("x", wrapped, def({ more: text }))).toEqual([]);
+    const leaf = { ...wrapped, meta: { ...wrapped.meta, acceptsChildren: false } };
+    expect(compareDefs("x", def({ title: text }), leaf)).toEqual([
+      expect.stringMatching(/does not accept content/),
+    ]);
   });
 
   it("does not report a param that a loose object still receives", () => {
-    expect(compareDefs(withSchema(full), withSchema(z.looseObject({ id: text })))).toEqual([]);
+    expect(compareDefs("x", withSchema(full), withSchema(z.looseObject({ id: text })))).toEqual([]);
   });
 });
 
 describe("compareDefs: chart data", () => {
   const chart = def({}, undefined, { name: "chart", chartData: true });
-  const like = (meta: Partial<ComponentMeta>) => def({}, undefined, { name: "chart", ...meta });
+  const compare = (registered: string, name: string, meta: Partial<ComponentMeta>) =>
+    compareDefs(registered, chart, def({}, undefined, { name, ...meta }));
+  const noChildren = { acceptsChildren: false };
 
-  it("accepts a chart that takes chart data but no children", () => {
-    expect(compareDefs(chart, like({ chartData: true, acceptsChildren: false }))).toEqual([]);
+  it.each([
+    ["chart", "chart"],
+    ["chart", "my-chart"],
+    ["bar", "chart"],
+  ])("'%s' with meta.name '%s' gets chart data and must take it", (registered, name) => {
+    expect(compare(registered, name, { chartData: true, ...noChildren })).toEqual([]);
+    for (const meta of [{}, noChildren]) {
+      expect(compare(registered, name, meta)).toEqual([
+        expect.stringMatching(/does not take chart data/),
+      ]);
+    }
   });
 
-  it.each([true, false])("reports a chart without chartData (acceptsChildren: %s)", (accepts) => {
-    expect(compareDefs(chart, like({ acceptsChildren: accepts }))).toEqual([
-      expect.stringMatching(/does not take chart data/),
-    ]);
-  });
-
-  it("a redrawn chart alias may take the data as children instead", () => {
-    expect(compareDefs(chart, like({ name: "bar" }))).toEqual([]);
-    expect(compareDefs(chart, like({ name: "bar", acceptsChildren: false }))).toEqual([
-      expect.stringMatching(/does not accept content/),
-    ]);
+  it("a redrawn alias with its own meta.name gets children, not chart data", () => {
+    expect(compare("bar", "bar", {})).toEqual([]);
+    for (const meta of [noChildren, { chartData: true, ...noChildren }]) {
+      expect(compare("bar", "bar", meta)).toEqual([
+        expect.stringMatching(/does not accept content/),
+      ]);
+    }
   });
 });

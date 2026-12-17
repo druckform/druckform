@@ -296,7 +296,7 @@ function checkOverrideCompat(resolved: ResolvedTemplate, findings: Finding[]): v
   for (const [name, entry] of Object.entries(resolved.components)) {
     if (!entry.replaces) continue;
     const owner = entry.kit ? ` of kit '${entry.kit}'` : "";
-    const problems = compareDefs(entry.replaces, entry.def, {
+    const problems = compareDefs(name, entry.replaces, entry.def, {
       defaults: entry.defaults,
       aliasDefaults: entry.replacedAliasDefaults ?? {},
     });

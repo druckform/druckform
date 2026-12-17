@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTodoDirective } from "../parse/visibility.js";
 import type { ComponentDef } from "../sdk/types.js";
 
 // `doctor` fails on every problem found here, so each one must be certain. For param
@@ -7,12 +8,16 @@ import type { ComponentDef } from "../sdk/types.js";
 type JsonSchema = Record<string, unknown>;
 
 interface Param {
-  /** Absent when the component's schema does not expose its params one by one. */
-  schema?: z.ZodType;
+  schema: z.ZodType;
   /** JSON Schema of what an author may write, without `null`, which no document can write. */
   json: JsonSchema;
-  /** Whether JSON Schema calls the param required. */
-  required: boolean;
+}
+
+/** The parts of a zod definition that lead to the schema it wraps. */
+interface WrapperDef {
+  type: string;
+  in?: z.ZodType;
+  innerType?: z.ZodType;
 }
 
 /** The registration under which the override runs. */
@@ -32,30 +37,24 @@ function withoutNull(json: JsonSchema): JsonSchema {
   return key === "anyOf" ? (rest[0] as JsonSchema) : { ...json, type: rest[0] };
 }
 
-/** The schema that reads the params first: `z.object(…)` in `z.object(…).transform(…)`. */
-function inputSchema(schema: z.ZodType): z.ZodType {
-  const def = schema.def as { type: string; in?: z.ZodType };
-  return def.type === "pipe" && def.in ? inputSchema(def.in) : schema;
-}
-
 /**
- * The params a document can write, or undefined when they can't be told: a preprocess
- * step may rename or fill them, and a union has several sets.
+ * The params a document can write, or undefined when the schema is not an object with a
+ * `shape`, read-only or transformed afterwards: any other wrapper may rename or fill them.
  */
 function readParams(def: ComponentDef): Map<string, Param> | undefined {
-  const input = inputSchema(def.schema);
-  const properties = def.jsonSchema.properties as Record<string, JsonSchema> | undefined;
-  if (input.def.type === "transform" || !properties) return undefined;
-  const { shape } = input as { shape?: Record<string, z.ZodType> };
-  const required = (def.jsonSchema.required ?? []) as string[];
+  let schema: z.ZodType | undefined = def.schema;
+  while (schema && !("shape" in schema)) {
+    const { type, in: input, innerType } = schema.def as WrapperDef;
+    schema = type === "pipe" ? input : type === "readonly" ? innerType : undefined;
+  }
+  if (!schema) return undefined;
+  const { shape } = schema as z.ZodObject<z.ZodRawShape>;
+  const properties = (def.jsonSchema.properties ?? {}) as Record<string, JsonSchema>;
   return new Map(
-    Object.entries(properties).map(([name, json]) => {
-      const schema = shape?.[name];
-      return [
-        name,
-        { json: withoutNull(json), required: required.includes(name), ...(schema && { schema }) },
-      ];
-    }),
+    Object.entries(shape as Record<string, z.ZodType>).map(([name, param]) => [
+      name,
+      { schema: param, json: withoutNull(properties[name] ?? {}) },
+    ]),
   );
 }
 
@@ -75,22 +74,21 @@ function quoted(values: string[]): string {
 type Issues = z.ZodError["issues"];
 
 /** Why `schema` rejects `value` (empty: it doesn't), or undefined when that can't be told. */
-function issuesWith(schema: z.ZodType | undefined, value: unknown): Issues | undefined {
+function issuesWith(schema: z.ZodType, value: unknown): Issues | undefined {
   try {
-    return schema && (schema.safeParse(value).error?.issues ?? []);
+    return schema.safeParse(value).error?.issues ?? [];
   } catch {
     return undefined; // an async check, or a transform that throws
   }
 }
 
-function accepts(schema: z.ZodType | undefined, value: unknown): boolean | undefined {
+function accepts(schema: z.ZodType, value: unknown): boolean | undefined {
   const issues = issuesWith(schema, value);
   return issues && issues.length === 0;
 }
 
 /** Whether a document must write the param. JSON Schema does not see a `catch` or preprocess. */
-function isRequired({ schema, required }: Param): boolean | undefined {
-  if (!required || !schema) return required;
+function isRequired({ schema }: Param): boolean | undefined {
   const filled = accepts(z.object({ param: schema }), {});
   return filled === undefined ? undefined : !filled;
 }
@@ -204,28 +202,32 @@ function paramProblems(
   return problems;
 }
 
-/** Whether the body of the directive still reaches the component. */
-function contentProblem({ meta: original }: ComponentDef, { meta: override }: ComponentDef) {
+/** Reports an override registered as `name` that the directive's body does not reach. */
+function contentProblem(
+  name: string,
+  original: ComponentDef,
+  override: ComponentDef,
+): string | undefined {
   // The document shell gets its body through a marker, not as children.
-  if (original.name === "document") return undefined;
-  if (original.chartData) {
-    // A chart's body arrives as data, and the engine refuses a `chart` that does not take it.
-    if (override.chartData) return undefined;
-    if (override.name === original.name) {
-      return "it does not take chart data (chartData), so every chart is an error";
-    }
+  if (name === "document") return undefined;
+  if (isTodoDirective(name, { [name]: { def: override } }, "chart")) {
+    // The body arrives as chart data, and the engine refuses a chart that does not take it.
+    return override.meta.chartData
+      ? undefined
+      : "it does not take chart data (chartData), so every chart is an error";
   }
-  return original.acceptsChildren && !override.acceptsChildren
+  return original.meta.acceptsChildren && !override.meta.acceptsChildren
     ? "it does not accept content (acceptsChildren), so the content would be lost"
     : undefined;
 }
 
 /**
- * What stops a document written for `original` from working with `override`, one
- * message per problem. Differences that can't be proved are left out, e.g. between
+ * What stops a document written for `original` from working with `override`, registered
+ * as `name`; one message per problem. Differences that can't be proved are left out, e.g. between
  * two patterns or behind a preprocess step.
  */
 export function compareDefs(
+  name: string,
   original: ComponentDef,
   override: ComponentDef,
   registration: Registration = {},
@@ -236,7 +238,7 @@ export function compareDefs(
   const form = override.meta.form ?? "container";
   if (form !== originalForm) problems.push(`form '${form}' instead of '${originalForm}'`);
 
-  const content = contentProblem(original, override);
+  const content = contentProblem(name, original, override);
   if (content) problems.push(content);
 
   const originalParams = readParams(original);

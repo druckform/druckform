@@ -481,6 +481,22 @@ export const render = () => "x";
     }
   });
 
+  it("checks a redrawn chart by the name it is registered under", async () => {
+    writeTemplate("components: { chart: { source: c.ts } }\n", {
+      "c.ts": `import { z } from "zod";
+export const schema = z.looseObject({});
+export const meta = { name: "my-chart", description: "d", acceptsChildren: true };
+export const render = () => "x";
+`,
+    });
+    expect((await doctor()).findings).toEqual([
+      expect.objectContaining({
+        component: "chart",
+        message: expect.stringContaining("does not take chart data"),
+      }),
+    ]);
+  });
+
   const calloutLike = (name: string, params: string) =>
     `name: ${name}\ndescription: d\nparams: { ${params} }\nslots: { children: true }\nemits: "{{children}}"\n`;
   const TITLE = "title: { type: string, required: true }";
