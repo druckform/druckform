@@ -4,9 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Types must match the lowest supported Node (engines: >=22).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       dev-tooling:
         patterns: ["turbo", "@biomejs/*", "@changesets/*", "typescript", "tsup", "vitest", "*vitest*"]
+        # Majors arrive as separate PRs so each can be migrated on its own.
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
     directory: /
