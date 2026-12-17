@@ -2,11 +2,14 @@ import path from "node:path";
 import { loadComponent } from "../component/loader.js";
 import type { KitEntry } from "../kit/loader.js";
 import {
-  assertKitRefTypes,
   assertNotKitComponent,
   buildKitLayer,
+  collectKitRefTypes,
   ENGINE_REF_TYPES,
+  extendsTarget,
   type KitLayer,
+  kitRefKind,
+  kitWarnings,
   withPrefix,
 } from "../kit/merge.js";
 import type { KitUse } from "../kit/use.js";
@@ -52,6 +55,13 @@ function resolveAlias(
   }
   let defaults = { ...cur.defaults };
   for (const hop of [...hops].reverse()) defaults = { ...defaults, ...hop.defaults };
+  // Who wrote the default `kind`, when this is an alias of `ref`.
+  const kindHop = hops.find((h) => h.defaults.kind !== undefined);
+  const refKindKit = kindHop
+    ? seen[seen.length - 1] === "ref"
+      ? kindHop.kit
+      : undefined
+    : cur.refKindKit;
   const description = hops.find((h) => h.description !== undefined)?.description ?? cur.description;
   const example = hops.find((h) => h.example !== undefined)?.example ?? cur.example;
   return {
@@ -63,6 +73,7 @@ function resolveAlias(
     ...(example !== undefined ? { example } : {}),
     ...(start.kit ? { kit: start.kit } : {}),
     ...(cur.sourceKit ? { sourceKit: cur.sourceKit } : {}),
+    ...(refKindKit ? { refKindKit } : {}),
     // An alias overrides nothing, but its reference type is the target's.
     ...((cur.replaces ?? cur.refFallback) ? { refFallback: cur.replaces ?? cur.refFallback } : {}),
   };
@@ -173,6 +184,7 @@ export async function resolveTemplate(
   // Every component name `base` registers, aliases included. These cannot be removed.
   const baseComponentNames = new Set<string>();
 
+  const kits = opts.kits ?? new Map<string, KitEntry>();
   // Set once `base` is processed, which is always first.
   let kitLayer: KitLayer | undefined;
 
@@ -245,8 +257,19 @@ export async function resolveTemplate(
         const owner = dot >= 0 ? override.extends.slice(0, dot) : undefined;
         const writtenName = override.extends.slice(dot + 1);
         // `<kit>.<component>` finds the component whatever prefix the document gives the kit.
-        const kitRef = kitLayer?.refs.find((r) => r.name === owner);
-        const parentName = withPrefix(kitRef?.prefix, writtenName);
+        // A kit's default template shares the kit's name, so only a chain member counts there.
+        const ownerTemplate = owner === undefined ? undefined : allTemplates.get(owner);
+        const parentName = kitLayer
+          ? extendsTarget(
+              { template: tplName, component: compName },
+              { owner, name: writtenName },
+              kitLayer,
+              kits,
+              mergedComponents,
+              ownerTemplate !== undefined &&
+                (ownerTemplate.origin !== "kit" || chain.includes(ownerTemplate.config.name)),
+            )
+          : writtenName;
         const existing = mergedComponents.get(parentName);
         if (!existing) {
           throw new Error(`Component '${compName}' extends unknown parent '${override.extends}'`);
@@ -293,7 +316,7 @@ export async function resolveTemplate(
     if (tplName === "base") {
       for (const compName of mergedComponents.keys()) baseComponentNames.add(compName);
 
-      kitLayer = buildKitLayer(opts.use ?? [], opts.kits ?? new Map(), {
+      kitLayer = buildKitLayer(opts.use ?? [], kits, {
         components: baseComponentNames,
         ...(mergedStyle ? { style: mergedStyle } : {}),
         ...(mergedFrontmatter ? { frontmatter: mergedFrontmatter } : {}),
@@ -332,12 +355,19 @@ export async function resolveTemplate(
       return [compName, entry] as const;
     }),
   );
-  assertKitRefTypes(
+  const kitRefTypes = collectKitRefTypes(
     loaded.flatMap(([compName, { def }]) => {
       const kit = resolvedComponents.get(compName)?.sourceKit;
       return kit ? [{ name: compName, kit, def }] : [];
     }),
   );
+  for (const [compName, entry] of loaded) {
+    const kit = resolvedComponents.get(compName)?.refKindKit;
+    const { kind } = entry.defaults;
+    if (kit && kind !== undefined) {
+      entry.defaults = { ...entry.defaults, kind: kitRefKind(kit, kind, kitRefTypes) };
+    }
+  }
   // Built from the awaited array, so the order is the merge order and not the
   // order in which files happen to finish loading.
   const components: Record<string, ResolvedComponentEntry> = Object.fromEntries(loaded);
@@ -365,7 +395,12 @@ export async function resolveTemplate(
     components,
     refTypes,
     kits: kitLayer?.refs ?? [],
-    warnings: kitLayer?.warnings ?? [],
+    warnings: kitLayer
+      ? kitWarnings(
+          kitLayer,
+          chain.flatMap((t) => allTemplates.get(t)?.config.style ?? []),
+        )
+      : [],
   };
 }
 

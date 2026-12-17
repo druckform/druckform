@@ -224,7 +224,7 @@ export function loadAllKits(dirs: string[]): Map<string, KitEntry> {
   return kits;
 }
 
-/** A kit by its full name, or by the short name of an official kit. */
+/** A kit by the short name of an official kit, which always wins, or by its full name. */
 export function findKit(name: string, kits: Map<string, KitEntry>): KitEntry | undefined {
-  return kits.get(name) ?? [...kits.values()].find((kit) => kit.shortName === name);
+  return kits.get(`@druckform/${name}-kit`) ?? kits.get(name);
 }

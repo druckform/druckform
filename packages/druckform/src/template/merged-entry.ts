@@ -22,6 +22,11 @@ export interface ConcreteEntry extends EntryMeta {
    * of a `base` component has no `sourceKit`, so its reference type gets no prefix.
    */
   sourceKit?: KitRef;
+  /**
+   * Set on a resolved alias of `ref` whose default `kind` a kit wrote: the kit's own
+   * types carry its prefix in the document, so the default needs it too.
+   */
+  refKindKit?: KitRef;
   /** The concrete entry this one replaced when a template overrode it with its own source. */
   replaces?: ConcreteEntry;
   /** Where an alias's reference type comes from when its target is an override; it replaces nothing. */

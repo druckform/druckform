@@ -52,6 +52,15 @@ describe("loadAllKits", () => {
     expect(findKit("other", kits)).toBeUndefined();
   });
 
+  it("keeps a short name for the official kit, also when a package has that name", () => {
+    writeKit(root, "a", "demo");
+    writeKit(root, "b", "@druckform/demo-kit");
+    const kits = loadAllKits([root]);
+    expect(findKit("demo", kits)?.name).toBe("@druckform/demo-kit");
+    kits.delete("@druckform/demo-kit");
+    expect(findKit("demo", kits)?.name).toBe("demo");
+  });
+
   it("names the folder when package.json or its name is missing or broken", () => {
     writeFiles(root, { "plain/kit.yaml": "" });
     expect(() => loadAllKits([root])).toThrow(/plain.*package\.json/);

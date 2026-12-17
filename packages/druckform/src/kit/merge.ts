@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { ComponentDef, Finding, FrontmatterSpec, StyleConfig } from "../sdk/types.js";
+import { tokenMacro } from "../style/compiler.js";
 import { discoverComponents } from "../template/discover.js";
 import type { KitRef, MergedEntry } from "../template/merged-entry.js";
 import { findKit, type KitEntry } from "./loader.js";
@@ -22,7 +23,24 @@ export interface KitLayer {
   components: Map<string, MergedEntry>;
   tokens: { colors: Record<string, string>; spacing: Record<string, string> };
   frontmatter: FrontmatterSpec;
-  warnings: Finding[];
+  tokenClashes: TokenClash[];
+}
+
+/** Two kits that set one token; the first one's value is used. */
+interface TokenClash {
+  warning: Finding;
+  /** The token whose value a template can set to settle the clash; absent when that does not help. */
+  settledBy?: { group: TokenGroup; token: string };
+}
+
+type TokenGroup = "colors" | "spacing";
+
+/** A kit's token, as found by its LaTeX name. */
+interface TokenOwner {
+  kit: string;
+  group: TokenGroup;
+  token: string;
+  value: string;
 }
 
 /** `name` as a document writes it when its kit has `prefix`. */
@@ -143,33 +161,50 @@ function kitComponents(
   return out;
 }
 
+function tokenWarning(message: string): Finding {
+  return { severity: "warning", component: "use", message };
+}
+
 /** Adds a kit's tokens to the layer. The first kit that sets a token wins. */
 function addTokens(
   kit: KitEntry,
   base: BaseLayer,
   layer: KitLayer,
-  owners: Map<string, { kit: string; value: string }>,
+  owners: Map<string, TokenOwner>,
 ): void {
-  const baseTokens = { ...base.style?.tokens.colors, ...base.style?.tokens.spacing };
+  // Compared by LaTeX macro: `accent` and `Accent`, or a colour and a length of one
+  // name, would define the same macro twice.
+  const baseMacros = new Set(
+    Object.keys({ ...base.style?.tokens.colors, ...base.style?.tokens.spacing }).map(tokenMacro),
+  );
   for (const group of ["colors", "spacing"] as const) {
     for (const [token, value] of Object.entries(kit.config.tokens?.[group] ?? {})) {
-      if (Object.hasOwn(baseTokens, token)) {
+      const macro = tokenMacro(token);
+      if (baseMacros.has(macro)) {
         throw new Error(
-          `Kit '${kit.name}' cannot set the token '${token}': 'base' defines it. Choose another token name in the kit.`,
+          `Kit '${kit.name}' cannot set the token '${token}': 'base' defines it (upper and lower case of the first letter count as the same). Choose another token name in the kit.`,
         );
       }
-      const first = owners.get(token);
+      const first = owners.get(macro);
       if (!first) {
-        owners.set(token, { kit: kit.name, value });
+        owners.set(macro, { kit: kit.name, group, token, value });
         layer.tokens[group][token] = value;
+      } else if (first.token !== token || first.group !== group) {
+        layer.tokenClashes.push({
+          warning: tokenWarning(
+            `The token '${first.token}' (${first.group}) in kit '${first.kit}' and the token '${token}' (${group}) in kit '${kit.name}' ` +
+              `have the same LaTeX name. '${first.kit}' comes first in 'use', so only '${first.token}' is defined. ` +
+              "Rename the token in one of the kits.",
+          ),
+        });
       } else if (first.value.toLowerCase() !== value.toLowerCase()) {
-        layer.warnings.push({
-          severity: "warning",
-          component: "use",
-          message:
+        layer.tokenClashes.push({
+          settledBy: { group, token },
+          warning: tokenWarning(
             `The token '${token}' is ${first.value} in kit '${first.kit}' and ${value} in kit '${kit.name}'. ` +
-            `'${first.kit}' comes first in 'use', so ${first.value} applies. ` +
-            "To choose another value, set the token in the template's style or with --style.",
+              `'${first.kit}' comes first in 'use', so ${first.value} applies. ` +
+              "To choose another value, set the token in the template's style or with --style.",
+          ),
         });
       }
     }
@@ -215,9 +250,9 @@ export function buildKitLayer(
     components: new Map(),
     tokens: { colors: {}, spacing: {} },
     frontmatter: {},
-    warnings: [],
+    tokenClashes: [],
   };
-  const tokenOwners = new Map<string, { kit: string; value: string }>();
+  const tokenOwners = new Map<string, TokenOwner>();
   const fieldOwners = new Map<string, string>();
 
   for (const { kit, ref } of activeKits(uses, kits)) {
@@ -238,6 +273,46 @@ export function buildKitLayer(
   return layer;
 }
 
+/** The layer's warnings, without clashes that a template's style in `styles` settles. */
+export function kitWarnings(layer: KitLayer, styles: StyleConfig[]): Finding[] {
+  return layer.tokenClashes
+    .filter(
+      ({ settledBy: s }) =>
+        !s || !styles.some((style) => Object.hasOwn(style.tokens?.[s.group] ?? {}, s.token)),
+    )
+    .map(({ warning }) => warning);
+}
+
+/**
+ * The name under which a template's `extends: <owner>.<name>` finds its component.
+ * When `owner` is a kit, the component must be that kit's, so a component of the
+ * same name from another kit is never used instead. `ownerIsTemplate`: a template
+ * also goes by that name, and the component may be the template's.
+ */
+export function extendsTarget(
+  alias: { template: string; component: string },
+  { owner, name }: { owner: string | undefined; name: string },
+  layer: KitLayer,
+  kits: Map<string, KitEntry>,
+  registered: ReadonlyMap<string, MergedEntry>,
+  ownerIsTemplate: boolean,
+): string {
+  const kit = owner === undefined ? undefined : findKit(owner, kits);
+  if (!kit) return name;
+  const ref = layer.refs.find((r) => r.name === kit.name);
+  if (ref) {
+    const prefixed = withPrefix(ref.prefix, name);
+    if (layer.components.get(prefixed)?.kit === ref) return prefixed;
+  }
+  if (ownerIsTemplate && registered.has(name) && !layer.components.has(name)) return name;
+  const where = `Template '${alias.template}': component '${alias.component}' extends '${owner}.${name}', but kit '${kit.name}'`;
+  throw new Error(
+    ref
+      ? `${where} has no component '${name}'. Check the name in the kit's components.`
+      : `${where} is not active. Add it to 'use', e.g. \`use: ["${kit.name}"]\`, or remove the component.`,
+  );
+}
+
 /** Throws when a template registers a name that belongs to an active kit. */
 export function assertNotKitComponent(layer: KitLayer, template: string, name: string): void {
   const kit = layer.components.get(name)?.kit;
@@ -251,12 +326,13 @@ export function assertNotKitComponent(layer: KitLayer, template: string, name: s
 }
 
 /**
- * Checks the reference types the kits' own component files declare: none of the
- * engine's, and no type shared by two kits after prefixing.
+ * The reference types each kit's own component files declare, without prefix.
+ * Throws when one is the engine's, or when two kits share one after prefixing.
  */
-export function assertKitRefTypes(
+export function collectKitRefTypes(
   components: Iterable<{ name: string; kit: KitRef; def: ComponentDef }>,
-): void {
+): Map<string, Set<string>> {
+  const declaredTypes = new Map<string, Set<string>>();
   const owners = new Map<string, KitRef>();
   for (const { name, kit, def } of components) {
     const declared = def.meta.ref;
@@ -275,5 +351,19 @@ export function assertKitRefTypes(
       );
     }
     owners.set(type, kit);
+    declaredTypes.set(kit.name, (declaredTypes.get(kit.name) ?? new Set()).add(declared));
   }
+  return declaredTypes;
+}
+
+/**
+ * The default `kind` a kit wrote for an alias of `ref`, as the document names the
+ * type: a type the kit declares itself carries the kit's prefix.
+ */
+export function kitRefKind(
+  kit: KitRef,
+  kind: string,
+  declaredTypes: ReadonlyMap<string, ReadonlySet<string>>,
+): string {
+  return declaredTypes.get(kit.name)?.has(kind) ? withPrefix(kit.prefix, kind) : kind;
 }
