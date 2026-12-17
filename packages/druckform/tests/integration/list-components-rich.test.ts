@@ -1,4 +1,3 @@
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { componentsCommand } from "../../src/commands/components.js";
 

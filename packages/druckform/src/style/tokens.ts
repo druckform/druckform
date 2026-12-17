@@ -1,6 +1,4 @@
-import type { ResolvedTemplate } from "../sdk/types.js";
-import type { StyleConfig } from "../sdk/types.js";
-import type { Finding } from "../sdk/types.js";
+import type { Finding, ResolvedTemplate, StyleConfig } from "../sdk/types.js";
 
 /**
  * Collects all token names required by the resolved template's components.

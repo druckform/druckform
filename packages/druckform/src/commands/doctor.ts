@@ -3,7 +3,7 @@ import path from "node:path";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
-import { ENGINE_ATTRS, assertValidAudience } from "../parse/visibility.js";
+import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
 import type {
   DocumentLayout,

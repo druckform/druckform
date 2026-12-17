@@ -1,7 +1,7 @@
 import type { spawnSync } from "node:child_process";
 import { collectMountDirs, defaultImage, relayToDocker, stripEngineFlag } from "./docker-relay.js";
 import { glossaryFiles } from "./glossary-mounts.js";
-import { type ToolStatus, formatReport, probeTools } from "./probe-tools.js";
+import { formatReport, probeTools, type ToolStatus } from "./probe-tools.js";
 import { decideEngine, resolveEngineMode } from "./resolve-engine.js";
 
 export interface RunEngineOpts {

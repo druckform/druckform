@@ -19,7 +19,7 @@ export function render(
   ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "table") return "";
+  if (element?.kind !== "table") return "";
   const cols = element.alignments
     .map((a) => (a === "center" ? "c" : a === "right" ? "r" : "l"))
     .join("");

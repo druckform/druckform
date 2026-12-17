@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ENGINE_CORE } from "../../src/latex/composer.js";
-import { LANGS, engineCore } from "../../src/latex/document-settings.js";
+import { engineCore, LANGS } from "../../src/latex/document-settings.js";
 import { loadAllTemplates } from "../../src/template/loader.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 

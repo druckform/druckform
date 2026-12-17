@@ -1,5 +1,5 @@
 import type { Component, RenderCtx } from "@druckform/core";
-import { Tex, raw } from "@druckform/core";
+import { raw, Tex } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({ title: z.string() });

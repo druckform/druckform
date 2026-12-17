@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildGlossaryView, emptyGlossaryView } from "../../src/latex/glossary-view.js";
-import { glossaryKey } from "../../src/parse/glossary-usage.js";
-import type { TermUse } from "../../src/parse/glossary-usage.js";
 import type { GlossaryDefinition } from "../../src/parse/glossary.js";
+import type { TermUse } from "../../src/parse/glossary-usage.js";
+import { glossaryKey } from "../../src/parse/glossary-usage.js";
 
 function defs(keys: string[]): Map<string, GlossaryDefinition> {
   return new Map(keys.map((k) => [k, { definition: `def of ${k}`, file: "g.yaml" }]));

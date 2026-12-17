@@ -20,7 +20,7 @@ function col(a: "left" | "center" | "right" | null): string {
 }
 
 export function render(_p: unknown, _c: string, _ctx: RenderCtx, element?: BlockElement): string {
-  if (!element || element.kind !== "table") return "";
+  if (element?.kind !== "table") return "";
   const cols = element.alignments.map(col).join("");
   const header = `${element.header.map((c) => `\\textbf{${c}}`).join(" & ")} \\\\`;
   const body = element.rows.map((r) => `${r.join(" & ")} \\\\`).join("\n");

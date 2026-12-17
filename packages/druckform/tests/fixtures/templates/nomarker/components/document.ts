@@ -14,6 +14,6 @@ export function render(
   _ctx: RenderCtx,
   el?: BlockElement | DocumentLayout,
 ): string {
-  if (!el || el.kind !== "document") return "";
+  if (el?.kind !== "document") return "";
   return `${el.stylePreamble}\n\\begin{document}\n\\end{document}`; // no DRUCKFORM_BODY
 }

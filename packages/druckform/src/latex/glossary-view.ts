@@ -1,5 +1,5 @@
-import type { TermUse } from "../parse/glossary-usage.js";
 import type { GlossaryDefinition } from "../parse/glossary.js";
+import type { TermUse } from "../parse/glossary-usage.js";
 import type { GlossaryEntry, GlossaryView } from "../sdk/types.js";
 
 /** Collator order, then code point, so equal-collating headwords sort deterministically. */

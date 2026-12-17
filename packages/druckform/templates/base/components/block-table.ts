@@ -181,7 +181,7 @@ export function render(
   ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "table") return "";
+  if (element?.kind !== "table") return "";
   const parts = tableParts(element, ctx);
   // \druckTableCheck (preamble) picks the non-breaking form where a
   // page-breaking table cannot work: inside boxes and on a list item's label line.

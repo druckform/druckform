@@ -11,7 +11,7 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "image") return "";
+  if (element?.kind !== "image") return "";
   // A `maxheight=<n>` directive in the image title caps this image at <n>\textheight;
   // otherwise fall back to the theme-overridable \druckImageMaxHeight default.
   // Regex mirrors parseMaxHeightFraction from src/ but inlined here (bundled component cannot import src/).

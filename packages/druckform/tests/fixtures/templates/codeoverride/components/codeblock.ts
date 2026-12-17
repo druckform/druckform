@@ -19,6 +19,6 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "codeblock") return "";
+  if (element?.kind !== "codeblock") return "";
   return `\\begin{lstlisting}\n${element.code}\n\\end{lstlisting}`;
 }

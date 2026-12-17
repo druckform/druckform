@@ -1,4 +1,4 @@
-import { type LoadOptions, YAMLException, loadAll } from "js-yaml";
+import { type LoadOptions, loadAll, YAMLException } from "js-yaml";
 
 export { YAMLException };
 

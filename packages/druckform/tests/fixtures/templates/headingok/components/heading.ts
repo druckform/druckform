@@ -14,6 +14,6 @@ export function render(
   _ctx: RenderCtx,
   el?: BlockElement,
 ): string {
-  if (!el || el.kind !== "heading") return children;
+  if (el?.kind !== "heading") return children;
   return `\\section{${children}}\\label{${el.id}}`;
 }

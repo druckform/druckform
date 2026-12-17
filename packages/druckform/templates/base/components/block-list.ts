@@ -11,7 +11,7 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement,
 ): string {
-  if (!element || element.kind !== "list") return "";
+  if (element?.kind !== "list") return "";
   const env = element.ordered ? "enumerate" : "itemize";
   const lines = element.items.map((it) => {
     if (it.task === "checked") return `\\item[$\\boxtimes$] ${it.content}`;

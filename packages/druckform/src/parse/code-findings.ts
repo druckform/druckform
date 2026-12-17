@@ -1,6 +1,6 @@
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
-import { INLINE_LANG_RE, codeOptions, parseFenceInfo } from "../code/attrs.js";
+import { codeOptions, INLINE_LANG_RE, parseFenceInfo } from "../code/attrs.js";
 import { resolveLanguage } from "../code/languages.js";
 import { readCodeFile } from "../code/source.js";
 import { markdown } from "../latex/md-to-latex.js";

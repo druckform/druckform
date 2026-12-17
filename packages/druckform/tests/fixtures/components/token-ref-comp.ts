@@ -1,5 +1,5 @@
-import { tokenRef } from "@druckform/core";
 import type { RenderCtx } from "@druckform/core";
+import { tokenRef } from "@druckform/core";
 import { z } from "zod";
 
 export const schema = z.object({ accent: tokenRef("accent"), title: z.string() });

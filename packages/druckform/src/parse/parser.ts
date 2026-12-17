@@ -3,24 +3,24 @@ import path from "node:path";
 import type { ASTNode, Finding, ParsedDocument } from "../sdk/types.js";
 import {
   CONTAINER_OPEN_RE,
-  FENCE_OPEN_RE,
   closesContainer,
   closesFence,
   closingFenceLength,
+  FENCE_OPEN_RE,
   stripHtmlComments,
 } from "./comments.js";
 import { parseDirectiveAttributes } from "./directive-attrs.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import {
-  type IncludeScope,
   createIncludeContext,
   expandInclude,
+  type IncludeScope,
   warnUnterminated,
 } from "./include.js";
 import {
+  assertValidAudience,
   UNCLOSED_CONTAINER_MESSAGE,
   UNCLOSED_FENCE_MESSAGE,
-  assertValidAudience,
 } from "./visibility.js";
 
 export { RESERVED_DIRECTIVES } from "./visibility.js";

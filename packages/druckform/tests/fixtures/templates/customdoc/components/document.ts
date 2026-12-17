@@ -10,7 +10,7 @@ export function render(
   _ctx: RenderCtx,
   element?: BlockElement | DocumentLayout,
 ): string {
-  if (!element || element.kind !== "document") return "DRUCKFORM_BODY";
+  if (element?.kind !== "document") return "DRUCKFORM_BODY";
   return [
     "%CUSTOMDOC",
     element.stylePreamble,

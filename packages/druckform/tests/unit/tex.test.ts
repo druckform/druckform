@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Tex, escapeTeX, raw, sanitizeLabelId } from "../../src/sdk/tex.js";
+import { escapeTeX, raw, sanitizeLabelId, Tex } from "../../src/sdk/tex.js";
 
 describe("escapeTeX", () => {
   it("escapes all 10 TeX special characters", () => {
