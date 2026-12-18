@@ -129,6 +129,17 @@ describe("runTectonic containment", () => {
     );
   });
 
+  it("says what the Docker host needs, with its kernel version, when setpriv fails", () => {
+    spawn = fake({
+      status: 1,
+      stdout: "",
+      stderr: "setpriv: landlock_create_ruleset failed: Invalid argument\n",
+    });
+    expect(() => runTectonic(tex, out, undefined, [], { spawn, env: ON })).toThrow(
+      `(host kernel ${os.release()}; druckform's Docker image needs Linux 5.13 or later with Landlock enabled)`,
+    );
+  });
+
   it("throws ContainmentError, not a missing-tectonic error, when setpriv is missing", () => {
     spawn = fake({ error: Object.assign(new Error("spawn setpriv ENOENT"), { code: "ENOENT" }) });
     expect(() => runTectonic(tex, out, undefined, [], { spawn, env: ON })).toThrow(

@@ -19,8 +19,17 @@ describe("landlockArgs", () => {
     writable: ["/tmp/druckform-x", "/root/.cache/Tectonic"],
     tectonicArgs: ["--untrusted", "/tmp/druckform-x/document.tex"],
   });
-  it("starts with no-new-privs and the fs access set", () => {
-    expect(args.slice(0, 3)).toEqual(["--no-new-privs", "--landlock-access", "fs"]);
+  it("starts with no-new-privs and handles only the Linux 5.13 (ABI 1) fs rights", () => {
+    expect(args.slice(0, 3)).toEqual([
+      "--no-new-privs",
+      "--landlock-access",
+      "fs:execute,write-file,read-file,read-dir,remove-dir,remove-file,make-char,make-dir,make-reg,make-sock,make-fifo,make-block,make-sym",
+    ]);
+  });
+  it("uses no right newer than Landlock ABI 1 in any rule", () => {
+    for (const a of args.filter((x) => x.startsWith("path-beneath:"))) {
+      expect(a).not.toMatch(/refer|truncate/);
+    }
   });
   it("lets only Tectonic run", () => {
     expect(args).toContain("path-beneath:execute,read-file:/usr/local/bin/tectonic");
@@ -31,7 +40,7 @@ describe("landlockArgs", () => {
   });
   it("gives the writable folders the write rights", () => {
     expect(args).toContain(
-      "path-beneath:read-file,read-dir,write-file,make-reg,make-dir,remove-file,remove-dir,refer,truncate:/tmp/druckform-x",
+      "path-beneath:read-file,read-dir,write-file,make-reg,make-dir,remove-file,remove-dir:/tmp/druckform-x",
     );
   });
   it("ends with tectonic and its arguments", () => {

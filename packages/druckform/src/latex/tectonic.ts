@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { missingToolError } from "../engine/tool-error.js";
-import { classifyPaths, landlockArgs, SYSTEM_READ_PATHS, tectonicCacheDir } from "./containment.js";
+import {
+  classifyPaths,
+  landlockArgs,
+  MIN_LINUX,
+  SYSTEM_READ_PATHS,
+  tectonicCacheDir,
+} from "./containment.js";
 import { isSameFile, namesFolder, replaceFile } from "./output-file.js";
 
 export interface TectonicResult {
@@ -132,7 +138,9 @@ export function runTectonic(
     const stderr = (result.stderr ?? "").trimStart();
     if (result.status !== 0 && stderr.startsWith("setpriv:")) {
       const reason = (stderr.split("\n")[0] ?? "").replace(/^setpriv:\s*/, "");
-      throw new ContainmentError(`LaTeX could not be contained: ${reason}. ${STOPPED}`);
+      throw new ContainmentError(
+        `LaTeX could not be contained: ${reason} (host kernel ${os.release()}; druckform's Docker image needs Linux ${MIN_LINUX} or later with Landlock enabled). ${STOPPED}`,
+      );
     }
   } else {
     result = spawn("tectonic", tectonicArgs, options);
