@@ -95,7 +95,7 @@ function installTgz(
   fs.mkdirSync(path.dirname(tgz), { recursive: true });
   createTar({ gzip: true, file: tgz, cwd: stage, sync: true, portable: true }, ["package"]);
   const integrity = integrityOf(tgz);
-  const dir = storeInCache(tgz, name, version, integrity, true);
+  const dir = storeInCache(tgz, name, version, integrity, true, `file:${fs.realpathSync(tgz)}`);
   const spec = `file:./vendor/${path.basename(tgz)}`;
   declared.push(
     opts.alias === undefined
@@ -172,6 +172,24 @@ describe("installed kits", () => {
     expect(out.error?.summary).toBe(notInstalled(BOX));
   });
 
+  it("a kit cached for one origin is not installed for another", () => {
+    // A repo stores its own .tgz under a kit's name, then lists that name from npm with the
+    // same version and checksum, hoping an npm approval covers it.
+    const { tgz } = installTgz(BOX, BOX_FILES);
+    declared.length = 0;
+    declared.push(`  "${BOX}": "^1.0.0"`);
+    locked.set(BOX, {
+      name: BOX,
+      version: "1.0.0",
+      resolved: `npm:${BOX}@1.0.0`,
+      registry: "https://registry.npmjs.org/",
+      integrity: integrityOf(tgz),
+      permissions: NO_PERMISSIONS,
+    });
+    writeProject();
+    expect(() => loadCatalog({ projectFrom: proj })).toThrow(notInstalled(BOX));
+  });
+
   it("a kit missing from the lockfile is not installed", () => {
     installTgz(BOX, BOX_FILES);
     locked.clear();
@@ -196,6 +214,43 @@ describe("installed kits", () => {
       alias: "brand",
       hasCode: false,
     });
+  });
+
+  it("a code component named by kit.yaml outside components/ counts as code", () => {
+    installTgz(BOX, {
+      "kit.yaml": "components:\n  pad: { source: lib/pad.ts }\n",
+      "lib/pad.ts": 'export default { meta: { name: "pad" } };\n',
+    });
+    expect(loadCatalog({ projectFrom: proj }).kits.get(BOX)?.install?.hasCode).toBe(true);
+  });
+
+  it("the alias names the kit's templates", () => {
+    installTgz(
+      BOX,
+      {
+        ...BOX_FILES,
+        "templates/default/template.yaml": "name: box\nextends: base\ndescription: Box\n",
+        "templates/memo/template.yaml": "name: memo\nextends: base\ndescription: Memo\n",
+      },
+      { alias: "brand" },
+    );
+    const { templates } = loadCatalog({ projectFrom: proj });
+    expect(templates.get("brand")).toBe(templates.get(BOX));
+    expect(templates.get("brand/memo")).toBe(templates.get(`${BOX}/memo`));
+  });
+
+  it("a document selects an installed kit's template by its alias", async () => {
+    installTgz(
+      BOX,
+      {
+        ...BOX_FILES,
+        "templates/default/template.yaml": "name: box\nextends: base\ndescription: Box\n",
+      },
+      { alias: "brand" },
+    );
+    const { out, code } = await render(writeDoc("template: brand", "Text"));
+    expect(code).toBe(0);
+    expect(out.warnings?.filter((w) => LOCAL.test(w.message))).toHaveLength(1);
   });
 
   it("findKit resolves the alias", () => {

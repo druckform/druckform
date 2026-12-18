@@ -12,6 +12,8 @@ import {
 } from "../../src/kit/install/cache.js";
 import { writeRawTgz } from "../helpers/raw-tar.js";
 
+const ORIGIN = "https://registry.npmjs.org/";
+
 let dir: string;
 let tgz: string;
 beforeEach(() => {
@@ -49,45 +51,53 @@ describe("integrityOf", () => {
 });
 
 describe("cacheDir", () => {
-  it("keeps the scope folder and adds 12 hex of the checksum", () => {
+  it("keeps the scope folder and adds 12 hex of the checksum and 8 of the origin", () => {
     const integrity = integrityOf(tgz);
     const hex = Buffer.from(integrity.slice("sha512-".length), "base64").toString("hex");
-    const got = cacheDir("@a/b-kit", "1.2.3", integrity);
-    expect(got).toBe(path.join(dir, "home", "kits", "@a", "b-kit", `1.2.3-${hex.slice(0, 12)}`));
-    expect(got.endsWith(path.join("kits", "@a", "b-kit", `1.2.3-${hex.slice(0, 12)}`))).toBe(true);
+    const o = crypto.createHash("sha256").update(ORIGIN).digest("hex").slice(0, 8);
+    const got = cacheDir("@a/b-kit", "1.2.3", integrity, ORIGIN);
+    const leaf = `1.2.3-${hex.slice(0, 12)}-${o}`;
+    expect(got).toBe(path.join(dir, "home", "kits", "@a", "b-kit", leaf));
+  });
+
+  it("gives another folder for the same kit from another origin", () => {
+    const integrity = integrityOf(tgz);
+    expect(cacheDir("@a/b-kit", "1.2.3", integrity, "file:/x/evil.tgz")).not.toBe(
+      cacheDir("@a/b-kit", "1.2.3", integrity, ORIGIN),
+    );
   });
 
   it("refuses names and versions that would leave the kits folder", () => {
     const integrity = integrityOf(tgz);
-    expect(() => cacheDir("../evil", "1.0.0", integrity)).toThrow(/name/);
-    expect(() => cacheDir("@a/../../x", "1.0.0", integrity)).toThrow(/name/);
-    expect(() => cacheDir("ok", "../1", integrity)).toThrow(/version/);
-    expect(() => cacheDir("ok", "1.0.0", "sha1-abc")).toThrow(/sha512/);
+    expect(() => cacheDir("../evil", "1.0.0", integrity, ORIGIN)).toThrow(/name/);
+    expect(() => cacheDir("@a/../../x", "1.0.0", integrity, ORIGIN)).toThrow(/name/);
+    expect(() => cacheDir("ok", "../1", integrity, ORIGIN)).toThrow(/version/);
+    expect(() => cacheDir("ok", "1.0.0", "sha1-abc", ORIGIN)).toThrow(/sha512/);
   });
 });
 
 describe("quickCheckCached", () => {
   it("is true right after storing", () => {
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     expect(quickCheckCached(stored)).toBe(true);
   });
 
   it("is false after a file is deleted", () => {
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     fs.chmodSync(path.join(stored, "lib"), 0o755);
     fs.rmSync(path.join(stored, "lib/a.js"));
     expect(quickCheckCached(stored)).toBe(false);
   });
 
   it("is false after a file changes size", () => {
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     fs.chmodSync(path.join(stored, "lib/a.js"), 0o644);
     fs.writeFileSync(path.join(stored, "lib/a.js"), "longer");
     expect(quickCheckCached(stored)).toBe(false);
   });
 
   it("misses an edit of the same size, which only verifyCached sees (documented limit)", () => {
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     fs.chmodSync(path.join(stored, "lib/a.js"), 0o644);
     fs.writeFileSync(path.join(stored, "lib/a.js"), "b");
     expect(quickCheckCached(stored)).toBe(true);
@@ -96,7 +106,7 @@ describe("quickCheckCached", () => {
 
   it("is false when the folder or the digest file is missing or unreadable", () => {
     expect(quickCheckCached(path.join(dir, "nothing"))).toBe(false);
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     const digest = path.join(stored, ".druckform-digest");
     fs.chmodSync(stored, 0o755);
     fs.chmodSync(digest, 0o644);
@@ -110,8 +120,8 @@ describe("quickCheckCached", () => {
 describe("storeInCache", () => {
   it("stores a read-only, verified copy", () => {
     const integrity = integrityOf(tgz);
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true);
-    expect(stored).toBe(cacheDir("@a/b-kit", "1.2.3", integrity));
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true, ORIGIN);
+    expect(stored).toBe(cacheDir("@a/b-kit", "1.2.3", integrity, ORIGIN));
     expect(fs.readFileSync(path.join(stored, "lib/a.js"), "utf8")).toBe("a");
     expect(fs.lstatSync(path.join(stored, "node_modules/a")).isSymbolicLink()).toBe(true);
     expect(() => fs.accessSync(stored, fs.constants.W_OK)).toThrow();
@@ -130,7 +140,7 @@ describe("storeInCache", () => {
   });
 
   it("is no longer verified after a file is edited", () => {
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     const file = path.join(stored, "lib/a.js");
     fs.chmodSync(file, 0o644);
     fs.writeFileSync(file, "b");
@@ -138,7 +148,7 @@ describe("storeInCache", () => {
   });
 
   it("is no longer verified after a file is deleted or added", () => {
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     fs.chmodSync(path.join(stored, "lib"), 0o755);
     fs.rmSync(path.join(stored, "lib/a.js"));
     expect(verifyCached(stored)).toBe(false);
@@ -150,7 +160,7 @@ describe("storeInCache", () => {
 
   it("is not verified when the folder or the digest is missing", () => {
     expect(verifyCached(path.join(dir, "nothing"))).toBe(false);
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true, ORIGIN);
     fs.chmodSync(stored, 0o755);
     fs.rmSync(path.join(stored, ".druckform-digest"));
     expect(verifyCached(stored)).toBe(false);
@@ -158,20 +168,20 @@ describe("storeInCache", () => {
 
   it("returns a verified folder without writing", () => {
     const integrity = integrityOf(tgz);
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true, ORIGIN);
     const before = fs.statSync(path.join(stored, "lib/a.js")).ino;
-    expect(storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true)).toBe(stored);
+    expect(storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true, ORIGIN)).toBe(stored);
     expect(fs.statSync(path.join(stored, "lib/a.js")).ino).toBe(before);
     expect(fs.readdirSync(path.dirname(stored))).toEqual([path.basename(stored)]);
   });
 
   it("replaces a folder that was changed after install", () => {
     const integrity = integrityOf(tgz);
-    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true, ORIGIN);
     const file = path.join(stored, "lib/a.js");
     fs.chmodSync(file, 0o644);
     fs.writeFileSync(file, "changed");
-    expect(storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true)).toBe(stored);
+    expect(storeInCache(tgz, "@a/b-kit", "1.2.3", integrity, true, ORIGIN)).toBe(stored);
     expect(fs.readFileSync(file, "utf8")).toBe("a");
     expect(verifyCached(stored)).toBe(true);
     expect(fs.readdirSync(path.dirname(stored))).toEqual([path.basename(stored)]);
@@ -179,14 +189,14 @@ describe("storeInCache", () => {
 
   it("refuses a tarball that does not match the checksum", () => {
     expect(() =>
-      storeInCache(tgz, "@a/b-kit", "1.2.3", `sha512-${"A".repeat(86)}==`, true),
+      storeInCache(tgz, "@a/b-kit", "1.2.3", `sha512-${"A".repeat(86)}==`, true, ORIGIN),
     ).toThrow(/checksum/);
   });
 
   it("leaves nothing behind when unpacking fails", () => {
     const bad = path.join(dir, "bad.tgz");
     writeRawTgz(bad, [{ path: "package/f", type: "6" }]);
-    expect(() => storeInCache(bad, "@a/b-kit", "1.0.0", integrityOf(bad), true)).toThrow(
+    expect(() => storeInCache(bad, "@a/b-kit", "1.0.0", integrityOf(bad), true, ORIGIN)).toThrow(
       /package\/f/,
     );
     const parent = path.join(dir, "home", "kits", "@a", "b-kit");

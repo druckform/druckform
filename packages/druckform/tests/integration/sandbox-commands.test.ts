@@ -47,6 +47,8 @@ beforeEach(() => {
   home = process.env.HOME;
   process.env.HOME = path.join(root, "home");
   fs.mkdirSync(process.env.HOME);
+  // The approvals these tests store with `storeApproval(…, HOME)` live in HOME's .druckform.
+  process.env.DRUCKFORM_HOME = path.join(process.env.HOME, ".druckform");
   composed.tex = "";
   writeFiles(root, {
     "p/druckform.yaml": "permissions:\n  readProject: true\n",
@@ -59,6 +61,8 @@ afterEach(() => {
   vi.mocked(runTectonic).mockClear();
   if (home === undefined) Reflect.deleteProperty(process.env, "HOME");
   else process.env.HOME = home;
+  // The test setup's empty druckform home comes back before the next test.
+  Reflect.deleteProperty(process.env, "DRUCKFORM_HOME");
   fs.rmSync(root, { recursive: true, force: true });
 });
 

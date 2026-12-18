@@ -27,7 +27,8 @@ export function templatesCommand(
 
   const contract: TemplatesContract = {
     schemaVersion: "1",
-    templates: [...catalog.templates.values()].map(({ config, origin }) => ({
+    // An installed kit's alias names the same template again; list it once.
+    templates: [...new Set(catalog.templates.values())].map(({ config, origin }) => ({
       name: config.name,
       extends: config.extends ?? null,
       origin,

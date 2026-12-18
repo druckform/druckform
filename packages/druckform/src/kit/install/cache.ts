@@ -13,8 +13,13 @@ export function integrityOf(tgz: string): string {
   return `sha512-${crypto.createHash("sha512").update(fs.readFileSync(tgz)).digest("base64")}`;
 }
 
-/** Where a kit version is cached: `<home>/kits/<name>/<version>-<first 12 hex of the sha512>`. */
-export function cacheDir(name: string, version: string, integrity: string): string {
+/**
+ * Where a kit version from `origin` is cached:
+ * `<home>/kits/<name>/<version>-<first 12 hex of the sha512>-<first 8 hex of sha256(origin)>`.
+ * The origin is part of the folder, so a kit stored for one origin is never loaded as one from
+ * another (an approval is tied to the origin).
+ */
+export function cacheDir(name: string, version: string, integrity: string, origin: string): string {
   const parts = name.split("/");
   const plain = parts.length === 2 ? [parts[0]?.replace(/^@/, ""), parts[1]] : parts;
   const validScope = parts.length === 1 || (parts.length === 2 && name.startsWith("@"));
@@ -27,7 +32,8 @@ export function cacheDir(name: string, version: string, integrity: string): stri
   }
   const hex = Buffer.from(integrity.slice("sha512-".length), "base64").toString("hex");
   if (hex.length < 12) throw new Error(`Kit '${name}': the sha512 checksum is too short.`);
-  return path.join(druckformHome(), "kits", ...parts, `${version}-${hex.slice(0, 12)}`);
+  const from = crypto.createHash("sha256").update(origin, "utf8").digest("hex").slice(0, 8);
+  return path.join(druckformHome(), "kits", ...parts, `${version}-${hex.slice(0, 12)}-${from}`);
 }
 
 /** Relative POSIX paths of every file and symlink below `dir`, sorted, without the digest file. */
@@ -137,7 +143,7 @@ function removeTree(p: string): void {
 }
 
 /**
- * Unpacks a kit archive into the shared cache and returns the folder. The folder gets a digest
+ * Unpacks a kit archive from `origin` into the shared cache and returns the folder. The folder gets a digest
  * file and is made read-only (files 0o444, folders 0o555) before it is renamed into place. A
  * folder already there that verifies is returned untouched; one that does not is replaced.
  */
@@ -147,8 +153,9 @@ export function storeInCache(
   version: string,
   integrity: string,
   npmLayout: boolean,
+  origin: string,
 ): string {
-  const target = cacheDir(name, version, integrity);
+  const target = cacheDir(name, version, integrity, origin);
   const actual = integrityOf(tgz);
   if (actual !== integrity) {
     throw new Error(`Kit '${name}': the checksum is ${actual}, expected ${integrity}.`);

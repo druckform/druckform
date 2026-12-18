@@ -1,12 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Project } from "../../project/project.js";
-import { hasCodeFiles } from "../../sandbox/approvals.js";
 import type { ResolvedTemplate } from "../../sdk/types.js";
 import { type KitEntry, loadKitFolder } from "../loader.js";
 import { checkVersions } from "../versions.js";
 import { cacheDir, quickCheckCached } from "./cache.js";
-import { checkSymlinks, DRUCKFORM_VERSION, nameMismatch } from "./check.js";
+import { checkSymlinks, codeComponents, DRUCKFORM_VERSION, nameMismatch } from "./check.js";
 import { readUserKits } from "./kit-list-file.js";
 import { type LockedKit, lockfileOf, lockMatches, readLockfile } from "./lockfile.js";
 import type { KitDeclaration } from "./sources.js";
@@ -45,11 +44,6 @@ function originOf(decl: KitDeclaration, locked: LockedKit, lockDir: string): str
   }
 }
 
-/** Whether the kit has a code component: a code file below `components/` or `templates/`. */
-function kitHasCode(dir: string): boolean {
-  return hasCodeFiles(path.join(dir, "components")) || hasCodeFiles(path.join(dir, "templates"));
-}
-
 /** The folder a listed kit is loaded from, or undefined when it is not installed. */
 function installedDir(
   decl: KitDeclaration,
@@ -63,7 +57,13 @@ function installedDir(
   }
   if (locked.version === undefined || locked.integrity === undefined) return undefined;
   // Checked by size and the stored digest file, not by re-hashing: `install` re-hashes.
-  const dir = cacheDir(decl.name, locked.version, locked.integrity);
+  // The origin comes from the lockfile: a kit stored for another origin is not installed.
+  const dir = cacheDir(
+    decl.name,
+    locked.version,
+    locked.integrity,
+    originOf(decl, locked, lockDir),
+  );
   return quickCheckCached(dir) ? dir : undefined;
 }
 
@@ -98,7 +98,8 @@ function loadInstalled(
       origin: originOf(decl, locked, lockDir),
       source: decl.source.kind,
       ...(decl.alias !== undefined ? { alias: decl.alias } : {}),
-      hasCode: kitHasCode(dir),
+      // The same files `checkKit` bundles, without bundling them.
+      hasCode: codeComponents(kit).length > 0,
     },
     ...(warnings.length > 0 ? { warnings } : {}),
   };

@@ -74,14 +74,20 @@ export function loadCatalog(
     kits.set(kit.name, kit);
   }
   for (const kit of kits.values()) {
+    const alias = kit.install?.alias;
     for (const [address, entry] of kit.templates) {
-      const other = templates.get(address);
-      if (other) {
-        throw new Error(
-          `Kit '${kit.name}' provides the template '${address}', but ${other.dir} already has that name. Rename one of them.`,
-        );
+      // The kit list's alias names the kit's templates too: `<alias>`, `<alias>/<folder>`.
+      const addresses = [address];
+      if (alias !== undefined) addresses.push(alias + address.slice(kit.name.length));
+      for (const name of addresses) {
+        const other = templates.get(name);
+        if (other) {
+          throw new Error(
+            `Kit '${kit.name}' provides the template '${name}', but ${other.dir} already has that name. Rename one of them.`,
+          );
+        }
+        templates.set(name, entry);
       }
-      templates.set(address, entry);
     }
   }
   return {

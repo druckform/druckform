@@ -545,9 +545,10 @@ export function linearize(name: string, allTemplates: Map<string, TemplateEntry>
       throw new Error(`Circular template inheritance detected: ${[...chain, current].join(" → ")}`);
     }
     visited.add(current);
-    chain.unshift(current); // prepend so chain goes root → leaf
     const entry = allTemplates.get(current);
     if (!entry) throw new Error(`Template not found: ${current}`);
+    // A kit template's own address, also when it was named by the kit's alias.
+    chain.unshift(entry.origin === "kit" ? entry.config.name : current); // root → leaf
     current = entry.config.extends;
   }
 

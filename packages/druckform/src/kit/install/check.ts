@@ -56,7 +56,7 @@ function packageOf(spec: string): string {
 }
 
 /** The kit's code component files: those in the kit and in each of its templates. */
-function codeComponents(kit: KitEntry): string[] {
+export function codeComponents(kit: KitEntry): string[] {
   const files = new Set<string>();
   for (const source of [kit, ...kit.templates.values()]) {
     for (const file of scanComponentFiles(source).values()) files.add(file);

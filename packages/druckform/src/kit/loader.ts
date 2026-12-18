@@ -37,7 +37,7 @@ export interface KitEntry {
     source: KitSource["kind"];
     /** The short name the list gives the kit for `use:`. */
     alias?: string;
-    /** Whether the kit has a code component (a code file below `components/` or `templates/`). */
+    /** Whether the kit has a code component, in a folder or named by a `source:`. */
     hasCode: boolean;
   };
   /** Problems that do not stop loading, reported by renders that use the kit. */
