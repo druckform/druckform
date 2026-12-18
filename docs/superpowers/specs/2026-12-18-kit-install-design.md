@@ -1,7 +1,7 @@
 # Kits step 3b: installing kits
 
 **Date:** 2026-12-18
-**Status:** Draft, for approval
+**Status:** Approved 2026-12-18
 **Overview:** `2026-12-17-kits-overview.md` (sections "Projects and user-wide use", "Kit format and
 sources", "Commands", "Permissions", "Version compatibility")
 **Builds on:** `2026-12-18-kit-restricted-process-design.md` (3a: restricted process, approvals)
