@@ -5,6 +5,8 @@ import { druckformHome } from "../../home.js";
 import { unpackKit } from "./unpack.js";
 
 const DIGEST_FILE = ".druckform-digest";
+/** The exact origin the folder was stored for; part of the digest. */
+const ORIGIN_FILE = ".druckform-origin";
 const PART = /^[A-Za-z0-9~][A-Za-z0-9._~-]*$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]*$/;
 
@@ -15,9 +17,9 @@ export function integrityOf(tgz: string): string {
 
 /**
  * Where a kit version from `origin` is cached:
- * `<home>/kits/<name>/<version>-<first 12 hex of the sha512>-<first 8 hex of sha256(origin)>`.
+ * `<home>/kits/<name>/<version>-<first 12 hex of the sha512>-<first 32 hex of sha256(origin)>`.
  * The origin is part of the folder, so a kit stored for one origin is never loaded as one from
- * another (an approval is tied to the origin).
+ * another (an approval is tied to the origin); `.druckform-origin` inside holds it exactly.
  */
 export function cacheDir(name: string, version: string, integrity: string, origin: string): string {
   const parts = name.split("/");
@@ -32,7 +34,7 @@ export function cacheDir(name: string, version: string, integrity: string, origi
   }
   const hex = Buffer.from(integrity.slice("sha512-".length), "base64").toString("hex");
   if (hex.length < 12) throw new Error(`Kit '${name}': the sha512 checksum is too short.`);
-  const from = crypto.createHash("sha256").update(origin, "utf8").digest("hex").slice(0, 8);
+  const from = crypto.createHash("sha256").update(origin, "utf8").digest("hex").slice(0, 32);
   return path.join(druckformHome(), "kits", ...parts, `${version}-${hex.slice(0, 12)}-${from}`);
 }
 
@@ -79,13 +81,18 @@ function digestText(dir: string): string {
   return `${digestOf(dir)}\n${sizes.join("")}`;
 }
 
+/** Whether `dir` was stored for exactly `origin`. Throws when the origin file is unreadable. */
+function storedFor(dir: string, origin: string): boolean {
+  return fs.readFileSync(path.join(dir, ORIGIN_FILE), "utf8") === origin;
+}
+
 /**
- * Whether a cached kit folder still holds exactly what was stored: re-hashes every file. Used by
- * `install`. Never throws.
+ * Whether a cached kit folder still holds exactly what was stored, for `origin`: re-hashes
+ * every file (the origin file included). Used by `install`. Never throws.
  */
-export function verifyCached(dir: string): boolean {
+export function verifyCached(dir: string, origin: string): boolean {
   try {
-    if (!fs.lstatSync(dir).isDirectory()) return false;
+    if (!fs.lstatSync(dir).isDirectory() || !storedFor(dir, origin)) return false;
     return fs.readFileSync(path.join(dir, DIGEST_FILE), "utf8") === digestText(dir);
   } catch {
     return false;
@@ -93,13 +100,14 @@ export function verifyCached(dir: string): boolean {
 }
 
 /**
- * The cheap check for every render: the digest file is present and readable, and every file it
- * lists exists with the recorded size. Only stats files, so an edit that keeps a file's size, or
- * an added file, is not noticed; `verifyCached` notices both. Never throws.
+ * The cheap check for every render: the folder was stored for exactly `origin`, the digest
+ * file is present and readable, and every file it lists exists with the recorded size. Only
+ * stats files, so an edit that keeps a file's size, or an added file, is not noticed;
+ * `verifyCached` notices both. Never throws.
  */
-export function quickCheckCached(dir: string): boolean {
+export function quickCheckCached(dir: string, origin: string): boolean {
   try {
-    if (!fs.lstatSync(dir).isDirectory()) return false;
+    if (!fs.lstatSync(dir).isDirectory() || !storedFor(dir, origin)) return false;
     const lines = fs.readFileSync(path.join(dir, DIGEST_FILE), "utf8").split("\n");
     if (lines.pop() !== "" || !/^[0-9a-f]{64}$/.test(lines[0] ?? "")) return false;
     for (const line of lines.slice(1)) {
@@ -143,9 +151,10 @@ function removeTree(p: string): void {
 }
 
 /**
- * Unpacks a kit archive from `origin` into the shared cache and returns the folder. The folder gets a digest
- * file and is made read-only (files 0o444, folders 0o555) before it is renamed into place. A
- * folder already there that verifies is returned untouched; one that does not is replaced.
+ * Unpacks a kit archive from `origin` into the shared cache and returns the folder. The folder
+ * gets an origin file and a digest file (covering the origin file) and is made read-only (files
+ * 0o444, folders 0o555) before it is renamed into place. A folder already there that verifies for
+ * `origin` is returned untouched; one that does not, or was stored for another origin, is replaced.
  */
 export function storeInCache(
   tgz: string,
@@ -160,19 +169,24 @@ export function storeInCache(
   if (actual !== integrity) {
     throw new Error(`Kit '${name}': the checksum is ${actual}, expected ${integrity}.`);
   }
-  if (verifyCached(target)) return target;
+  if (verifyCached(target, origin)) return target;
   const parent = path.dirname(target);
   fs.mkdirSync(parent, { recursive: true });
   const temp = `${target}.tmp-${crypto.randomBytes(6).toString("hex")}`;
   fs.mkdirSync(temp);
   try {
     unpackKit(tgz, temp, { npmLayout });
+    // Written before the digest, so the digest covers it; an archive's own copy is replaced.
+    const originFile = path.join(temp, ORIGIN_FILE);
+    fs.rmSync(originFile, { force: true });
+    fs.writeFileSync(originFile, origin, { flag: "wx" });
     const digestFile = path.join(temp, DIGEST_FILE);
     fs.rmSync(digestFile, { force: true });
     fs.writeFileSync(digestFile, digestText(temp), { flag: "wx" });
     setModes(temp, false);
     if (exists(target)) {
-      if (verifyCached(target)) {
+      // A folder for another origin (or none) does not verify and is replaced.
+      if (verifyCached(target, origin)) {
         removeTree(temp);
         return target;
       }

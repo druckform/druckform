@@ -190,6 +190,16 @@ describe("installed kits", () => {
     expect(() => loadCatalog({ projectFrom: proj })).toThrow(notInstalled(BOX));
   });
 
+  it("a cached kit whose origin file names another origin is not installed", () => {
+    const { dir } = installTgz(BOX, BOX_FILES);
+    const file = path.join(dir, ".druckform-origin");
+    fs.chmodSync(file, 0o644);
+    const origin = fs.readFileSync(file, "utf8");
+    // Same length, so only the origin check (not the size check) can notice.
+    fs.writeFileSync(file, `${origin.slice(0, -1)}x`);
+    expect(() => loadCatalog({ projectFrom: proj })).toThrow(notInstalled(BOX));
+  });
+
   it("a kit missing from the lockfile is not installed", () => {
     installTgz(BOX, BOX_FILES);
     locked.clear();

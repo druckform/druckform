@@ -58,13 +58,9 @@ function installedDir(
   if (locked.version === undefined || locked.integrity === undefined) return undefined;
   // Checked by size and the stored digest file, not by re-hashing: `install` re-hashes.
   // The origin comes from the lockfile: a kit stored for another origin is not installed.
-  const dir = cacheDir(
-    decl.name,
-    locked.version,
-    locked.integrity,
-    originOf(decl, locked, lockDir),
-  );
-  return quickCheckCached(dir) ? dir : undefined;
+  const origin = originOf(decl, locked, lockDir);
+  const dir = cacheDir(decl.name, locked.version, locked.integrity, origin);
+  return quickCheckCached(dir, origin) ? dir : undefined;
 }
 
 function loadInstalled(
