@@ -68,6 +68,7 @@ describe("approveCommand", () => {
   it("returns 1 when the user refuses", async () => {
     const dir = makeProject("permissions:\n  network: true\n");
     expect(await approveCommand({ dir, asker: asker(true, false), home })).toBe(1);
-    expect(err).toContain("Permissions not approved");
+    expect(err).toContain("Nothing was approved.");
+    expect(err).not.toContain("rendered");
   });
 });

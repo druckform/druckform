@@ -36,7 +36,7 @@ export async function approveCommand(opts: {
       console.log(`Already approved for ${project.dir}.`);
       return 0;
     }
-    await askAndStore(project, asker, opts.home);
+    await askAndStore(project, asker, opts.home, "Nothing was approved.");
     console.log(`Approved for ${project.dir}.`);
     return 0;
   } catch (err) {

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "../../src/project/project.js";
 import {
@@ -12,6 +13,7 @@ import {
   needsApproval,
   projectHasCode,
   storeApproval,
+  terminalAsker,
 } from "../../src/sandbox/approvals.js";
 import { NO_PERMISSIONS, type Permissions } from "../../src/sandbox/permissions.js";
 
@@ -144,5 +146,35 @@ describe("ensureProjectApproved", () => {
       ensureProjectApproved(project(perms({ network: true })), asker(true, false), home),
     ).rejects.toThrow("Permissions not approved; nothing was rendered.");
     expect(fs.existsSync(approvalsFile(home))).toBe(false);
+  });
+});
+
+describe("terminalAsker", () => {
+  const io = () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    output.resume();
+    return { input, output, terminal: true };
+  };
+
+  it("answers yes for y", async () => {
+    const t = io();
+    const answer = terminalAsker(t).ask("? ");
+    t.input.write("y\n");
+    expect(await answer).toBe(true);
+  });
+
+  it("answers no on Ctrl-D (the input ends)", async () => {
+    const t = io();
+    const answer = terminalAsker(t).ask("? ");
+    t.input.end();
+    expect(await answer).toBe(false);
+  });
+
+  it("answers no on Ctrl-C", async () => {
+    const t = io();
+    const answer = terminalAsker(t).ask("? ");
+    t.input.write("\x03");
+    expect(await answer).toBe(false);
   });
 });

@@ -137,16 +137,32 @@ export interface Asker {
   ask(question: string): Promise<boolean>;
 }
 
-export function terminalAsker(): Asker {
+/** Asks on the terminal; `io` replaces stdin and stdout in tests. */
+export function terminalAsker(
+  io: { input: NodeJS.ReadableStream; output: NodeJS.WritableStream; terminal?: boolean } = {
+    input: process.stdin,
+    output: process.stdout,
+  },
+): Asker {
   return {
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     ask(question) {
-      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      const rl = readline.createInterface(io);
       return new Promise((resolve) => {
+        let answered = false;
         rl.question(question, (answer) => {
+          answered = true;
           rl.close();
           resolve(/^y(es)?$/i.test(answer.trim()));
         });
+        // Ctrl-D closes the input, Ctrl-C interrupts: both mean no.
+        rl.on("close", () => {
+          if (!answered) {
+            io.output.write("\n");
+            resolve(false);
+          }
+        });
+        rl.on("SIGINT", () => rl.close());
       });
     },
   };
@@ -178,7 +194,12 @@ export function notApprovedError(project: Project): ApprovalError {
 }
 
 /** Shows the permissions and stores the approval when the user agrees. */
-export async function askAndStore(project: Project, asker: Asker, home?: string): Promise<void> {
+export async function askAndStore(
+  project: Project,
+  asker: Asker,
+  home?: string,
+  refused = "Permissions not approved; nothing was rendered.",
+): Promise<void> {
   const lines = permissionLines(project);
   if (!asker.interactive) throw notApprovedError(project);
   const question = [
@@ -187,7 +208,7 @@ export async function askAndStore(project: Project, asker: Asker, home?: string)
     `Allow these permissions for ${project.dir}? [y/N] `,
   ].join("\n");
   if (!(await asker.ask(question))) {
-    throw new ApprovalError("Permissions not approved; nothing was rendered.");
+    throw new ApprovalError(refused);
   }
   storeApproval(project.dir, project.permissions, home);
 }
