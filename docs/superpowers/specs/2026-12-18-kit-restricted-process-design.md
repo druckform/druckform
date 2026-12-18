@@ -1,7 +1,7 @@
 # Kits step 3a: restricted process and permissions
 
 **Date:** 2026-12-18
-**Status:** Draft, for approval
+**Status:** Approved 2026-12-18
 **Overview:** `2026-12-17-kits-overview.md` (section "Permissions", delivery step 3)
 **Prototype:** `2026-12-17-kit-sandbox-prototype.md`
 
