@@ -1,5 +1,4 @@
 import path from "node:path";
-import { loadComponent } from "../component/loader.js";
 import { legacyUses } from "../kit/legacy.js";
 import type { KitEntry } from "../kit/loader.js";
 import {
@@ -19,6 +18,7 @@ import {
   readProjectComponents,
 } from "../project/components.js";
 import { type Project, ProjectError } from "../project/project.js";
+import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   ComponentDef,
   FrontmatterSpec,
@@ -27,6 +27,7 @@ import type {
   StyleConfig,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
+import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR } from "./catalog.js";
 import { discoverComponents } from "./discover.js";
 import type { TemplateEntry } from "./loader.js";
 import type { AliasEntry, ConcreteEntry, MergedEntry } from "./merged-entry.js";
@@ -134,10 +135,10 @@ interface LoadedEntry {
  * prefix applies to the types its own files declare. A template's override of a kit
  * component always has the kit's type.
  */
-async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
-  const def = await loadComponent(entry.sourcePath, "");
+async function loadEntry(entry: ConcreteEntry, sandbox: Sandbox): Promise<LoadedEntry> {
+  const def = await sandbox.load(entry);
   const inherited = entry.replaces ?? entry.refFallback;
-  const replaced = inherited ? await loadEntry(inherited) : undefined;
+  const replaced = inherited ? await loadEntry(inherited, sandbox) : undefined;
   const refType =
     def.meta.ref !== undefined && !entry.keepsRefType
       ? withPrefix(entry.sourceKit?.prefix, def.meta.ref)
@@ -175,7 +176,8 @@ function redraw(
  * (after those that a bundled template still activates itself), then the components of
  * `opts.project`, then the rest of the `extends` chain. `opts.externalStyle` (from the
  * project and `--style`) is not merged; it only settles kits' token clashes, as a
- * template's style does.
+ * template's style does. Components are loaded through `opts.sandbox`; without one, through a
+ * sandbox that grants no permissions, which is left open until druckform exits.
  */
 export async function resolveTemplate(
   name: string,
@@ -185,6 +187,7 @@ export async function resolveTemplate(
     use?: KitUse[];
     externalStyle?: StyleConfig;
     project?: Project;
+    sandbox?: Sandbox;
   } = {},
 ): Promise<ResolvedTemplate> {
   // 1. Linearize the inheritance chain
@@ -431,17 +434,30 @@ export async function resolveTemplate(
   }
 
   const resolvedComponents = resolveAliases(mergedComponents, name);
+  const sandbox =
+    opts.sandbox ??
+    new Sandbox({
+      bundledDirs: [BUNDLED_TEMPLATES_DIR, BUNDLED_KITS_DIR],
+      kits: [...kits.values()],
+      ...(opts.project ? { project: opts.project } : {}),
+      ...(process.env.DRUCKFORM_TEMPLATES_DIR
+        ? { userTemplatesDir: process.env.DRUCKFORM_TEMPLATES_DIR }
+        : {}),
+      mode: "none",
+    });
 
   // 3. Load all component defs
   const loaded = await Promise.all(
     [...resolvedComponents.entries()].map(async ([compName, concrete]) => {
       const { sourcePath, templateDir, defaults, description, example } = concrete;
-      const { def, refType, replaces } = await loadEntry(concrete).catch((err: unknown) => {
-        // Also for a template's alias of a project component, whose load may fail first.
-        if (templateDir !== opts.project?.dir) throw err;
-        const message = err instanceof Error ? err.message : String(err);
-        throw new ProjectError(`${sourcePath} cannot be loaded: ${message}`);
-      });
+      const { def, refType, replaces } = await loadEntry(concrete, sandbox).catch(
+        (err: unknown) => {
+          // Also for a template's alias of a project component, whose load may fail first.
+          if (templateDir !== opts.project?.dir) throw err;
+          const message = err instanceof Error ? err.message : String(err);
+          throw new ProjectError(`${sourcePath} cannot be loaded: ${message}`);
+        },
+      );
       const entry: ResolvedComponentEntry = {
         def,
         defaults,

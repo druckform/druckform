@@ -12,6 +12,8 @@ export interface Catalog {
   kits: Map<string, KitEntry>;
   /** The project of the document being rendered, when there is one. */
   project?: Project;
+  /** The user's templates folder (`DRUCKFORM_TEMPLATES_DIR`), when one is set. */
+  userTemplatesDir?: string;
 }
 
 // Source and tests run from src/template/, the bundled CLI from dist/.
@@ -21,6 +23,7 @@ const PACKAGE_DIR = fs.existsSync(path.resolve(MODULE_DIR, "../../templates/base
   : path.resolve(MODULE_DIR, "..");
 
 export const BUNDLED_TEMPLATES_DIR = path.join(PACKAGE_DIR, "templates");
+export const BUNDLED_KITS_DIR = path.join(PACKAGE_DIR, "kits");
 
 /** Whether `base` has a component of this name, aliases included. */
 export function isBaseComponent(name: string): boolean {
@@ -39,12 +42,13 @@ export function loadCatalog(
   const projectFile =
     opts.projectFrom === undefined ? undefined : findProjectFile(opts.projectFrom);
   const project = projectFile === undefined ? undefined : loadProject(projectFile);
+  const userTemplatesDir = opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR;
   const templates = loadAllTemplates(
     BUNDLED_TEMPLATES_DIR,
-    opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR,
+    userTemplatesDir,
     project && projectFolder(project, "templates"),
   );
-  const kits = loadAllKits(opts.kitDirs ?? [path.join(PACKAGE_DIR, "kits")]);
+  const kits = loadAllKits(opts.kitDirs ?? [BUNDLED_KITS_DIR]);
   for (const kit of kits.values()) {
     for (const [address, entry] of kit.templates) {
       const other = templates.get(address);
@@ -56,5 +60,10 @@ export function loadCatalog(
       templates.set(address, entry);
     }
   }
-  return { templates, kits, ...(project ? { project } : {}) };
+  return {
+    templates,
+    kits,
+    ...(project ? { project } : {}),
+    ...(userTemplatesDir ? { userTemplatesDir } : {}),
+  };
 }
