@@ -80,7 +80,7 @@ permission list, like a project.
 ```yaml
 kits:
   "@acme/druckform-kit": "^1.2.0"                         # npm, a semver range or exact version
-  "@acme/letters-kit": "git+https://git.acme.dev/letters.git#v2.0.1"   # git, tag or commit
+  "@acme/letters-kit": "git+https://git.acme.dev/letters.git#v2.0.1"   # git: tag, branch or full commit
   "druckform-legal-kit": "file:./vendor/legal-kit-1.0.0.tgz"          # packed file
   "@me/draft-kit": "file:../draft-kit"                     # folder, used in place
   "@acme/brand-kit": { source: "^3.0.0", alias: brand }   # with a short name for `use:`
@@ -93,6 +93,9 @@ kits:
 - `alias` gives a short name usable in `use:` and `template:` (overview: short names only for official
   kits and project aliases). An alias may not equal another kit's short name or alias.
 - User-wide kits are declared the same way in `~/.druckform/kits.yaml` (key `kits:`).
+- A git ref is a tag or branch (short, or `refs/tags/…`/`refs/heads/…`) or a full 40-character
+  commit. Other refs (`refs/pull/…`, `refs/merge-requests/…`) are refused: hosts serve fork commits
+  there under the parent's URL.
 
 A project must list every kit its documents use; outside a project the user-wide list applies
 (overview). A kit that is installed in the cache but not listed is not visible.
@@ -123,6 +126,10 @@ kits:
 
 - The lockfile never holds approvals.
 - `install` fetches exactly `resolved` and refuses a checksum mismatch.
+- git entries are checked against the declared ref first: for a tag, the locked commit must be the
+  commit the tag names now, else `install` stops naming both commits (`druck kit add` again if the
+  tag moved on purpose); for a branch, `install` fetches the branch's current head and updates the
+  entry; a raw commit is fetched as is.
 - A `kits:` entry whose source no longer matches the locked entry (a changed range that excludes the
   locked version, another git ref, another path) is re-resolved by `install` and the lockfile updated.
 
@@ -157,11 +164,15 @@ kits:
 
 - npm sources need `npm` (ships with Node); git sources need `git`. A missing tool is an error naming
   it.
-- npm is run with the project folder as its working folder, so the project's `.npmrc` (team
-  registries) applies as well as the user's. The registry URL npm used is recorded in the lockfile
-  and is the kit's origin for approval. `install` fetches from the recorded registry.
-- git kits are fetched with `git archive` of the resolved commit (reproducible checksum, no
-  line-ending conversion), via a shallow clone when the host does not serve archives (my call).
+- From the project's `.npmrc` only `registry` and `@<scope>:registry` are read (literally; a value
+  with `${…}` is refused); otherwise the user's npm config gives the registry. npm runs in an empty
+  temp folder with the registry passed on the command line, so no other project setting (cache,
+  offline, proxy, TLS) applies; auth tokens belong in the user's `~/.npmrc`. The registry URL is
+  recorded in the lockfile and is the kit's origin for approval. `install` fetches from the
+  recorded registry.
+- git kits are fetched with a shallow clone and `git archive --format=tar` of the resolved commit;
+  the checksum covers the uncompressed tar (reproducible across git versions, no line-ending
+  conversion).
 - `add` and `install` never run code from the kit: checks read files and bundle with esbuild, the
   bundle is not evaluated.
 
@@ -174,7 +185,7 @@ point an approved name at a fork):
 | Source | Origin |
 |---|---|
 | npm | the registry URL the kit was fetched from |
-| git | the repository URL, without the ref |
+| git | the repository URL, without the ref; for a raw commit `git+<url>#<sha>` (approved per commit) |
 | `.tgz` | the real path of the file |
 | folder | the real path of the folder |
 

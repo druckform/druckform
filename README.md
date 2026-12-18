@@ -151,7 +151,7 @@ packed `.tgz` file or from a folder:
 ```bash
 druck kit add @acme/druckform-kit                      # npm, the latest version as ^x.y.z
 druck kit add @acme/druckform-kit@^1.2.0               # npm, a range
-druck kit add git+https://git.acme.dev/letters.git#v2.0.1   # git, a tag or commit
+druck kit add git+https://git.acme.dev/letters.git#v2.0.1   # git, a tag, branch or full commit
 druck kit add ./vendor/legal-kit-1.0.0.tgz             # a packed file
 druck kit add ../draft-kit --alias draft               # a folder, used in place
 druck kit remove @acme/druckform-kit
@@ -162,8 +162,10 @@ druck kit install                                      # after a clone or pull
 `druckform.lock` next to it. Outside a project, or with `-g`, the kit goes into your user-wide
 list, `~/.druckform/kits.yaml` with `~/.druckform/kits.lock`, which applies wherever no project
 does. A project only sees the kits it lists. `--alias` gives a kit a short name for `use:` and
-`template:`. npm kits need `npm`, git kits need `git`; npm runs in the project folder, so the
-project's `.npmrc` applies.
+`template:`. npm kits need `npm`, git kits need `git`. From the project's `.npmrc` druckform
+reads only `registry` and `@scope:registry`; everything else, including auth tokens, comes from
+your own `~/.npmrc`. A git kit names a tag, a branch or a full commit; `kit install` refuses a
+lockfile whose commit is not the one the tag names, and follows a branch to its current head.
 
 **Commit `druckform.lock`.** It pins each kit's exact version, where it came from and its
 checksum, plus the permissions it asks for, so a change shows in a review. `druck kit install`
@@ -177,8 +179,9 @@ with the permissions the kit declares (see
 [Permissions for code components](#permissions-for-code-components)). Each user approves them
 once, on their own machine; the lockfile never holds an approval. The approval is tied to the
 kit's name and where it came from: the npm registry, the git repository, the real path of the
-`.tgz` file or of the folder. So a project can't point an approved name at a fork or another
-registry without you being asked again. A newer version from the same place asks again only
+`.tgz` file or of the folder; a git kit pinned to a raw commit is approved for that commit
+alone. So a project can't point an approved name at a fork's commit or another registry without
+you being asked again. A newer version from the same place asks again only
 when it wants more than you approved. `kit add` and `kit install` ask right away in a terminal;
 elsewhere they finish and tell you to run `druck approve`, which also asks for the kits.
 `doctor` notes kits that are not approved yet without failing. A kit that grants nothing, or
