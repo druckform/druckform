@@ -1051,7 +1051,7 @@ A kit declares the same keys in its `package.json`:
 - `programs` also passes `PATH`, so programs can be started by name.
 - Workers, native addons and WASI are blocked in every case.
 - `DRUCKFORM_TEMPLATES_DIR` cannot declare permissions.
-- A project's permissions need the user's approval before `render` or `preview-component` use them: `druck approve`, see the [README](../README.md#permissions-for-code-components). `lint`, `doctor`, `components` and `templates` run the code with no permissions. A component that needs one may then fail in `doctor`'s test render; `doctor` says that the project's permissions are not approved yet.
+- A project's permissions need the user's approval before `render` or `preview-component` use them: `druck approve`, see the [README](../README.md#permissions-for-code-components). `lint`, `doctor`, `components` and `templates` run the code with no permissions. A component that needs one may then fail in `doctor`'s test render; `doctor` notes that the project's permissions are not approved yet; the note does not make `doctor` fail, since CI and agents cannot approve.
 
 When the code uses something it was not granted, the component fails with Node's error and a hint that names the missing permission and the file to declare it in.
 

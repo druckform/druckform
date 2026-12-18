@@ -111,7 +111,8 @@ It shows each permission with what it means and asks. It has no `--yes` and refu
 without a terminal, so an agent cannot approve for you. The approval is stored in
 `~/.druckform/approvals.yaml` under the project's real path. A smaller list keeps working; a
 list that asks for anything new asks again. `lint`, `doctor`, `components` and `templates` run
-the code with no permissions and need no approval.
+the code with no permissions and need no approval. `doctor` notes permissions that are not
+approved yet, but does not fail because of them.
 
 **Docker.** When the CLI relays to Docker, it checks the approval on your machine first (and
 asks there if it can). The container gets your approvals file read-only and the approved `env`

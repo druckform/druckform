@@ -21,7 +21,8 @@ see what they may use in `ctx.permissions`. `druck render` and `druck preview-co
 use a project's permissions only after you approve them: they ask in a terminal, and
 otherwise point to the new `druck approve`, which needs a terminal. Approvals are stored in
 `~/.druckform/approvals.yaml`. `lint`, `doctor`, `components` and `templates` run project
-code with no permissions. A call that takes longer than 30 s stops the process; the heap is
+code with no permissions; `doctor` notes permissions that are not approved yet, without
+failing. A call that takes longer than 30 s stops the process; the heap is
 capped at 512 MB. Bundled templates and kits run as before.
 
 Kits with code need Node 26. Everything else needs Node 22.13 or later (`engines` is now

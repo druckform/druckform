@@ -546,36 +546,47 @@ export async function doctorCommand(
   } finally {
     context.sandbox.close();
   }
-  findings.push(...approvalFindings(context.catalog.project));
-  report(template, json, findings);
+  const approval = approvalFindings(context.catalog.project);
+  report(template, json, [...findings, ...approval.problems], approval.notes);
 }
 
-/** A warning when the project's permissions are not approved: its code ran without them. */
-function approvalFindings(project: Project | undefined): Finding[] {
-  if (!project) return [];
+/**
+ * Whether the project's permissions are approved. Not yet approved is a note: it does not fail
+ * doctor, since CI and agents cannot approve. An unusable approvals file is a problem.
+ */
+function approvalFindings(project: Project | undefined): { problems: Finding[]; notes: Finding[] } {
+  const none = { problems: [], notes: [] };
+  if (!project) return none;
   try {
-    if (!needsApproval(project)) return [];
+    if (!needsApproval(project)) return none;
   } catch (err) {
     if (!(err instanceof ApprovalError)) throw err;
-    return [{ severity: "warning", component: "project", message: err.message }];
+    return {
+      problems: [{ severity: "warning", component: "project", message: err.message }],
+      notes: [],
+    };
   }
-  return [
-    {
-      severity: "warning",
-      component: "project",
-      message: `The project's permissions are not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal in ${project.dir}.`,
-    },
-  ];
+  return {
+    problems: [],
+    notes: [
+      {
+        severity: "warning",
+        component: "project",
+        message: `The project's permissions are not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal in ${project.dir}.`,
+      },
+    ],
+  };
 }
 
-function report(template: string, json: boolean, findings: Finding[]): void {
-  const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };
+/** `notes` are listed with the findings but do not make doctor fail. */
+function report(template: string, json: boolean, findings: Finding[], notes: Finding[] = []): void {
+  const all = [...findings, ...notes];
+  const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings: all };
   if (json) {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
-  } else if (contract.ok) {
-    console.log(`✓ Template '${template}' looks healthy.`);
   } else {
-    for (const f of findings) console.error(`[${f.severity}] ${f.component}: ${f.message}`);
+    if (contract.ok) console.log(`✓ Template '${template}' looks healthy.`);
+    for (const f of all) console.error(`[${f.severity}] ${f.component}: ${f.message}`);
   }
   if (!contract.ok) process.exit(1);
 }

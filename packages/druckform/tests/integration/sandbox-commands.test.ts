@@ -185,9 +185,12 @@ describe("commands without approval", () => {
   it("doctor says the permissions are not approved yet, with one sandbox", async () => {
     const fromCatalog = vi.spyOn(Sandbox, "fromCatalog");
     const close = vi.spyOn(Sandbox.prototype, "close");
-    const { out: contract } = await run<LintContract>(() =>
+    const { out: contract, code } = await run<LintContract>(() =>
       doctorCommand("base", true, { kitDirs: [], cwd: project, use: "" }),
     );
+    // A note, not a failure: CI and agents cannot approve.
+    expect(code).toBe(0);
+    expect(contract.ok).toBe(true);
     expect(contract.findings).toContainEqual({
       severity: "warning",
       component: "project",
@@ -195,6 +198,22 @@ describe("commands without approval", () => {
     });
     expect(fromCatalog.mock.calls.map((c) => c[1])).toEqual(["none"]);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("doctor shows the note in text output and still passes", async () => {
+    let text = "";
+    const log = (s: unknown) => {
+      text += `${String(s)}\n`;
+    };
+    vi.spyOn(console, "log").mockImplementation(log);
+    vi.spyOn(console, "error").mockImplementation(log);
+    const exit = vi.spyOn(process, "exit").mockImplementation((n) => {
+      throw new Error(`exit ${String(n)}`);
+    });
+    await doctorCommand("base", false, { kitDirs: [], cwd: project });
+    expect(exit).not.toHaveBeenCalled();
+    expect(text).toContain("looks healthy");
+    expect(text).toContain("[warning] project: The project's permissions are not approved yet");
   });
 
   it("doctor has no such warning once approved", async () => {
