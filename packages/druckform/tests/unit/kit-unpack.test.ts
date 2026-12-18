@@ -97,6 +97,53 @@ describe("unpackKit", () => {
     );
   });
 
+  it("rejects an entry behind a symlink that differs only in case", () => {
+    rejects(
+      [
+        ...BASE,
+        { path: "package/lib/", type: "5" },
+        { path: "package/L", type: "2", linkpath: "lib" },
+        { path: "package/l/x.js", body: "x" },
+      ],
+      /package\/l\/x\.js/,
+    );
+  });
+
+  it("rejects an entry behind a symlink that differs only in Unicode normalization", () => {
+    rejects(
+      [
+        ...BASE,
+        { path: "package/lib/", type: "5" },
+        { path: "package/\u00e9", type: "2", linkpath: "lib" },
+        { path: "package/e\u0301/x.js", body: "x" },
+      ],
+      /x\.js/,
+    );
+  });
+
+  it("rejects two entries that differ only in case", () => {
+    rejects(
+      [...BASE, { path: "package/a.js", body: "1" }, { path: "package/A.js", body: "2" }],
+      /package\/A\.js/,
+    );
+  });
+
+  it("rejects a path with a control character", () => {
+    rejects([...BASE, { path: "package/a\nb", body: "1" }], /character/);
+  });
+
+  it("turns a failure while writing into an UnpackError and empties the target", () => {
+    fs.mkdirSync(path.join(target, "lib"));
+    fs.chmodSync(path.join(target, "lib"), 0o555);
+    writeRawTgz(tgz, [
+      ...BASE,
+      { path: "package/lib/", type: "5" },
+      { path: "package/lib/a.js", body: "x" },
+    ]);
+    expect(() => unpackKit(tgz, target, { npmLayout: true })).toThrow(UnpackError);
+    expect(fs.readdirSync(target)).toEqual([]);
+  });
+
   it("rejects an entry that appears twice", () => {
     rejects(
       [...BASE, { path: "package/a.js", body: "1" }, { path: "package/a.js", body: "2" }],

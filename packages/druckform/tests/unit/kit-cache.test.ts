@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cacheDir, integrityOf, storeInCache, verifyCached } from "../../src/kit/install/cache.js";
+import {
+  cacheDir,
+  integrityOf,
+  quickCheckCached,
+  storeInCache,
+  verifyCached,
+} from "../../src/kit/install/cache.js";
 import { writeRawTgz } from "../helpers/raw-tar.js";
 
 let dir: string;
@@ -60,6 +66,47 @@ describe("cacheDir", () => {
   });
 });
 
+describe("quickCheckCached", () => {
+  it("is true right after storing", () => {
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    expect(quickCheckCached(stored)).toBe(true);
+  });
+
+  it("is false after a file is deleted", () => {
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    fs.chmodSync(path.join(stored, "lib"), 0o755);
+    fs.rmSync(path.join(stored, "lib/a.js"));
+    expect(quickCheckCached(stored)).toBe(false);
+  });
+
+  it("is false after a file changes size", () => {
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    fs.chmodSync(path.join(stored, "lib/a.js"), 0o644);
+    fs.writeFileSync(path.join(stored, "lib/a.js"), "longer");
+    expect(quickCheckCached(stored)).toBe(false);
+  });
+
+  it("misses an edit of the same size, which only verifyCached sees (documented limit)", () => {
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    fs.chmodSync(path.join(stored, "lib/a.js"), 0o644);
+    fs.writeFileSync(path.join(stored, "lib/a.js"), "b");
+    expect(quickCheckCached(stored)).toBe(true);
+    expect(verifyCached(stored)).toBe(false);
+  });
+
+  it("is false when the folder or the digest file is missing or unreadable", () => {
+    expect(quickCheckCached(path.join(dir, "nothing"))).toBe(false);
+    const stored = storeInCache(tgz, "@a/b-kit", "1.2.3", integrityOf(tgz), true);
+    const digest = path.join(stored, ".druckform-digest");
+    fs.chmodSync(stored, 0o755);
+    fs.chmodSync(digest, 0o644);
+    fs.writeFileSync(digest, "garbage");
+    expect(quickCheckCached(stored)).toBe(false);
+    fs.rmSync(digest);
+    expect(quickCheckCached(stored)).toBe(false);
+  });
+});
+
 describe("storeInCache", () => {
   it("stores a read-only, verified copy", () => {
     const integrity = integrityOf(tgz);
@@ -71,8 +118,12 @@ describe("storeInCache", () => {
     expect(() => fs.accessSync(path.join(stored, "lib/a.js"), fs.constants.W_OK)).toThrow();
     expect(fs.statSync(path.join(stored, "lib/a.js")).mode & 0o777).toBe(0o444);
     expect(fs.statSync(path.join(stored, "lib")).mode & 0o777).toBe(0o555);
+    expect(fs.readFileSync(path.join(stored, ".druckform-digest"), "utf8")).toBe(
+      `${fs.readFileSync(path.join(stored, ".druckform-digest"), "utf8").slice(0, 64)}\n` +
+        "1\tlib/a.js\n37\tpackage.json\n",
+    );
     expect(fs.readFileSync(path.join(stored, ".druckform-digest"), "utf8")).toMatch(
-      /^[0-9a-f]{64}$/,
+      /^[0-9a-f]{64}\n/,
     );
     expect(verifyCached(stored)).toBe(true);
     expect(fs.readdirSync(path.dirname(stored))).toEqual([path.basename(stored)]);

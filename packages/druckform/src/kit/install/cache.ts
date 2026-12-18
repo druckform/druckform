@@ -61,12 +61,48 @@ function digestOf(dir: string): string {
   return hash.digest("hex");
 }
 
-/** Whether a cached kit folder still holds exactly what was stored. Never throws. */
+/**
+ * The text of `.druckform-digest`: the hex digest on the first line, then `<size>\t<path>` for
+ * every regular file, sorted by path. Paths never hold a tab or a line break (unpacking refuses
+ * control characters).
+ */
+function digestText(dir: string): string {
+  const sizes = listTree(dir)
+    .filter((e) => e.kind === "f")
+    .map((e) => `${fs.lstatSync(path.join(dir, ...e.rel.split("/"))).size}\t${e.rel}\n`);
+  return `${digestOf(dir)}\n${sizes.join("")}`;
+}
+
+/**
+ * Whether a cached kit folder still holds exactly what was stored: re-hashes every file. Used by
+ * `install`. Never throws.
+ */
 export function verifyCached(dir: string): boolean {
   try {
     if (!fs.lstatSync(dir).isDirectory()) return false;
-    const stored = fs.readFileSync(path.join(dir, DIGEST_FILE), "utf8").trim();
-    return stored === digestOf(dir);
+    return fs.readFileSync(path.join(dir, DIGEST_FILE), "utf8") === digestText(dir);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The cheap check for every render: the digest file is present and readable, and every file it
+ * lists exists with the recorded size. Only stats files, so an edit that keeps a file's size, or
+ * an added file, is not noticed; `verifyCached` notices both. Never throws.
+ */
+export function quickCheckCached(dir: string): boolean {
+  try {
+    if (!fs.lstatSync(dir).isDirectory()) return false;
+    const lines = fs.readFileSync(path.join(dir, DIGEST_FILE), "utf8").split("\n");
+    if (lines.pop() !== "" || !/^[0-9a-f]{64}$/.test(lines[0] ?? "")) return false;
+    for (const line of lines.slice(1)) {
+      const m = /^(\d+)\t(.+)$/.exec(line);
+      if (!m?.[1] || !m[2]) return false;
+      const st = fs.lstatSync(path.join(dir, ...m[2].split("/")));
+      if (!st.isFile() || st.size !== Number(m[1])) return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -126,7 +162,7 @@ export function storeInCache(
     unpackKit(tgz, temp, { npmLayout });
     const digestFile = path.join(temp, DIGEST_FILE);
     fs.rmSync(digestFile, { force: true });
-    fs.writeFileSync(digestFile, digestOf(temp), { flag: "wx" });
+    fs.writeFileSync(digestFile, digestText(temp), { flag: "wx" });
     setModes(temp, false);
     if (exists(target)) {
       if (verifyCached(target)) {
