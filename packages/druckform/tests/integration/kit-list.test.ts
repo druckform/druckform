@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kitListCommand } from "../../src/commands/kit-list.js";
+import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import type { KitsContract } from "../../src/sdk/types.js";
 import { componentYaml, writeKit } from "../helpers/temp-kit.js";
 
@@ -66,6 +67,11 @@ describe("druck kit list", () => {
             "recommendation",
           ],
           templates: [],
+          source: "bundled",
+          version: expect.any(String),
+          cachedAt: null,
+          permissions: NO_PERMISSIONS,
+          approved: true,
         },
       ],
     });
@@ -82,7 +88,16 @@ describe("druck kit list", () => {
       "@fixture/beta-kit",
       "@fixture/styled-kit",
     ]);
-    expect(kits[0]).toEqual({ name: "@acme/plain-kit", components: ["box"], templates: [] });
+    expect(kits[0]).toEqual({
+      name: "@acme/plain-kit",
+      components: ["box"],
+      templates: [],
+      source: "bundled",
+      version: null,
+      cachedAt: null,
+      permissions: NO_PERMISSIONS,
+      approved: true,
+    });
     expect(kits[1]?.templates).toEqual(["@fixture/alpha-kit", "@fixture/alpha-kit/letter"]);
   });
 

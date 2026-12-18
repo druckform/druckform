@@ -144,6 +144,7 @@ describe("installed kits", () => {
     expect(kit?.install).toEqual({
       origin: `file:${fs.realpathSync(tgz)}`,
       source: "tgz",
+      spec: `file:./vendor/${path.basename(tgz)}`,
       alias: "brand",
       hasCode: false,
     });

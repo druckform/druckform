@@ -151,6 +151,16 @@ function removeTree(p: string): void {
 }
 
 /**
+ * Removes a folder `storeInCache` made in this run, when what it was stored for failed later.
+ * Only folders below `<home>/kits/` are touched.
+ */
+export function removeFromCache(dir: string): void {
+  const kits = path.join(druckformHome(), "kits") + path.sep;
+  if (!path.resolve(dir).startsWith(kits)) return;
+  removeTree(dir);
+}
+
+/**
  * Unpacks a kit archive from `origin` into the shared cache and returns the folder. The folder
  * gets an origin file and a digest file (covering the origin file) and is made read-only (files
  * 0o444, folders 0o555) before it is renamed into place. A folder already there that verifies for

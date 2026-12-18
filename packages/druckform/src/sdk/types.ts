@@ -47,6 +47,16 @@ export interface KitsContract {
     components: string[];
     /** Addresses a document's `template:` takes. */
     templates: string[];
+    /** `bundled`, or the source the kit list gives (such as `^1.2.0` or `file:./kit.tgz`). */
+    source: string;
+    /** The version in the kit's package.json; null when it has none. */
+    version: string | null;
+    /** The cache folder of an installed kit; null for bundled and folder kits. */
+    cachedAt: string | null;
+    /** What the kit's code components ask to be allowed. */
+    permissions: Permissions;
+    /** True when the kit needs no approval: none asked for, or approved for its origin. */
+    approved: boolean;
   }>;
   /** Set when the kits or templates could not be loaded; `kits` is then empty. */
   error?: ContractError;

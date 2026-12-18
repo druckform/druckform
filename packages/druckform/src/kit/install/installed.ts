@@ -28,8 +28,11 @@ function isDirectory(p: string): boolean {
   }
 }
 
-/** What an approval is tied to, read from the lockfile: registry, `git+<url>` or `file:<real path>`. */
-function originOf(decl: KitDeclaration, locked: LockedKit, lockDir: string): string {
+/**
+ * What an approval is tied to, read from the lockfile: registry, `git+<url>` or
+ * `file:<real path>`. `kit add` and `kit install` store a kit for this origin, so it loads.
+ */
+export function lockedOrigin(decl: KitDeclaration, locked: LockedKit, lockDir: string): string {
   switch (decl.source.kind) {
     case "npm": {
       const registry = locked.registry ?? DEFAULT_REGISTRY;
@@ -58,7 +61,7 @@ function installedDir(
   if (locked.version === undefined || locked.integrity === undefined) return undefined;
   // Checked by size and the stored digest file, not by re-hashing: `install` re-hashes.
   // The origin comes from the lockfile: a kit stored for another origin is not installed.
-  const origin = originOf(decl, locked, lockDir);
+  const origin = lockedOrigin(decl, locked, lockDir);
   const dir = cacheDir(decl.name, locked.version, locked.integrity, origin);
   return quickCheckCached(dir, origin) ? dir : undefined;
 }
@@ -91,8 +94,9 @@ function loadInstalled(
   return {
     ...kit,
     install: {
-      origin: originOf(decl, locked, lockDir),
+      origin: lockedOrigin(decl, locked, lockDir),
       source: decl.source.kind,
+      spec: decl.spec,
       ...(decl.alias !== undefined ? { alias: decl.alias } : {}),
       // The same files `checkKit` bundles, without bundling them.
       hasCode: codeComponents(kit).length > 0,
@@ -114,6 +118,14 @@ export function installedKits(project: Project | undefined): {
   const { file: listFile, kits: declared } = project
     ? { file: project.file, kits: project.kits }
     : readUserKits();
+  return installedKitsOf(listFile, declared);
+}
+
+/** The kits `declared` in `listFile`, loaded as `installedKits` does. */
+export function installedKitsOf(
+  listFile: string,
+  declared: KitDeclaration[],
+): { kits: KitEntry[]; listFile: string; lockFile: string } {
   const lockFile = lockfileOf(listFile);
   const lockDir = path.dirname(lockFile);
   const locked = declared.length > 0 ? readLockfile(lockFile) : new Map<string, LockedKit>();

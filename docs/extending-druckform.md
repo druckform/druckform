@@ -1721,7 +1721,7 @@ All `--json` outputs share `schemaVersion: "1"`.
 interface Finding { severity: "error" | "warning"; component: string; message: string; line?: number; }
 
 interface TemplatesContract  { schemaVersion: "1"; templates: Array<{ name; extends: string|null; origin: "bundled"|"user"|"kit"; description? }>; error? }
-interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[] }>; error? }
+interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[]; source: string; version: string|null; cachedAt: string|null; permissions; approved: boolean }>; error? }
 interface ComponentsContract { schemaVersion: "1"; template: string; components: Array<{ name; description; params; acceptsChildren; example?; source?: string; acceptsElement: boolean; form: "inline" | "leaf" | "container"; contractVersion: string; defaults; ref?: string; kit?: string }>; error? }
 interface LintContract       { schemaVersion: "1"; ok: boolean; findings: Finding[]; project?: string }
 interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; log?: string; project?: string }

@@ -35,6 +35,8 @@ export interface KitEntry {
     /** What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`. */
     origin: string;
     source: KitSource["kind"];
+    /** The source as the list writes it. */
+    spec?: string;
     /** The short name the list gives the kit for `use:`. */
     alias?: string;
     /** Whether the kit has a code component, in a folder or named by a `source:`. */

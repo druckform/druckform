@@ -13,6 +13,7 @@ import { newComponent, newTemplate } from "./commands/scaffold.js";
 import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
+import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
 
 /** `--use` for commands without a document. Given more than once, the lists are joined. */
 const USE_OPTION = {
@@ -22,6 +23,7 @@ const USE_OPTION = {
   coerce: (value: string | string[] | undefined) =>
     Array.isArray(value) ? value.join(",") : value,
 } as const;
+const GLOBAL = "Use the user-wide kit list, even inside a project";
 const useOf = ({ use }: { use?: string | undefined }) => (use !== undefined ? { use } : {});
 
 yargs(hideBin(process.argv))
@@ -61,6 +63,51 @@ yargs(hideBin(process.argv))
         (list) => list.option("json", { type: "boolean", default: false }),
         (argv) => {
           kitListCommand(argv.json);
+        },
+      )
+      .command(
+        "add <spec>",
+        "Install a kit and list it in druckform.yaml (or the user-wide list)",
+        (add) =>
+          add
+            .positional("spec", {
+              type: "string",
+              demandOption: true,
+              describe: "npm name[@range], git+<url>#<tag>, a .tgz file or a folder",
+            })
+            .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL })
+            .option("alias", { type: "string", describe: "A short name for use: and template:" }),
+        async (argv) => {
+          process.exitCode = await kitAdd(argv.spec, {
+            global: argv.global,
+            cwd: process.cwd(),
+            ...(argv.alias !== undefined ? { alias: argv.alias } : {}),
+          });
+        },
+      )
+      .command(
+        "remove <name>",
+        "Take a kit out of druckform.yaml and the lockfile (the cache stays)",
+        (remove) =>
+          remove
+            .positional("name", { type: "string", demandOption: true })
+            .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL }),
+        (argv) => {
+          process.exitCode = kitRemove(argv.name, { global: argv.global, cwd: process.cwd() });
+        },
+      )
+      .command(
+        "install",
+        "Install the kits the lockfile records, resolving any it does not",
+        (install) =>
+          install.option("global", {
+            alias: "g",
+            type: "boolean",
+            default: false,
+            describe: GLOBAL,
+          }),
+        async (argv) => {
+          process.exitCode = await kitInstall({ global: argv.global, cwd: process.cwd() });
         },
       )
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
