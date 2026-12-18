@@ -128,14 +128,18 @@ kits:
 
 ### The cache
 
-- Installed kits are unpacked into `~/.druckform/kits/<name>/<version>-<first 12 hex of the checksum>/`,
-  then made read-only. Several projects share them; nothing writes there after unpacking.
+- Installed kits are unpacked into
+  `~/.druckform/kits/<name>/<version>-<first 12 hex of the checksum>-<first 32 hex of sha256(origin)>/`,
+  then made read-only. Several projects share them; nothing writes there after unpacking. The folder
+  holds `.druckform-origin` with the exact origin, compared at load and covered by the digest, so a
+  kit stored for one origin never loads as one from another.
 - Unpacking rejects hard links, device files, absolute paths, paths leading outside the target, any
   entry outside the npm `package/` prefix for npm tarballs, and symlinks whose target lies outside the
   kit (prototype finding 2). Symlinks that stay inside the kit are kept (npm, pnpm and git put them in
   `node_modules`); `node_modules/.bin` is skipped entirely. (My call, after the builder check.)
 - A cache folder whose contents no longer match the lockfile checksum is not used; `install`
-  re-fetches it. (Checked by size and a stored digest file, not by re-hashing every render.)
+  re-fetches it. (The quick check at render compares sizes and the origin against the stored digest
+  file; `install` re-hashes every file.)
 - `kit remove` takes a kit out of `kits:` and the lockfile; the cache folder stays (other projects
   may use it).
 - Folder kits are not copied. At `add` and at every load, a symlink inside a folder kit that points
