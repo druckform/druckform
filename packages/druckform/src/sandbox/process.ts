@@ -25,9 +25,11 @@ import {
   type CheckOp,
   type CtxData,
   type ErrorInfo,
+  EXITED,
   type FromWorker,
   type LoadResult,
   type Request,
+  SEQ,
   type ToWorker,
 } from "./messages.js";
 import { childEnv, childNodeArgs, type Permissions } from "./permissions.js";
@@ -259,9 +261,13 @@ export class RestrictedProcess {
     this.#shutdown();
   }
 
-  /** @internal Kills the child at once, without waiting (on druckform's exit). */
+  /**
+   * @internal Kills the child by pid, without waiting: on druckform's exit, and when the
+   * worker does not answer. Never once the worker saw the exit, as the pid may be reused.
+   */
   kill(): void {
-    if (this.#pid !== undefined && !this.#exited) {
+    const reaped = this.#seq !== undefined && Atomics.load(this.#seq, EXITED) === 1;
+    if (this.#pid !== undefined && !this.#exited && !reaped) {
       try {
         process.kill(this.#pid, "SIGKILL");
       } catch {
@@ -285,7 +291,7 @@ export class RestrictedProcess {
       `--allow-fs-read=${childScript}`,
       childScript,
     ];
-    const signal = new SharedArrayBuffer(4);
+    const signal = new SharedArrayBuffer(8);
     const { port1, port2 } = new MessageChannel();
     const data: BridgeData = {
       signal,
@@ -310,12 +316,12 @@ export class RestrictedProcess {
     const port = this.#port as MessagePort;
     const seq = this.#seq as Int32Array;
     for (;;) {
-      const seen = Atomics.load(seq, 0);
+      const seen = Atomics.load(seq, SEQ);
       const r = receiveMessageOnPort(port);
       if (r) return r.message as FromWorker;
       const left = deadline - Date.now();
       if (left <= 0) return undefined;
-      Atomics.wait(seq, 0, seen, left);
+      Atomics.wait(seq, SEQ, seen, left);
     }
   }
 
@@ -335,6 +341,10 @@ export class RestrictedProcess {
     if (m.kind === "exit" || m.kind === "failed") {
       this.#exited = true;
       this.#dead ??= `The process for ${this.#owner.label} ended ${while_}: ${this.#exitReason(m)}.`;
+      return true;
+    }
+    if (m.kind === "violation") {
+      this.#dead ??= `The process for ${this.#owner.label} ${m.message}; it was stopped.`;
       return true;
     }
     return false;
@@ -456,8 +466,9 @@ export class RestrictedProcess {
     if (info?.code !== "ERR_ACCESS_DENIED") return new Error(message);
     const p = this.#owner.permissions;
     const name =
-      (info.permission && PERMISSION_OF[info.permission]) ||
-      (/--allow-net/.test(message) ? "network" : undefined);
+      (info.permission && Object.hasOwn(PERMISSION_OF, info.permission)
+        ? PERMISSION_OF[info.permission]
+        : undefined) || (/--allow-net/.test(message) ? "network" : undefined);
     if (!name || p[name]) return new Error(message);
     return new Error(
       `${message.replace(/\.$/, "")}. The component needs the permission '${name}'. Declare it under permissions in ${this.#owner.declaredIn}.`,
@@ -475,15 +486,16 @@ export class RestrictedProcess {
     } catch {
       // port closed: the worker is done
     }
-    this.kill();
+    // The worker kills through its ChildProcess handle, which knows whether it was reaped.
     const deadline = Date.now() + REAP_MS;
     while (!this.#exited) {
       const m = this.#next(deadline);
-      if (!m) break;
-      if (m.kind === "spawned") {
-        this.#pid = m.pid;
+      if (!m) {
+        // The worker does not answer: fall back to the pid.
         this.kill();
+        break;
       }
+      if (m.kind === "spawned") this.#pid = m.pid;
       if (m.kind === "exit" || m.kind === "failed") this.#exited = true;
     }
     this.#port?.close();

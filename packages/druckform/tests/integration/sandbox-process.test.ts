@@ -2,7 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadTypeScriptComponent } from "../../src/component/typescript.js";
 import { buildGlossaryView } from "../../src/latex/glossary-view.js";
 import { bundleRestricted } from "../../src/sandbox/bundle.js";
@@ -72,6 +72,22 @@ export const schema = z.object({ c: z.string().optional() });
 export const meta = { name: "c", description: "probe", acceptsChildren: false };
 export function render(p, _children, ctx) { return ${expr}; }
 `;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Whether process `pid` is gone within `ms`. */
+async function goneWithin(pid: number, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await sleep(50);
+  }
+  return false;
+}
 
 function errorOf(fn: () => unknown): Error {
   try {
@@ -339,13 +355,41 @@ process.on("message", (m) => { ${onMessage} });
 
     it("rejects a second reply to the same request", () => {
       const { def } = fakeLoad(
-        fakeChild(`process.send({ id: m.id, ok: true, value: m.type === "load" ? ok : "real" });
-if (m.type === "load") process.send({ id: m.id, ok: true, value: ok });`),
+        fakeChild(`if (m.type === "load") { process.send({ id: m.id, ok: true, value: ok }); return; }
+process.send({ id: m.id - 1, ok: true, value: "forged" });
+process.send({ id: m.id, ok: true, value: "real" });`),
       );
       const loaded = def();
       const err = errorOf(() => loaded.render({}, "", testCtx()));
       expect(err).toBeInstanceOf(SandboxError);
       expect(err.message).toMatch(/answered request \d+ twice/);
+    });
+
+    it("stops a child that answers while no call is running", async () => {
+      const { proc, def } = fakeLoad(
+        fakeChild(`process.send({ id: m.id, ok: true, value: ok });
+process.send({ id: m.id, ok: true, value: ok });`),
+      );
+      const loaded = def();
+      expect(await goneWithin(proc.pid as number, 3_000)).toBe(true);
+      const err = errorOf(() => loaded.render({}, "", testCtx()));
+      expect(err).toBeInstanceOf(SandboxError);
+      expect(err.message).toContain(`the project ${project}`);
+      expect(err.message).toMatch(/while no call was running/);
+    });
+
+    it("stops a callback frame whose length is over the cap", async () => {
+      const { proc, def } = fakeLoad(
+        fakeChild(`if (m.type === "load") { process.send({ id: m.id, ok: true, value: ok }); return; }
+const head = Buffer.alloc(4);
+head.writeUInt32LE(0xffffffff);
+fs.writeSync(5, head);`),
+      );
+      const loaded = def();
+      const err = errorOf(() => loaded.render({}, "", testCtx()));
+      expect(err).toBeInstanceOf(SandboxError);
+      expect(err.message).toMatch(/longer than/);
+      expect(await goneWithin(proc.pid as number, 3_000)).toBe(true);
     });
 
     it("rejects a callback that is not on the list", () => {
@@ -358,6 +402,34 @@ fs.writeSync(5, frame({ id: 1, call: m.id, name: "process.exit", args: [] }));`)
       expect(err).toBeInstanceOf(SandboxError);
       expect(err.message).toContain("process.exit");
     });
+  });
+
+  it("a component flooding the channel after render returns is stopped", async () => {
+    const { proc, def } = await load(
+      returning(`(setTimeout(() => {
+        for (let i = 0; i < 2000; i++) process.send({ id: 1, ok: true, value: "x".repeat(100000) });
+      }, 20), "ok")`),
+    );
+    expect(def.render({}, "", testCtx())).toBe("ok");
+    expect(await goneWithin(proc.pid as number, 5_000)).toBe(true);
+    const err = errorOf(() => def.render({}, "", testCtx()));
+    expect(err).toBeInstanceOf(SandboxError);
+    expect(err.message).toContain(`the project ${project}`);
+    expect(err.message).toMatch(/while no call was running/);
+  });
+
+  it("close() does not signal the pid of a child that already died", async () => {
+    const { proc, def } = await load(returning("(setTimeout(() => process.exit(0), 20), 'ok')"));
+    expect(def.render({}, "", testCtx())).toBe("ok");
+    const pid = proc.pid as number;
+    expect(await goneWithin(pid, 3_000)).toBe(true);
+    const kill = vi.spyOn(process, "kill");
+    try {
+      proc.close();
+      expect(kill.mock.calls.filter(([p]) => p === pid)).toEqual([]);
+    } finally {
+      kill.mockRestore();
+    }
   });
 
   it("close() leaves no child process and can be called twice", async () => {

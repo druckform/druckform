@@ -12,8 +12,10 @@ import {
   ANSWER_FD,
   type BridgeData,
   CALL_FD,
+  EXITED,
   type FromWorker,
   frame,
+  SEQ,
   type ToWorker,
 } from "./messages.js";
 
@@ -23,8 +25,28 @@ const port = data.port;
 
 function post(msg: FromWorker): void {
   port.postMessage(msg);
-  Atomics.add(seq, 0, 1);
-  Atomics.notify(seq, 0);
+  Atomics.add(seq, SEQ, 1);
+  Atomics.notify(seq, SEQ);
+}
+
+/** Largest callback request accepted; real ones are a name and a few short strings. */
+const MAX_FRAME = 64 * 1024 * 1024;
+/** A request was sent and its reply has not come yet. */
+let inCall = false;
+/** A callback was relayed and druckform has not answered it yet. */
+let awaitingAnswer = false;
+/** The child broke the protocol: it is being killed, nothing more is relayed. */
+let stopped = false;
+
+/**
+ * Kills the child for a message it was not allowed to send. Nothing is relayed or kept, so a
+ * child cannot pile up data in druckform's process while no call reads it.
+ */
+function violation(what: string): void {
+  if (stopped) return;
+  stopped = true;
+  post({ kind: "violation", message: what });
+  child.kill("SIGKILL");
 }
 
 // V8 prints its out-of-memory message to stderr before a long native stack.
@@ -73,7 +95,13 @@ child.stderr?.on("data", (chunk: Buffer) => {
   if (OUT_OF_MEMORY.test(joined)) outOfMemory = true;
   stderrTail = joined.slice(-100);
 });
-child.on("message", (msg) => post({ kind: "reply", msg }));
+child.on("message", (msg) => {
+  if (stopped) return;
+  if (!inCall) return violation("sent a message while no call was running");
+  inCall = false;
+  awaitingAnswer = false;
+  post({ kind: "reply", msg });
+});
 
 const stdio = child.stdio as unknown as Array<Readable | Writable | null>;
 const answers = stdio[ANSWER_FD] as Writable;
@@ -81,15 +109,38 @@ const calls = stdio[CALL_FD] as Readable;
 answers.on("error", () => {});
 calls.on("error", () => {});
 
-// Callback requests: uint32 LE length, then a v8-serialized message.
-let pending = Buffer.alloc(0);
+// Callback requests: uint32 LE length, then a v8-serialized message. Chunks are joined only
+// once a whole header or body is there, so reading stays linear in the bytes received.
+let chunks: Buffer[] = [];
+let have = 0;
+let bodyLength: number | undefined;
+
+function take(n: number): Buffer {
+  const all = chunks.length === 1 ? (chunks[0] as Buffer) : Buffer.concat(chunks, have);
+  const rest = all.subarray(n);
+  chunks = rest.length > 0 ? [rest] : [];
+  have = rest.length;
+  return all.subarray(0, n);
+}
+
 calls.on("data", (chunk: Buffer) => {
-  pending = Buffer.concat([pending, chunk]);
-  while (pending.length >= 4) {
-    const len = pending.readUInt32LE(0);
-    if (pending.length < 4 + len) break;
-    const body = pending.subarray(4, 4 + len);
-    pending = pending.subarray(4 + len);
+  if (stopped) return;
+  chunks.push(chunk);
+  have += chunk.length;
+  for (;;) {
+    if (bodyLength === undefined) {
+      if (have < 4) return;
+      bodyLength = take(4).readUInt32LE(0);
+      if (bodyLength > MAX_FRAME) {
+        return violation(`sent a callback request longer than ${MAX_FRAME} bytes`);
+      }
+    }
+    if (have < bodyLength) return;
+    const body = take(bodyLength);
+    bodyLength = undefined;
+    if (!inCall) return violation("sent a message while no call was running");
+    if (awaitingAnswer) return violation("asked for a callback before the last one was answered");
+    awaitingAnswer = true;
     let msg: unknown;
     try {
       msg = v8.deserialize(body);
@@ -111,6 +162,8 @@ function reportExit(): void {
   port.close();
 }
 child.on("exit", (code, signal) => {
+  // At once, before the notice: the main thread must not signal a reaped (reusable) pid.
+  Atomics.store(seq, EXITED, 1);
   exitInfo = { code, signal };
   setTimeout(reportExit, 300).unref();
 });
@@ -118,6 +171,7 @@ child.on("close", reportExit);
 
 port.on("message", (m: ToWorker) => {
   if (m.kind === "send") {
+    inCall = true;
     try {
       child.send(m.msg, (err) => {
         if (err && !child.killed) child.kill("SIGKILL");
@@ -128,6 +182,7 @@ port.on("message", (m: ToWorker) => {
       child.kill("SIGKILL");
     }
   } else if (m.kind === "answer") {
+    awaitingAnswer = false;
     let bytes: Buffer;
     try {
       bytes = frame(m.msg);

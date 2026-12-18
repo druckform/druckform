@@ -110,11 +110,13 @@ export type FromWorker =
   | { kind: "reply"; msg: unknown }
   | { kind: "callback"; msg: unknown }
   | { kind: "exit"; code: number | null; signal: string | null; outOfMemory: boolean }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string }
+  /** The child sent something it may not; the worker is killing it. */
+  | { kind: "violation"; message: string };
 
 /** What the bridge worker gets as `workerData`. */
 export interface BridgeData {
-  /** Int32 counter the worker bumps and notifies after each message it posts. */
+  /** Two Int32: at `SEQ` a counter the worker bumps after each message, at `EXITED` 1 once the child exited. */
   signal: SharedArrayBuffer;
   port: MessagePort;
   command: string;
@@ -122,6 +124,11 @@ export interface BridgeData {
   env: Record<string, string>;
   cwd: string;
 }
+
+/** Index in `BridgeData.signal` of the message counter. */
+export const SEQ = 0;
+/** Index in `BridgeData.signal` of the flag set when the child has exited (and was reaped). */
+export const EXITED = 1;
 
 /** A length-prefixed (uint32 LE) v8-serialized message. */
 export function frame(msg: unknown): Buffer {
