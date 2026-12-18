@@ -9,7 +9,14 @@ import { componentKind, loadComponent } from "../component/loader.js";
 import type { ComponentDef } from "../sdk/types.js";
 import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR, type Catalog } from "../template/catalog.js";
 import { bundleRestricted } from "./bundle.js";
-import { type Owner, type OwnerContext, ownerFolders, ownerOf, realPath } from "./owners.js";
+import {
+  type OwnedEntry,
+  type Owner,
+  type OwnerContext,
+  ownerFolders,
+  ownerOf,
+  realPath,
+} from "./owners.js";
 import { NO_PERMISSIONS, type Permissions } from "./permissions.js";
 import { type OwnerInfo, RestrictedProcess } from "./process.js";
 
@@ -21,7 +28,7 @@ type Untrusted = Exclude<Owner, { kind: "trusted" }>;
 export class Sandbox {
   readonly #ctx: OwnerContext;
   readonly #mode: SandboxMode;
-  /** By the owner's folder. */
+  /** By `processKey`. */
   readonly #processes = new Map<string, RestrictedProcess>();
 
   constructor(opts: OwnerContext & { mode: SandboxMode }) {
@@ -43,7 +50,7 @@ export class Sandbox {
     });
   }
 
-  async load(entry: { sourcePath: string; templateDir: string }): Promise<ComponentDef> {
+  async load(entry: OwnedEntry): Promise<ComponentDef> {
     const kind = componentKind(entry.sourcePath);
     const owner = ownerOf(entry, this.#ctx);
     if (owner.kind === "trusted") return loadComponent(entry.sourcePath, entry.templateDir);
@@ -59,7 +66,7 @@ export class Sandbox {
   }
 
   #process(owner: Untrusted): RestrictedProcess {
-    const key = limitOf(owner);
+    const key = processKey(owner);
     let proc = this.#processes.get(key);
     if (!proc) {
       proc = new RestrictedProcess(this.#info(owner));
@@ -113,7 +120,12 @@ export class Sandbox {
   }
 }
 
-/** The folder a component's bundle may take files from; also names the owner's process. */
+/** One process per owner: owners in the same folder never share one, nor its permissions. */
+function processKey(owner: Untrusted): string {
+  return owner.kind === "kit" ? `kit:${owner.kit.name}` : `${owner.kind}:${limitOf(owner)}`;
+}
+
+/** The folder a component's bundle may take files from. */
 function limitOf(owner: Untrusted): string {
   switch (owner.kind) {
     case "kit":

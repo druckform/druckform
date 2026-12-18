@@ -96,6 +96,25 @@ describe("ownerOf", () => {
     expect(ownerOf({ sourcePath, templateDir }, ctx)).toEqual({ kind: "user", dir: userDir });
   });
 
+  it("gives a kit's own components to the kit when the kit folder is also the project folder", () => {
+    const both: Project = { ...project, dir: kit.dir, file: path.join(kit.dir, "druckform.yaml") };
+    const shared = { ...ctx, project: both };
+    const sourcePath = path.join(kit.dir, "components", "c.ts");
+    const sourceKit = { name: kit.name };
+    expect(ownerOf({ sourcePath, templateDir: kit.dir, sourceKit }, shared)).toEqual({
+      kind: "kit",
+      kit,
+      dir: kit.dir,
+    });
+    // The project's own components stay the project's.
+    expect(ownerOf({ sourcePath, templateDir: kit.dir }, shared)).toEqual({
+      kind: "project",
+      project: both,
+    });
+    const templateDir = path.join(kit.dir, "templates", "t");
+    expect(ownerOf({ sourcePath, templateDir }, shared)).toMatchObject({ kind: "project" });
+  });
+
   it("refuses a source outside the owner's folder", () => {
     const templateDir = path.join(userDir, "u");
     const sourcePath = path.join(project.dir, "components", "c.ts");
@@ -160,6 +179,21 @@ describe("Sandbox", () => {
     expect(await render(none, src, project.dir)).toEqual(NO_PERMISSIONS);
     // Nothing can be declared for the templates folder.
     expect(await render(granted, u, path.join(userDir, "u"))).toEqual(NO_PERMISSIONS);
+  });
+
+  it("keeps the project and a templates folder in the same folder apart", async () => {
+    const sandbox = new Sandbox({ ...ctx, userTemplatesDir: project.dir, mode: "granted" });
+    sandboxes.push(sandbox);
+    const own = write(path.join(project.dir, "components", "a.ts"), PID);
+    const templateDir = path.join(project.dir, "x");
+    const other = write(path.join(templateDir, "components", "u.ts"), PID);
+    const defProject = await sandbox.load({ sourcePath: own, templateDir: project.dir });
+    const defUser = await sandbox.load({ sourcePath: other, templateDir });
+    expect(defUser.meta.description).not.toBe(defProject.meta.description);
+    const permissionsOf = (def: typeof defUser) =>
+      JSON.parse(def.render({}, "", testCtx(), undefined)) as unknown;
+    expect(permissionsOf(defProject)).toEqual(project.permissions);
+    expect(permissionsOf(defUser)).toEqual(NO_PERMISSIONS);
   });
 
   it("loads YAML components and bundled code in this process", async () => {

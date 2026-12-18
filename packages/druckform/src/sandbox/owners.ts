@@ -60,19 +60,27 @@ export function ownerFolders(owner: Exclude<Owner, { kind: "trusted" }>): string
   }
 }
 
+/** What `ownerOf` needs of a component entry. */
+export interface OwnedEntry {
+  sourcePath: string;
+  templateDir: string;
+  /** Set for a kit's own component (and its aliases): the kit it comes from. */
+  sourceKit?: { name: string };
+}
+
 /**
  * The owner of a component, found by the folder of the template (or project) that names it.
+ * The project's `templates/` belong to the project. Otherwise a kit's folder belongs to the
+ * kit, also when it is the project folder too: there, the project keeps its own components,
+ * and an entry is the kit's when it comes from that kit (`sourceKit`).
  * A template outside every known folder counts as one of a templates folder, the folder it
  * lies in: its code runs restricted and without permissions.
  * @throws SandboxError when the source lies outside the owner's folder.
  */
-export function ownerOf(
-  entry: { sourcePath: string; templateDir: string },
-  ctx: OwnerContext,
-): Owner {
+export function ownerOf(entry: OwnedEntry, ctx: OwnerContext): Owner {
   const templateDir = realPath(entry.templateDir);
   if (ctx.bundledDirs.some((d) => isInside(templateDir, realPath(d)))) return { kind: "trusted" };
-  const owner = untrustedOwner(templateDir, ctx);
+  const owner = untrustedOwner(templateDir, entry.sourceKit?.name, ctx);
   const sourcePath = realPath(entry.sourcePath);
   const folders = ownerFolders(owner);
   if (!folders.some((d) => isInside(sourcePath, realPath(d)))) {
@@ -85,18 +93,23 @@ export function ownerOf(
 
 function untrustedOwner(
   templateDir: string,
+  sourceKit: string | undefined,
   ctx: OwnerContext,
 ): Exclude<Owner, { kind: "trusted" }> {
   const { project } = ctx;
-  if (project) {
-    const dir = realPath(project.dir);
-    if (templateDir === dir || isInside(templateDir, realPath(path.join(dir, "templates")))) {
+  const projectDir = project && realPath(project.dir);
+  if (project && projectDir !== undefined) {
+    if (isInside(templateDir, realPath(path.join(projectDir, "templates")))) {
       return { kind: "project", project };
     }
   }
   for (const kit of ctx.kits) {
-    if (isInside(templateDir, realPath(kit.dir))) return { kind: "kit", kit, dir: kit.dir };
+    if (!isInside(templateDir, realPath(kit.dir))) continue;
+    // The project's own components, in a project folder inside (or equal to) the kit's.
+    if (templateDir === projectDir && sourceKit !== kit.name) continue;
+    return { kind: "kit", kit, dir: kit.dir };
   }
+  if (project && templateDir === projectDir) return { kind: "project", project };
   if (ctx.userTemplatesDir !== undefined && isInside(templateDir, realPath(ctx.userTemplatesDir))) {
     return { kind: "user", dir: ctx.userTemplatesDir };
   }
