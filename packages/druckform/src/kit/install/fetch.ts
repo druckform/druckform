@@ -1,0 +1,427 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { integrityOf } from "./cache.js";
+import type { LockedKit } from "./lockfile.js";
+import { type KitSource, maxSatisfying, satisfies } from "./sources.js";
+
+const run = promisify(execFile);
+
+/** A kit fetched to this machine, not yet checked or cached. */
+export interface Fetched {
+  kind: KitSource["kind"];
+  /** npm, git and tgz kits: a packed file in a temp folder; remove it with `cleanupFetched`. */
+  tgz?: string;
+  /** Folder kits: the real path of the folder. */
+  folder?: string;
+  /** Whether the files sit below `package/`, as in an npm tarball. */
+  npmLayout: boolean;
+  /** `npm:<name>@<version>`, `git+<url>#<sha>`, or `file:<absolute real path>`. */
+  resolved: string;
+  /** npm kits: the version fetched. */
+  version?: string;
+  /** npm kits: the registry URL, ending in `/`. */
+  registry?: string;
+  /** git kits: the declared tag or commit. */
+  ref?: string;
+  /** What an approval is tied to: registry URL, `git+<url>`, or `file:<real path>`. */
+  origin: string;
+}
+
+export interface FetchOptions {
+  /** The project folder; npm runs here so the project's `.npmrc` applies. */
+  cwd: string;
+  /** Fetch exactly what the lockfile recorded and check its checksum. */
+  locked?: LockedKit;
+  /**
+   * TEST ONLY: packs this spec (such as a local folder) instead of `<name>@<version>` from the
+   * registry, and skips `npm view`. Never set it outside tests.
+   */
+  npmSpecOverride?: string;
+}
+
+export class FetchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FetchError";
+  }
+}
+
+const TEMP_PREFIX = "druckform-kit-";
+const SHA = /^[0-9a-f]{40}$/;
+
+const MISSING_TOOL: Record<"npm" | "git", string> = {
+  npm: "npm is needed to install kits from npm. Install Node.js with npm.",
+  git: "git is needed to install kits from git. Install git.",
+};
+
+function describeSource(source: KitSource): string {
+  switch (source.kind) {
+    case "npm":
+      return source.range;
+    case "git":
+      return `git+${source.url}#${source.ref}`;
+    default:
+      return `file:${source.path}`;
+  }
+}
+
+function errorText(err: unknown): string {
+  const e = err as { stderr?: unknown; message?: unknown };
+  const stderr = typeof e.stderr === "string" ? e.stderr.trim() : "";
+  if (stderr !== "") return stderr;
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Runs `tool` without a shell; a failure becomes a FetchError naming the kit and the step. */
+async function exec(
+  tool: "npm" | "git",
+  args: string[],
+  cwd: string,
+  label: string,
+  what: string,
+): Promise<string> {
+  try {
+    const { stdout } = await run(tool, args, {
+      cwd,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      maxBuffer: 64 * 1024 * 1024,
+      encoding: "utf8",
+    });
+    return stdout;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT" && fs.existsSync(cwd)) {
+      throw new FetchError(MISSING_TOOL[tool]);
+    }
+    throw new FetchError(`Kit '${label}': ${what} failed: ${errorText(err)}`);
+  }
+}
+
+function makeTemp(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX));
+}
+
+function removeTemp(dir: string): void {
+  if (
+    path.dirname(dir) === path.resolve(os.tmpdir()) &&
+    path.basename(dir).startsWith(TEMP_PREFIX)
+  ) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Removes the temp folder of a fetched `.tgz`; nothing to do for folder kits. */
+export function cleanupFetched(f: Fetched): void {
+  if (f.tgz !== undefined) removeTemp(path.dirname(f.tgz));
+}
+
+/** The origin an approval is tied to (the same as `f.origin`). */
+export function originOf(f: Fetched): string {
+  return f.origin;
+}
+
+/**
+ * The commit `ls-remote` output names for `ref`: the peeled commit of an annotated tag first,
+ * then a tag, then a branch, then any other exact match.
+ */
+export function pickLsRemoteSha(output: string, ref: string): string | undefined {
+  const refs = new Map<string, string>();
+  for (const line of output.split("\n")) {
+    const [sha, name] = line.trim().split(/\s+/);
+    if (sha && name && SHA.test(sha)) refs.set(name, sha);
+  }
+  const order = [`refs/tags/${ref}^{}`, `refs/tags/${ref}`, `refs/heads/${ref}`, `${ref}^{}`, ref];
+  for (const name of order) {
+    const sha = refs.get(name);
+    if (sha !== undefined) return sha;
+  }
+  return undefined;
+}
+
+/** The highest version in `npm view --json` output (a string or a list) that lies in `range`. */
+export function pickNpmVersion(stdout: string, range: string): string | undefined {
+  const text = stdout.trim();
+  if (text === "") return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const list = (Array.isArray(parsed) ? parsed : [parsed]).filter(
+    (v): v is string => typeof v === "string",
+  );
+  const best = maxSatisfying(list, range);
+  return best !== undefined && satisfies(best, range) ? best : undefined;
+}
+
+function withSlash(url: string): string {
+  return url.endsWith("/") ? url : `${url}/`;
+}
+
+async function npmRegistry(name: string, cwd: string): Promise<string> {
+  const npm = (args: string[]): Promise<string> =>
+    exec("npm", [...args, "--no-update-notifier"], cwd, name, "reading the npm registry setting");
+  if (name.startsWith("@")) {
+    const scope = name.slice(0, name.indexOf("/"));
+    const scoped = (await npm(["config", "get", `${scope}:registry`])).trim();
+    if (scoped !== "" && scoped !== "undefined") return withSlash(scoped);
+  }
+  return withSlash((await npm(["config", "get", "registry"])).trim());
+}
+
+/** `--registry` plus, for a scoped name, the scope's registry, so npm cannot pick another one. */
+function registryArgs(name: string, registry: string): string[] {
+  const args = ["--registry", registry];
+  if (name.startsWith("@")) args.push(`--${name.slice(0, name.indexOf("/"))}:registry=${registry}`);
+  return args;
+}
+
+function parsePack(stdout: string): { filename?: string; version?: string } {
+  const text = stdout.trim();
+  const start = text.indexOf("[");
+  try {
+    const parsed = JSON.parse(start === -1 ? text : text.slice(start)) as unknown;
+    const first = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (first && typeof first === "object") {
+      const o = first as Record<string, unknown>;
+      return {
+        ...(typeof o.filename === "string" ? { filename: o.filename } : {}),
+        ...(typeof o.version === "string" ? { version: o.version } : {}),
+      };
+    }
+  } catch {
+    // Fall through: the caller finds the file in the folder.
+  }
+  return {};
+}
+
+async function fetchNpm(
+  name: string,
+  range: string,
+  opts: FetchOptions,
+  tmp: string,
+): Promise<Fetched> {
+  const { cwd, locked } = opts;
+  const registry = locked?.registry ? withSlash(locked.registry) : await npmRegistry(name, cwd);
+  let spec: string;
+  let version: string | undefined;
+  let extra: string[];
+  if (opts.npmSpecOverride !== undefined) {
+    spec = opts.npmSpecOverride;
+    extra = [];
+  } else {
+    if (locked?.version !== undefined) {
+      version = locked.version;
+    } else {
+      const out = await exec(
+        "npm",
+        [
+          "view",
+          `${name}@${range}`,
+          "version",
+          "--json",
+          "--no-update-notifier",
+          ...registryArgs(name, registry),
+        ],
+        cwd,
+        name,
+        `looking up '${name}@${range}' in ${registry}`,
+      );
+      version = pickNpmVersion(out, range);
+      if (version === undefined) {
+        throw new FetchError(`Kit '${name}': ${registry} has no version matching '${range}'.`);
+      }
+    }
+    spec = `${name}@${version}`;
+    extra = registryArgs(name, registry);
+  }
+  const out = await exec(
+    "npm",
+    [
+      "pack",
+      spec,
+      "--ignore-scripts",
+      "--json",
+      "--no-update-notifier",
+      "--pack-destination",
+      tmp,
+      ...extra,
+    ],
+    cwd,
+    name,
+    `downloading '${spec}'`,
+  );
+  const packed = parsePack(out);
+  const tgzName =
+    packed.filename !== undefined && fs.existsSync(path.join(tmp, path.basename(packed.filename)))
+      ? path.basename(packed.filename)
+      : fs.readdirSync(tmp).find((f) => f.endsWith(".tgz"));
+  if (tgzName === undefined) {
+    throw new FetchError(`Kit '${name}': npm pack of '${spec}' wrote no .tgz file.`);
+  }
+  version ??= packed.version;
+  if (version === undefined) {
+    throw new FetchError(`Kit '${name}': npm pack of '${spec}' reported no version.`);
+  }
+  if (packed.version !== undefined && packed.version !== version) {
+    throw new FetchError(
+      `Kit '${name}': asked npm for version ${version}, but it packed ${packed.version}.`,
+    );
+  }
+  return {
+    kind: "npm",
+    tgz: path.join(tmp, tgzName),
+    npmLayout: true,
+    resolved: `npm:${name}@${version}`,
+    version,
+    registry,
+    origin: registry,
+  };
+}
+
+function lockedSha(locked: LockedKit, label: string): string {
+  const sha = locked.resolved.slice(locked.resolved.lastIndexOf("#") + 1);
+  if (!SHA.test(sha)) {
+    throw new FetchError(
+      `Kit '${label}': the lockfile entry '${locked.resolved}' names no commit. Run 'druck kit install' after removing it from the lockfile.`,
+    );
+  }
+  return sha;
+}
+
+async function fetchGit(
+  label: string,
+  url: string,
+  ref: string,
+  opts: FetchOptions,
+  tmp: string,
+): Promise<Fetched> {
+  const { cwd, locked } = opts;
+  let sha: string;
+  if (locked !== undefined) {
+    sha = lockedSha(locked, label);
+  } else if (SHA.test(ref)) {
+    sha = ref;
+  } else {
+    const out = await exec(
+      "git",
+      ["ls-remote", "--", url, ref, `${ref}^{}`],
+      cwd,
+      label,
+      `looking up '${ref}' in ${url}`,
+    );
+    const found = pickLsRemoteSha(out, ref);
+    if (found === undefined) {
+      throw new FetchError(`Kit '${label}': ${url} has no tag or branch '${ref}'.`);
+    }
+    sha = found;
+  }
+  const clone = makeTemp();
+  try {
+    const git = (args: string[], what: string): Promise<string> =>
+      exec("git", ["-C", clone, ...args], cwd, label, what);
+    await git(["init", "-q"], "preparing a git folder");
+    await git(["remote", "add", "origin", url], "preparing a git folder");
+    await git(["fetch", "-q", "--depth", "1", "origin", sha], `fetching ${sha} from ${url}`);
+    const tgz = path.join(tmp, "kit.tgz");
+    await git(
+      [
+        "-c",
+        "core.autocrlf=false",
+        "archive",
+        "--format=tar.gz",
+        "--prefix=package/",
+        "-o",
+        tgz,
+        sha,
+      ],
+      `packing ${sha}`,
+    );
+    return {
+      kind: "git",
+      tgz,
+      npmLayout: true,
+      resolved: `git+${url}#${sha}`,
+      ref,
+      origin: `git+${url}`,
+    };
+  } finally {
+    removeTemp(clone);
+  }
+}
+
+function realPath(p: string, label: string): string {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    throw new FetchError(`Kit '${label}': ${p} does not exist.`);
+  }
+}
+
+function fetchTgz(label: string, file: string, tmp: string): Fetched {
+  const real = realPath(file, label);
+  if (!fs.statSync(real).isFile()) throw new FetchError(`Kit '${label}': ${real} is not a file.`);
+  const tgz = path.join(tmp, "kit.tgz");
+  fs.copyFileSync(real, tgz);
+  return { kind: "tgz", tgz, npmLayout: true, resolved: `file:${real}`, origin: `file:${real}` };
+}
+
+function fetchFolder(label: string, folder: string): Fetched {
+  const real = realPath(folder, label);
+  if (!fs.statSync(real).isDirectory()) {
+    throw new FetchError(`Kit '${label}': ${real} is not a folder.`);
+  }
+  return {
+    kind: "folder",
+    folder: real,
+    npmLayout: false,
+    resolved: `file:${real}`,
+    origin: `file:${real}`,
+  };
+}
+
+/**
+ * Fetches a kit with npm or git, or reads a `.tgz` or folder. Nothing from the kit runs: npm
+ * packs with `--ignore-scripts`, git only fetches and archives. With `opts.locked`, fetches what
+ * the lockfile recorded and fails when the checksum differs.
+ */
+export async function fetchKit(
+  name: string | undefined,
+  source: KitSource,
+  opts: FetchOptions,
+): Promise<Fetched> {
+  const label = name ?? describeSource(source);
+  if (source.kind === "folder") return fetchFolder(label, source.path);
+  if (name?.startsWith("-")) throw new FetchError(`'${name}' is not a valid kit name.`);
+  if (source.kind === "git" && (source.url.startsWith("-") || source.ref.startsWith("-"))) {
+    throw new FetchError(`Kit '${label}': '${describeSource(source)}' is not a valid git source.`);
+  }
+  const tmp = makeTemp();
+  try {
+    let f: Fetched;
+    if (source.kind === "npm") {
+      if (name === undefined) throw new FetchError("A kit from npm needs a name.");
+      f = await fetchNpm(name, source.range, opts, tmp);
+    } else if (source.kind === "git") {
+      f = await fetchGit(label, source.url, source.ref, opts, tmp);
+    } else {
+      f = fetchTgz(label, source.path, tmp);
+    }
+    const expected = opts.locked?.integrity;
+    if (expected !== undefined && f.tgz !== undefined) {
+      const actual = integrityOf(f.tgz);
+      if (actual !== expected) {
+        throw new FetchError(
+          `Kit '${label}': the checksum of ${f.resolved} is ${actual}, but the lockfile expects ${expected}. The kit changed since it was locked.`,
+        );
+      }
+    }
+    return f;
+  } catch (err) {
+    removeTemp(tmp);
+    throw err;
+  }
+}

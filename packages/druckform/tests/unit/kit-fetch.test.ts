@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { pickLsRemoteSha, pickNpmVersion } from "../../src/kit/install/fetch.js";
+
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const C = "c".repeat(40);
+
+describe("pickLsRemoteSha", () => {
+  it("prefers the peeled commit of an annotated tag", () => {
+    const out = `${A}\trefs/tags/v1.0.0\n${B}\trefs/tags/v1.0.0^{}\n`;
+    expect(pickLsRemoteSha(out, "v1.0.0")).toBe(B);
+  });
+
+  it("prefers a tag over a branch of the same name", () => {
+    const out = `${C}\trefs/heads/v1\n${A}\trefs/tags/v1\n`;
+    expect(pickLsRemoteSha(out, "v1")).toBe(A);
+  });
+
+  it("takes a branch", () => {
+    expect(pickLsRemoteSha(`${C}\trefs/heads/main\n`, "main")).toBe(C);
+  });
+
+  it("is undefined when nothing matches", () => {
+    expect(pickLsRemoteSha("", "v9")).toBeUndefined();
+  });
+});
+
+describe("pickNpmVersion", () => {
+  it("reads a single version string", () => {
+    expect(pickNpmVersion('"1.2.3"', "^1.0.0")).toBe("1.2.3");
+  });
+
+  it("picks the highest matching version from a list", () => {
+    expect(pickNpmVersion('["1.0.0","1.4.0","2.0.0"]', "^1.0.0")).toBe("1.4.0");
+  });
+
+  it("is undefined for empty output or no match", () => {
+    expect(pickNpmVersion("", "^1.0.0")).toBeUndefined();
+    expect(pickNpmVersion('"2.0.0"', "^1.0.0")).toBeUndefined();
+  });
+});
