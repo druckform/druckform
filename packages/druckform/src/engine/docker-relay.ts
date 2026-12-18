@@ -79,14 +79,17 @@ export interface DockerArgsSpec {
   image: string;
   /** Force a target platform (e.g. "linux/amd64"), from DRUCK_DOCKER_PLATFORM. */
   platform?: string;
-  /** The host's approvals file; mounted read-only when it exists. */
+  /** The host's druckform home; the CLI in the image uses the same path. */
+  druckformHome?: string;
+  /** The host's approvals file; mounted read-only at the same path when it exists. */
   approvalsFile?: string;
+  /** Folders mounted read-only at the same path, such as installed kits. */
+  readOnlyDirs?: string[];
+  /** Files mounted read-only at the same path when they exist, such as the user-wide kit list. */
+  readOnlyFiles?: string[];
   /** Approved environment variable names; Docker copies their values from the host. */
   envNames?: string[];
 }
-
-/** Where the CLI in the image (running as root) looks for approvals. */
-export const CONTAINER_APPROVALS_FILE = "/root/.druckform/approvals.yaml";
 
 export function buildDockerArgs(s: DockerArgsSpec): string[] {
   const args = ["run"];
@@ -101,8 +104,16 @@ export function buildDockerArgs(s: DockerArgsSpec): string[] {
   if (s.templatesDir) {
     args.push("-e", `DRUCKFORM_TEMPLATES_DIR=${path.resolve(s.cwd, s.templatesDir)}`);
   }
-  if (s.approvalsFile !== undefined && fs.existsSync(s.approvalsFile)) {
-    args.push("-v", `${s.approvalsFile}:${CONTAINER_APPROVALS_FILE}:ro`);
+  // The image runs as root; it finds the host's approvals, kit lists and kit cache through
+  // DRUCKFORM_HOME, at the paths they have on the host.
+  if (s.druckformHome) args.push("-e", `DRUCKFORM_HOME=${s.druckformHome}`);
+  for (const d of s.readOnlyDirs ?? []) args.push("-v", `${d}:${d}:ro`);
+  const files = [
+    ...(s.approvalsFile !== undefined ? [s.approvalsFile] : []),
+    ...(s.readOnlyFiles ?? []),
+  ];
+  for (const f of files) {
+    if (fs.existsSync(f)) args.push("-v", `${f}:${f}:ro`);
   }
   // A bare name: Docker takes the value from the host, and leaves an unset variable unset.
   for (const name of s.envNames ?? []) args.push("-e", name);

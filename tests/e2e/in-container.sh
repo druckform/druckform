@@ -584,6 +584,82 @@ assert_contains "read-denied log" "$OUT/render-read-denied.log" \
   "permission 'readProject'" "$READPROJ/druckform.yaml"
 [ ! -f "$READPROJ/peek.pdf" ] || fail "read-denied: a PDF was written"
 
+# --- 7c. installed kits -------------------------------------------------------
+
+# A kit packed with `npm pack` (its library bundled through bundleDependencies), added
+# with `druck kit add` into a temporary druckform home. The relay passes that home to
+# the image and mounts the kit's cache folder, the approvals file and the kit list.
+banner "A .tgz kit is added with druck kit add"
+export DRUCKFORM_HOME=/opt/druckform-home
+KITPROJ=/opt/druckform-kitproj
+KITSRC=/opt/druckform-stamp-kit
+mkdir -p "$DRUCKFORM_HOME" "$KITPROJ/vendor"
+cp -r /fixtures/stamp-kit/. "$KITSRC/"
+mkdir -p "$KITSRC/node_modules/e2e-stamp-lib"
+cp -r /fixtures/stamp-kit-lib/. "$KITSRC/node_modules/e2e-stamp-lib/"
+# The kit supports the druckform version under test.
+node -e '
+  const fs = require("node:fs"), file = process.argv[1];
+  const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+  pkg.druckform.versions = [process.argv[2].split(".").slice(0, 2).join(".")];
+  fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
+' "$KITSRC/package.json" "$CLI_VERSION"
+(cd "$KITSRC" && npm pack --silent --pack-destination "$KITPROJ/vendor") > "$OUT/kit-pack.log"
+KITTGZ="$KITPROJ/vendor/e2e-stamp-kit-1.0.0.tgz"
+[ -f "$KITTGZ" ] || { cat "$OUT/kit-pack.log" >&2; fail "npm pack wrote no $KITTGZ"; }
+tar -tzf "$KITTGZ" | grep -q "package/node_modules/e2e-stamp-lib/index.js" \
+  || fail "the packed kit does not bundle its library"
+echo "  ok  the packed kit bundles its library"
+echo "template: base" > "$KITPROJ/druckform.yaml"
+(cd "$KITPROJ" && druck kit add ./vendor/e2e-stamp-kit-1.0.0.tgz --alias stamp) \
+  > "$OUT/kit-add.log" 2>&1 \
+  || { cat "$OUT/kit-add.log" >&2; fail "druck kit add failed"; }
+assert_contains "druckform.yaml" "$KITPROJ/druckform.yaml" "@e2e/stamp-kit"
+assert_contains "druckform.lock" "$KITPROJ/druckform.lock" "@e2e/stamp-kit" "integrity"
+assert_contains "kit-add log" "$OUT/kit-add.log" "druck approve"
+printf -- '---\ntitle: Kit\nuse: [stamp]\n---\n\n::stamp\n' > "$KITPROJ/stamp.md"
+printf -- '---\ntitle: Kit\nuse: [stamp]\n---\n\n::peek\n' > "$KITPROJ/peek.md"
+
+banner "An unapproved kit is refused on the host"
+set +e
+(cd "$KITPROJ" && KIT_TOKEN=e2e-secret druck render stamp.md --json) \
+  > "$OUT/render-kit-unapproved.json" 2> "$OUT/render-kit-unapproved.stderr"
+KIT_UNAPPROVED_EXIT=$?
+set -e
+[ "$KIT_UNAPPROVED_EXIT" -eq 1 ] \
+  || { cat "$OUT/render-kit-unapproved.json" "$OUT/render-kit-unapproved.stderr" >&2; fail "an unapproved kit rendered (exit $KIT_UNAPPROVED_EXIT)"; }
+assert_json "kit refusal contract" "$OUT/render-kit-unapproved.json" \
+  "d.status === 'error' && d.error.summary.includes(\"Kit '@e2e/stamp-kit'\") && d.error.summary.includes('druck approve')"
+[ ! -f "$KITPROJ/stamp.pdf" ] || fail "kit-unapproved: a PDF was written"
+
+banner "An approved kit renders in the image, with its library and its variable"
+KITORIGIN="file:$(realpath "$KITTGZ")"
+cat > "$DRUCKFORM_HOME/approvals.yaml" <<APPROVALS
+kits:
+  "@e2e/stamp-kit $KITORIGIN":
+    network: false
+    readProject: false
+    writeProject: false
+    programs: false
+    env: [KIT_TOKEN]
+APPROVALS
+(cd "$KITPROJ" && KIT_TOKEN=e2e-secret druck render stamp.md) > "$OUT/render-kit.log" 2>&1 \
+  || { cat "$OUT/render-kit.log" >&2; fail "approved kit render failed"; }
+mv "$KITPROJ/stamp.pdf" "$OUT/kit-stamp.pdf"
+assert_pdf "$OUT/kit-stamp.pdf" 1 "KIT-STAMP-e2e-secret" -- "${UNIVERSAL_FORBIDDEN[@]}"
+
+banner "Kit code without 'readProject' cannot read other files"
+set +e
+(cd "$KITPROJ" && druck render peek.md) > "$OUT/render-kit-read-denied.log" 2>&1
+KIT_READ_EXIT=$?
+set -e
+[ "$KIT_READ_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-kit-read-denied.log" >&2; fail "kit code read /etc/hostname without a permission"; }
+assert_contains "kit-read-denied log" "$OUT/render-kit-read-denied.log" \
+  "permission 'readProject'" "$DRUCKFORM_HOME/kits/@e2e/stamp-kit/" "package.json"
+[ ! -f "$KITPROJ/peek.pdf" ] || fail "kit-read-denied: a PDF was written"
+unset DRUCKFORM_HOME
+
 # --- 8. failure paths survive the relay -------------------------------------
 
 banner "Invalid document is rejected through the relay"

@@ -13,6 +13,7 @@ vi.mock("../../src/latex/tectonic.js", () => ({
 }));
 
 import { approveCommand } from "../../src/commands/approve.js";
+import { doctorCommand } from "../../src/commands/doctor.js";
 import { lintCommand } from "../../src/commands/lint.js";
 import { previewComponentCommand } from "../../src/commands/preview-component.js";
 import { renderCommand } from "../../src/commands/render.js";
@@ -155,6 +156,32 @@ describe("the sandbox", () => {
     } finally {
       sandbox.close();
     }
+  });
+});
+
+describe("doctor with an installed kit", () => {
+  it("notes a kit that is not approved yet and still passes", async () => {
+    const { tgz } = installNetKit();
+    const { out, code } = await run<LintContract>(() =>
+      doctorCommand("base", true, { kitDirs: [], cwd: proj }),
+    );
+    expect(code).toBe(0);
+    expect(out.ok).toBe(true);
+    expect(out.findings).toContainEqual({
+      severity: "warning",
+      component: "kit",
+      message: `Kit '${NET_KIT}' from ${originOf(tgz)} is not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal.`,
+    });
+  });
+
+  it("has no note once the kit is approved", async () => {
+    const { tgz } = installNetKit();
+    storeKitApproval(NET_KIT, originOf(tgz), NETWORK);
+    const { out, code } = await run<LintContract>(() =>
+      doctorCommand("base", true, { kitDirs: [], cwd: proj }),
+    );
+    expect(code).toBe(0);
+    expect(JSON.stringify(out.findings)).not.toContain("not approved yet");
   });
 });
 

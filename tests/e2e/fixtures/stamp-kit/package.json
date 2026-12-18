@@ -1,0 +1,19 @@
+{
+  "name": "@e2e/stamp-kit",
+  "version": "1.0.0",
+  "description": "A kit for the end-to-end test. in-container.sh sets druckform.versions.",
+  "dependencies": {
+    "e2e-stamp-lib": "1.0.0"
+  },
+  "bundleDependencies": [
+    "e2e-stamp-lib"
+  ],
+  "druckform": {
+    "versions": [],
+    "permissions": {
+      "env": [
+        "KIT_TOKEN"
+      ]
+    }
+  }
+}

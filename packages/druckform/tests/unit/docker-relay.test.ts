@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   buildDockerArgs,
   collectMountDirs,
@@ -120,35 +120,54 @@ describe("buildDockerArgs", () => {
   });
 });
 
-describe("buildDockerArgs with approvals", () => {
+describe("buildDockerArgs with approvals and kits", () => {
   const base = { passthrough: ["render"], cwd: "/w", mountDirs: ["/w"], image: "img" };
-  const target = "/root/.druckform/approvals.yaml";
+  const mounts = (args: string[]) => args.filter((_, i) => args[i - 1] === "-v");
+  const envs = (args: string[]) => args.filter((_, i) => args[i - 1] === "-e");
+  let home: string;
 
-  it("mounts the approvals file read-only when it exists", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "approvals-"));
-    try {
-      const file = path.join(dir, "approvals.yaml");
-      fs.writeFileSync(file, "projects: {}\n");
-      const args = buildDockerArgs({ ...base, approvalsFile: file });
-      const i = args.indexOf(`${file}:${target}:ro`);
-      expect(i).toBeGreaterThan(0);
-      expect(args[i - 1]).toBe("-v");
-      expect(i).toBeLessThan(args.indexOf("img"));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+  beforeEach(() => {
+    home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "relay-home-")));
+  });
+  afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+  it("tells the container where the druckform home is", () => {
+    const args = buildDockerArgs({ ...base, druckformHome: "/h" });
+    expect(envs(args)).toContain("DRUCKFORM_HOME=/h");
+    expect(args.indexOf("DRUCKFORM_HOME=/h")).toBeLessThan(args.indexOf("img"));
+  });
+
+  it("mounts the approvals file read-only at the same path when it exists", () => {
+    const file = path.join(home, "approvals.yaml");
+    fs.writeFileSync(file, "projects: {}\n");
+    const args = buildDockerArgs({ ...base, druckformHome: home, approvalsFile: file });
+    expect(mounts(args)).toContain(`${file}:${file}:ro`);
+    expect(args.join(" ")).not.toContain("/root/.druckform");
+    expect(args.indexOf(`${file}:${file}:ro`)).toBeLessThan(args.indexOf("img"));
   });
 
   it("mounts no approvals file when it does not exist", () => {
-    const args = buildDockerArgs({ ...base, approvalsFile: "/nowhere/approvals.yaml" });
-    expect(args.join(" ")).not.toContain(target);
+    const file = path.join(home, "approvals.yaml");
+    const args = buildDockerArgs({ ...base, approvalsFile: file });
+    expect(args.join(" ")).not.toContain("approvals.yaml");
+  });
+
+  it("mounts read-only folders, and read-only files that exist, at the same path", () => {
+    const cache = path.join(home, "kits", "@acme", "kit", "1.0.0-abc-def");
+    const list = path.join(home, "kits.yaml");
+    fs.writeFileSync(list, "kits: {}\n");
+    const args = buildDockerArgs({
+      ...base,
+      readOnlyDirs: [cache],
+      readOnlyFiles: [list, path.join(home, "kits.lock")],
+    });
+    expect(mounts(args)).toEqual(["/w:/w", `${cache}:${cache}:ro`, `${list}:${list}:ro`]);
   });
 
   it("passes each approved env name as -e NAME, without its value", () => {
-    const args = buildDockerArgs({ ...base, envNames: ["API_KEY", "REGION"] });
-    const names = args.filter((_, i) => args[i - 1] === "-e");
-    expect(names).toEqual(["DRUCK_ENGINE=local", "API_KEY", "REGION"]);
-    expect(args.indexOf("REGION")).toBeLessThan(args.indexOf("img"));
+    const args = buildDockerArgs({ ...base, envNames: ["API_KEY", "ACME_TOKEN"] });
+    expect(envs(args)).toEqual(["DRUCK_ENGINE=local", "API_KEY", "ACME_TOKEN"]);
+    expect(args.indexOf("ACME_TOKEN")).toBeLessThan(args.indexOf("img"));
   });
 });
 
