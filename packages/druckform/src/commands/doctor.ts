@@ -3,7 +3,7 @@ import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { DOCUMENT_SLOTS } from "../component/declarative.js";
 import { legacyUses } from "../kit/legacy.js";
-import { findKit } from "../kit/loader.js";
+import { findKit, type KitEntry } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
 import { type KitUse, parseUseOption } from "../kit/use.js";
@@ -14,7 +14,7 @@ import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
 import { ProjectClashError } from "../project/components.js";
 import type { Project } from "../project/project.js";
-import { ApprovalError, needsApproval } from "../sandbox/approvals.js";
+import { ApprovalError, kitsNeedingApproval, needsApproval } from "../sandbox/approvals.js";
 import { ALL_PERMISSIONS } from "../sandbox/permissions.js";
 import { Sandbox } from "../sandbox/sandbox.js";
 import type {
@@ -546,19 +546,35 @@ export async function doctorCommand(
   } finally {
     context.sandbox.close();
   }
-  const approval = approvalFindings(context.catalog.project);
+  const approval = approvalFindings(context.catalog.project, [...context.catalog.kits.values()]);
   report(template, json, [...findings, ...approval.problems], approval.notes);
 }
 
 /**
- * Whether the project's permissions are approved. Not yet approved is a note: it does not fail
- * doctor, since CI and agents cannot approve. An unusable approvals file is a problem.
+ * Whether the project's and the installed kits' permissions are approved. Not yet approved is a
+ * note: it does not fail doctor, since CI and agents cannot approve. An unusable approvals file
+ * is a problem.
  */
-function approvalFindings(project: Project | undefined): { problems: Finding[]; notes: Finding[] } {
-  const none = { problems: [], notes: [] };
-  if (!project) return none;
+function approvalFindings(
+  project: Project | undefined,
+  kits: KitEntry[],
+): { problems: Finding[]; notes: Finding[] } {
+  const notes: Finding[] = [];
   try {
-    if (!needsApproval(project)) return none;
+    if (project && needsApproval(project)) {
+      notes.push({
+        severity: "warning",
+        component: "project",
+        message: `The project's permissions are not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal in ${project.dir}.`,
+      });
+    }
+    for (const kit of kitsNeedingApproval(kits)) {
+      notes.push({
+        severity: "warning",
+        component: "kit",
+        message: `Kit '${kit.name}' from ${kit.install?.origin} is not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal.`,
+      });
+    }
   } catch (err) {
     if (!(err instanceof ApprovalError)) throw err;
     return {
@@ -566,16 +582,7 @@ function approvalFindings(project: Project | undefined): { problems: Finding[]; 
       notes: [],
     };
   }
-  return {
-    problems: [],
-    notes: [
-      {
-        severity: "warning",
-        component: "project",
-        message: `The project's permissions are not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal in ${project.dir}.`,
-      },
-    ],
-  };
+  return { problems: [], notes };
 }
 
 /** `notes` are listed with the findings but do not make doctor fail. */

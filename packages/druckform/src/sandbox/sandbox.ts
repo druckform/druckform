@@ -8,7 +8,7 @@ import { loadDeclarativeComponent } from "../component/declarative.js";
 import { componentKind, loadComponent } from "../component/loader.js";
 import type { ComponentDef } from "../sdk/types.js";
 import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR, type Catalog } from "../template/catalog.js";
-import { isApproved, notApprovedError } from "./approvals.js";
+import { isApproved, isKitApproved, kitsNotApprovedError, notApprovedError } from "./approvals.js";
 import { bundleRestricted } from "./bundle.js";
 import {
   type OwnedEntry,
@@ -87,6 +87,17 @@ export class Sandbox {
           throw notApprovedError(project);
         }
       }
+      // An installed kit's approval is tied to its name and origin; bundled kits need none.
+      if (owner.kind === "kit" && this.#mode === "granted") {
+        const { kit } = owner;
+        if (
+          kit.install !== undefined &&
+          grantsAnything(kit.permissions) &&
+          !isKitApproved(kit.name, kit.install.origin, kit.permissions, this.#home)
+        ) {
+          throw kitsNotApprovedError([kit]);
+        }
+      }
       proc = new RestrictedProcess(this.#info(owner));
       this.#processes.set(key, proc);
     }
@@ -112,6 +123,7 @@ export class Sandbox {
           kind: "kit",
           label: `kit '${owner.kit.name}'`,
           declaredIn: path.join(owner.dir, "package.json"),
+          ...(owner.kit.install !== undefined ? { installedKit: owner.kit.name } : {}),
           permissions: permissions(owner.kit.permissions),
           readDirs,
           projectDir,

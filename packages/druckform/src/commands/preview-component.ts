@@ -3,7 +3,7 @@ import path from "node:path";
 import { unknownComponentHint } from "../kit/hint.js";
 import { parseUseOption } from "../kit/use.js";
 import { parseMarkdownString } from "../parse/parser.js";
-import { ensureProjectApproved, terminalAsker } from "../sandbox/approvals.js";
+import { ensureKitsApproved, ensureProjectApproved, terminalAsker } from "../sandbox/approvals.js";
 import { Sandbox } from "../sandbox/sandbox.js";
 import type { Finding, RenderContract } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
@@ -117,9 +117,9 @@ export async function previewComponentCommand(
   type Loaded = { render: () => Promise<RenderContract>; sandbox: Sandbox };
 
   /**
-   * Reads the project, templates and kits, asks for the project's permissions when they are not
-   * approved, and returns the function that renders the preview together with the sandbox it
-   * runs the code in; the caller closes it.
+   * Reads the project, templates and kits, asks for the permissions of the project and its
+   * installed kits when they are not approved, and returns the function that renders the
+   * preview together with the sandbox it runs the code in; the caller closes it.
    */
   const load = async (): Promise<Loaded | { error: RenderContract }> => {
     let sandbox: Sandbox | undefined;
@@ -130,6 +130,7 @@ export async function previewComponentCommand(
       }
       const { project } = catalog;
       if (project) await ensureProjectApproved(project, asker);
+      await ensureKitsApproved([...catalog.kits.values()], asker);
       const external = loadExternalStyle(stylePath, project);
       sandbox = Sandbox.fromCatalog(catalog, "granted", cwd);
       const resolved = await resolveTemplate(template, catalog.templates, {

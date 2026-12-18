@@ -2,11 +2,15 @@ import type { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveErrorFinding } from "../commands/resolve-document.js";
+import { druckformHome } from "../home.js";
+import { installedKits } from "../kit/install/installed.js";
+import type { KitEntry } from "../kit/loader.js";
 import { findProjectFile, loadProject, type Project, ProjectError } from "../project/project.js";
 import {
   ApprovalError,
   type Asker,
   approvalsFile,
+  ensureKitsApproved,
   ensureProjectApproved,
   projectHasCode,
   terminalAsker,
@@ -42,16 +46,32 @@ export interface RunEngineOpts {
   };
 }
 
-/** The project the command runs in; undefined without one or when druckform.yaml is invalid. */
-function projectAt(startDir: string): Project | undefined {
+/**
+ * The project the command runs in: undefined without one, null when druckform.yaml is invalid
+ * (the CLI in the container reports it).
+ */
+function projectAt(startDir: string): Project | undefined | null {
   const file = findProjectFile(startDir);
   if (file === undefined) return undefined;
   try {
     return loadProject(file);
   } catch (err) {
-    // The CLI in the container reports the invalid file.
-    if (err instanceof ProjectError) return undefined;
+    if (err instanceof ProjectError) return null;
     throw err;
+  }
+}
+
+/**
+ * The installed kits the command can load: the project's, or the user-wide list outside a
+ * project. A kit that cannot be loaded (not installed, a broken kit) is left to the CLI in the
+ * container to report, as a local render would.
+ */
+function kitsFor(project: Project | undefined | null): KitEntry[] {
+  if (project === null) return [];
+  try {
+    return installedKits(project).kits.filter((k) => k.install !== undefined);
+  } catch {
+    return [];
   }
 }
 
@@ -77,29 +97,36 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
   if (engine === "docker") {
     // Only render and preview-component relay. The approval is checked here, where a terminal
     // can ask; the container has none and reads the stored approval.
-    const project = projectAt(document === undefined ? cwd : path.dirname(document));
-    if (project) {
-      try {
-        await ensureProjectApproved(project, d.asker ?? terminalAsker(), d.home);
-      } catch (err) {
-        if (!(err instanceof ApprovalError)) throw err;
-        if (opts.rawArgs.includes("--json")) {
-          // The same error contract the command prints.
-          const contract: RenderContract = {
-            schemaVersion: "1",
-            status: "error",
-            pdf: null,
-            error: { summary: err.message, findings: [resolveErrorFinding(err)] },
-          };
-          stdout(`${JSON.stringify({ ...contract, project: project.file }, null, 2)}\n`);
-        } else {
-          stderr(`${err.message}\n`);
-        }
-        exit(1);
-        return;
+    const found = projectAt(document === undefined ? cwd : path.dirname(document));
+    const project = found ?? undefined;
+    const kits = kitsFor(found);
+    const asker = d.asker ?? terminalAsker();
+    try {
+      if (project) await ensureProjectApproved(project, asker, d.home);
+      await ensureKitsApproved(kits, asker, d.home);
+    } catch (err) {
+      if (!(err instanceof ApprovalError)) throw err;
+      if (opts.rawArgs.includes("--json")) {
+        // The same error contract the command prints.
+        const contract: RenderContract = {
+          schemaVersion: "1",
+          status: "error",
+          pdf: null,
+          error: { summary: err.message, findings: [resolveErrorFinding(err)] },
+        };
+        const where = project ? { project: project.file } : {};
+        stdout(`${JSON.stringify({ ...contract, ...where }, null, 2)}\n`);
+      } else {
+        stderr(`${err.message}\n`);
       }
+      exit(1);
+      return;
     }
-    const envNames = project && projectHasCode(project) ? project.permissions.env : [];
+    const projectEnv = project && projectHasCode(project) ? project.permissions.env : [];
+    // Every kit with code is approved by now; a kit without code runs nothing that reads env.
+    const kitEnv = kits.filter((k) => k.install?.hasCode).flatMap((k) => k.permissions.env);
+    const envNames = [...new Set([...projectEnv, ...kitEnv])];
+    const home = d.home !== undefined ? path.join(d.home, ".druckform") : druckformHome();
     const templatesDir = env.DRUCKFORM_TEMPLATES_DIR;
     const mountDirs = collectMountDirs({
       cwd,
@@ -117,7 +144,11 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
       ...(templatesDir ? { templatesDir } : {}),
       image,
       ...(platform ? { platform } : {}),
+      druckformHome: home,
       approvalsFile: approvalsFile(d.home),
+      // Cache folders and folder kits; the user-wide list and its lockfile when they exist.
+      readOnlyDirs: [...new Set(kits.map((k) => k.dir))],
+      readOnlyFiles: [path.join(home, "kits.yaml"), path.join(home, "kits.lock")],
       envNames,
     };
     const code = relayToDocker(spec, d.spawn);

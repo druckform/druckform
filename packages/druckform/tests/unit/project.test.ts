@@ -56,11 +56,21 @@ describe("loadProject", () => {
   });
   const file = () => path.join(root, "p/druckform.yaml");
 
+  it("reads kits, empty by default", () => {
+    expect(load("template: x\n").kits).toEqual([]);
+    const kits = load('kits: { "@a/b-kit": "^1.0.0", "k": "file:./k.tgz" }\n').kits;
+    expect(kits[0]?.name).toBe("@a/b-kit");
+    expect(kits[1]?.source).toEqual({ kind: "tgz", path: path.join(root, "p/k.tgz") });
+    expect(() => load("kits: 3\n")).toThrow(/'kits'/);
+    expect(() => load("kits: 3\n")).toThrow(ProjectError);
+  });
+
   it("accepts an empty file", () => {
     expect(load("")).toEqual({
       dir: path.join(root, "p"),
       file: file(),
       permissions: NO_PERMISSIONS,
+      kits: [],
     });
   });
 
@@ -69,6 +79,7 @@ describe("loadProject", () => {
       dir: path.join(root, "p"),
       file: file(),
       permissions: NO_PERMISSIONS,
+      kits: [],
       template: "acme",
       stylePath: path.join(root, "brand.yaml"),
     });
@@ -79,11 +90,12 @@ describe("loadProject", () => {
       dir: path.join(root, "p"),
       file: file(),
       permissions: NO_PERMISSIONS,
+      kits: [],
     });
   });
 
   it.each([
-    ["kits: {}", "unknown key 'kits'. Allowed: 'template', 'style', 'permissions'."],
+    ["mounts: {}", "unknown key 'mounts'. Allowed: 'template', 'style', 'permissions', 'kits'."],
     ["template: [a]", "'template' must be the name of a template."],
     ["style: 3", "'style' must be the path of a style file."],
   ])("rejects %s", (text, message) => {

@@ -4,8 +4,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolStatus } from "../../src/engine/probe-tools.js";
 import { type RunEngineOpts, runWithEngine } from "../../src/engine/run.js";
-import { type Asker, approvalsFile, storeApproval } from "../../src/sandbox/approvals.js";
+import {
+  type Asker,
+  approvalsFile,
+  storeApproval,
+  storeKitApproval,
+} from "../../src/sandbox/approvals.js";
 import { parsePermissions } from "../../src/sandbox/permissions.js";
+import { installedKitProject, makeWritable } from "../helpers/installed-kit.js";
 import { writeFiles } from "../helpers/temp-kit.js";
 
 const allFound: ToolStatus[] = [
@@ -18,9 +24,15 @@ const missing: ToolStatus[] = [...allFound.slice(0, 3), { tool: "java", found: f
 
 let root: string;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "run-engine-"));
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "run-engine-")));
+  // The druckform home that belongs to the `home` the tests pass.
+  process.env.DRUCKFORM_HOME = path.join(root, "home", ".druckform");
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  Reflect.deleteProperty(process.env, "DRUCKFORM_HOME");
+  makeWritable(root);
+  fs.rmSync(root, { recursive: true, force: true });
+});
 
 describe("runWithEngine", () => {
   it("runs the local handler when engine resolves local (forced)", async () => {
@@ -251,7 +263,148 @@ describe("runWithEngine approval before relaying", () => {
     const { spawn, exit, args } = await relay(root, ["render", "offer.md"], { in: "offer.md" });
     expect(spawn).toHaveBeenCalledOnce();
     expect(exit).toHaveBeenCalledWith(0);
-    expect(args).toContain(`${approvalsFile(home)}:/root/.druckform/approvals.yaml:ro`);
+    const file = approvalsFile(home);
+    expect(args).toContain(`${file}:${file}:ro`);
     expect(args.filter((_, i) => args[i - 1] === "-e")).toContain("API_KEY");
+  });
+});
+
+describe("runWithEngine with installed kits", () => {
+  const KIT = "@acme/token-kit";
+  const CODE = `import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "tok", description: "d", acceptsChildren: false, form: "leaf" };
+export const render = () => "TOK";
+`;
+  const kitPermissions = { network: true, env: ["ACME_TOKEN"] };
+  const notInteractive: Asker = { interactive: false, ask: async () => false };
+  const home = () => path.join(root, "home");
+  const druckformHome = () => path.join(home(), ".druckform");
+
+  async function relay(cwd: string, rawArgs: string[], paths: RunEngineOpts["paths"]) {
+    const spawn = vi.fn((..._: unknown[]) => ({ status: 0 }) as never);
+    const exit = vi.fn();
+    const stderr = vi.fn();
+    const stdout = vi.fn();
+    await runWithEngine({
+      engineFlag: "docker",
+      rawArgs,
+      paths,
+      local: vi.fn(async () => {}),
+      deps: {
+        spawn,
+        exit,
+        stderr,
+        stdout,
+        cwd,
+        env: { DRUCK_DOCKER_IMAGE: "image" },
+        home: home(),
+        asker: notInteractive,
+      },
+    });
+    const args = (spawn.mock.calls[0]?.[1] ?? []) as string[];
+    return {
+      spawn,
+      exit,
+      stderr,
+      stdout,
+      mounts: args.filter((_, i) => args[i - 1] === "-v"),
+      envs: args.filter((_, i) => args[i - 1] === "-e"),
+    };
+  }
+
+  /** A project with an installed `.tgz` kit that has code and asks for network and a variable. */
+  function projectWithKit() {
+    const proj = path.join(root, "proj");
+    fs.mkdirSync(proj, { recursive: true });
+    const kp = installedKitProject(root, proj);
+    const { tgz, dir } = kp.installTgz(
+      KIT,
+      { "components/tok.ts": CODE },
+      { permissions: kitPermissions },
+    );
+    fs.writeFileSync(path.join(proj, "doc.md"), "---\ntitle: T\n---\n");
+    return { proj, kp, dir, origin: `file:${fs.realpathSync(tgz)}` };
+  }
+
+  it("refuses to relay while an installed kit is not approved, naming it", async () => {
+    const { proj } = projectWithKit();
+    const { spawn, exit, stderr } = await relay(proj, ["render", "doc.md"], { in: "doc.md" });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(1);
+    const text = stderr.mock.calls.join("");
+    expect(text).toContain(`Kit '${KIT}'`);
+    expect(text).toContain("druck approve");
+  });
+
+  it("prints the kit refusal as the JSON error contract with --json", async () => {
+    const { proj } = projectWithKit();
+    const { spawn, exit, stdout } = await relay(proj, ["render", "doc.md", "--json"], {
+      in: "doc.md",
+    });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(1);
+    const contract = JSON.parse(stdout.mock.calls.map((c) => String(c[0])).join(""));
+    expect(contract).toMatchObject({
+      schemaVersion: "1",
+      status: "error",
+      pdf: null,
+      error: {
+        findings: [expect.objectContaining({ severity: "error", component: "project" })],
+      },
+    });
+    expect(contract.error.summary).toContain(`Kit '${KIT}'`);
+  });
+
+  it("relays an approved kit with its cache folder, the druckform home and its env names", async () => {
+    const { proj, dir, origin } = projectWithKit();
+    storeKitApproval(KIT, origin, parsePermissions(kitPermissions, "x"), home());
+    const { spawn, exit, mounts, envs } = await relay(proj, ["render", "doc.md"], {
+      in: "doc.md",
+    });
+    expect(spawn).toHaveBeenCalledOnce();
+    expect(exit).toHaveBeenCalledWith(0);
+    const approvals = approvalsFile(home());
+    expect(mounts).toContain(`${dir}:${dir}:ro`);
+    expect(mounts).toContain(`${approvals}:${approvals}:ro`);
+    expect(envs).toContain(`DRUCKFORM_HOME=${druckformHome()}`);
+    expect(envs).toContain("ACME_TOKEN");
+  });
+
+  it("mounts a folder kit read-only", async () => {
+    const proj = path.join(root, "proj");
+    fs.mkdirSync(proj, { recursive: true });
+    const kp = installedKitProject(root, proj);
+    const dir = kp.installFolder("@me/draft-kit", {});
+    fs.writeFileSync(path.join(proj, "doc.md"), "");
+    const { spawn, mounts } = await relay(proj, ["render", "doc.md"], { in: "doc.md" });
+    expect(spawn).toHaveBeenCalledOnce();
+    expect(mounts).toContain(`${dir}:${dir}:ro`);
+  });
+
+  it("outside a project, mounts the user-wide list, its lockfile and its kits", async () => {
+    const dfHome = druckformHome();
+    fs.mkdirSync(dfHome, { recursive: true });
+    const kp = installedKitProject(root, dfHome);
+    const { dir } = kp.installTgz("@acme/plain-kit", {});
+    fs.renameSync(path.join(dfHome, "druckform.yaml"), path.join(dfHome, "kits.yaml"));
+    fs.renameSync(path.join(dfHome, "druckform.lock"), path.join(dfHome, "kits.lock"));
+    const work = path.join(root, "work");
+    writeFiles(work, { "doc.md": "" });
+    const { spawn, mounts } = await relay(work, ["render", "doc.md"], { in: "doc.md" });
+    expect(spawn).toHaveBeenCalledOnce();
+    const list = path.join(dfHome, "kits.yaml");
+    const lock = path.join(dfHome, "kits.lock");
+    expect(mounts).toEqual(
+      expect.arrayContaining([`${list}:${list}:ro`, `${lock}:${lock}:ro`, `${dir}:${dir}:ro`]),
+    );
+  });
+
+  it("leaves a kit that is not installed to the container to report", async () => {
+    const { proj, dir } = projectWithKit();
+    makeWritable(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    const { spawn } = await relay(proj, ["render", "doc.md"], { in: "doc.md" });
+    expect(spawn).toHaveBeenCalledOnce();
   });
 });

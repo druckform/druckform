@@ -1,8 +1,9 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { dump } from "js-yaml";
+import { druckformHome } from "../home.js";
+import type { KitEntry } from "../kit/loader.js";
 import { loadYaml } from "../parse/yaml.js";
 import type { Project } from "../project/project.js";
 import {
@@ -16,8 +17,10 @@ import {
 /** The approval is missing, refused, or the approvals file is unusable. */
 export class ApprovalError extends Error {}
 
-export function approvalsFile(home: string = os.homedir()): string {
-  return path.join(home, ".druckform", "approvals.yaml");
+/** With `home` (a user home folder, as tests pass), `<home>/.druckform/approvals.yaml`. */
+export function approvalsFile(home?: string): string {
+  if (home !== undefined) return path.join(home, ".druckform", "approvals.yaml");
+  return path.join(druckformHome(), "approvals.yaml");
 }
 
 function realKey(projectDir: string): string {
@@ -28,8 +31,8 @@ function realKey(projectDir: string): string {
   }
 }
 
-/** The stored approvals by real project path; empty when the file does not exist. */
-function readApprovals(file: string): Record<string, unknown> {
+/** The whole approvals document; empty when the file does not exist. */
+function readDocument(file: string): Record<string, unknown> {
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");
@@ -43,11 +46,15 @@ function readApprovals(file: string): Record<string, unknown> {
     const raw = loadYaml(text);
     if (raw === undefined || raw === null) return {};
     if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("not a map");
-    const projects = (raw as Record<string, unknown>).projects ?? {};
-    if (typeof projects !== "object" || projects === null || Array.isArray(projects)) {
-      throw new Error("'projects' must be a map");
+    const doc = raw as Record<string, unknown>;
+    for (const key of ["projects", "kits"]) {
+      const section = doc[key];
+      if (section === undefined || section === null) continue;
+      if (typeof section !== "object" || Array.isArray(section)) {
+        throw new Error(`'${key}' must be a map`);
+      }
     }
-    return projects as Record<string, unknown>;
+    return doc;
   } catch (err) {
     throw new ApprovalError(
       `${file} is not a valid approvals file: ${err instanceof Error ? err.message : String(err)}`,
@@ -55,31 +62,81 @@ function readApprovals(file: string): Record<string, unknown> {
   }
 }
 
-export function isApproved(projectDir: string, p: Permissions, home?: string): boolean {
-  const file = approvalsFile(home);
-  const entry = readApprovals(file)[realKey(projectDir)];
-  if (entry === undefined) return false;
-  let approved: Permissions;
-  try {
-    approved = parsePermissions(entry, file);
-  } catch (err) {
-    throw new ApprovalError(err instanceof Error ? err.message : String(err));
-  }
-  return covers(approved, p);
+/** One map of the approvals file: `projects` by real project path, `kits` by `kitApprovalKey`. */
+function readSection(file: string, key: "projects" | "kits"): Record<string, unknown> {
+  return (readDocument(file)[key] as Record<string, unknown> | undefined | null) ?? {};
 }
 
-export function storeApproval(projectDir: string, p: Permissions, home?: string): void {
-  const file = approvalsFile(home);
-  const projects = readApprovals(file);
-  projects[realKey(projectDir)] = {
+/** Replaces one map of the approvals file, keeping every other top-level key. */
+function writeSection(file: string, key: "projects" | "kits", section: Record<string, unknown>) {
+  const doc = readDocument(file);
+  doc[key] = section;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, dump(doc), "utf8");
+}
+
+function stored(p: Permissions): Record<string, unknown> {
+  return {
     network: p.network,
     readProject: p.readProject,
     writeProject: p.writeProject,
     programs: p.programs,
     env: [...p.env],
   };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, dump({ projects }), "utf8");
+}
+
+/** The approved list stored under `key`, or undefined when there is none. */
+function approvedEntry(
+  file: string,
+  section: "projects" | "kits",
+  key: string,
+): Permissions | undefined {
+  const entry = readSection(file, section)[key];
+  if (entry === undefined) return undefined;
+  try {
+    return parsePermissions(entry, file);
+  } catch (err) {
+    throw new ApprovalError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+export function isApproved(projectDir: string, p: Permissions, home?: string): boolean {
+  const approved = approvedEntry(approvalsFile(home), "projects", realKey(projectDir));
+  return approved !== undefined && covers(approved, p);
+}
+
+export function storeApproval(projectDir: string, p: Permissions, home?: string): void {
+  const file = approvalsFile(home);
+  const projects = readSection(file, "projects");
+  projects[realKey(projectDir)] = stored(p);
+  writeSection(file, "projects", projects);
+}
+
+/** What a kit's approval is stored under: its name and where it came from. */
+export function kitApprovalKey(name: string, origin: string): string {
+  return `${name} ${origin}`;
+}
+
+export function isKitApproved(
+  name: string,
+  origin: string,
+  p: Permissions,
+  home?: string,
+): boolean {
+  const approved = approvedEntry(approvalsFile(home), "kits", kitApprovalKey(name, origin));
+  return approved !== undefined && covers(approved, p);
+}
+
+export function storeKitApproval(
+  name: string,
+  origin: string,
+  p: Permissions,
+  home?: string,
+): void {
+  const file = approvalsFile(home);
+  const kits = readSection(file, "kits");
+  kits[kitApprovalKey(name, origin)] = stored(p);
+  writeSection(file, "kits", kits);
 }
 
 const CODE_EXT = /\.(ts|js|mjs)$/i;
@@ -211,4 +268,69 @@ export async function askAndStore(
     throw new ApprovalError(refused);
   }
   storeApproval(project.dir, project.permissions, home);
+}
+
+/** An installed kit with code that asks for something the user has not approved for its origin. */
+export function kitNeedsApproval(kit: KitEntry, home?: string): boolean {
+  const { install } = kit;
+  if (install === undefined) return false;
+  return (
+    install.hasCode &&
+    grantsAnything(kit.permissions) &&
+    !isKitApproved(kit.name, install.origin, kit.permissions, home)
+  );
+}
+
+/** The installed kits among `kits` that need approval. Bundled kits never do. */
+export function kitsNeedingApproval(kits: KitEntry[], home?: string): KitEntry[] {
+  return kits.filter((kit) => kitNeedsApproval(kit, home));
+}
+
+function kitWants(kit: KitEntry): string {
+  return `Kit '${kit.name}' from ${kit.install?.origin} wants to: ${describePermissions(kit.permissions).join("; ")}`;
+}
+
+/** The kits' permissions are not approved and cannot be asked for here. */
+export function kitsNotApprovedError(kits: KitEntry[]): ApprovalError {
+  const lines = kits.map((kit) => `${kitWants(kit)}, which you have not approved.`);
+  const run = "Run druck approve in a terminal.";
+  return new ApprovalError(lines.length === 1 ? `${lines[0]} ${run}` : [...lines, run].join("\n"));
+}
+
+/** What `requested` asks for beyond `approved`. */
+function notCovered(approved: Permissions, requested: Permissions): Permissions {
+  return {
+    network: requested.network && !approved.network,
+    readProject: requested.readProject && !approved.readProject,
+    writeProject: requested.writeProject && !approved.writeProject,
+    programs: requested.programs && !approved.programs,
+    env: requested.env.filter((n) => !approved.env.includes(n)),
+  };
+}
+
+/**
+ * Asks for each installed kit among `kits` that needs approval and stores each approval the
+ * user gives. Without an asker that can ask (no terminal), or when the user refuses, throws.
+ */
+export async function ensureKitsApproved(
+  kits: KitEntry[],
+  asker: Asker | undefined,
+  home?: string,
+  refused = "Permissions not approved; nothing was rendered.",
+): Promise<void> {
+  const pending = kitsNeedingApproval(kits, home);
+  if (pending.length === 0) return;
+  if (asker === undefined || !asker.interactive) throw kitsNotApprovedError(pending);
+  for (const kit of pending) {
+    const origin = kit.install?.origin ?? "";
+    const earlier = approvedEntry(approvalsFile(home), "kits", kitApprovalKey(kit.name, origin));
+    const lines = earlier
+      ? [
+          `New since your last approval: ${describePermissions(notCovered(earlier, kit.permissions)).join("; ")}`,
+        ]
+      : [];
+    lines.push(`${kitWants(kit)}. Allow? [y/N] `);
+    if (!(await asker.ask(lines.join("\n")))) throw new ApprovalError(refused);
+    storeKitApproval(kit.name, origin, kit.permissions, home);
+  }
 }

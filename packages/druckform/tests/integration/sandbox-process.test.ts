@@ -514,6 +514,27 @@ fs.writeSync(5, frame({ id: 1, call: m.id, name: "process.exit", args: [] }));`)
       expect(proc.pid).toBeUndefined();
     });
 
+    it.runIf(nodeMajor >= 26)("an installed kit's denial points at its author", async () => {
+      const src = write("project/components/c.ts", returning("fs.readFileSync('/etc/hosts')"));
+      const bundle = await bundleRestricted(src, project);
+      const proc = start(
+        owner(
+          {},
+          {
+            kind: "kit",
+            label: "kit '@acme/x'",
+            declaredIn: "/cache/x/package.json",
+            installedKit: "@acme/x",
+          },
+        ),
+      );
+      const err = errorOf(() => proc.load(src, bundle).render({}, "", testCtx()));
+      expect(err.message).toContain(
+        `Kit '@acme/x' does not declare readProject. Ask its author to add it to "druckform.permissions" in the kit's package.json, or use another kit.`,
+      );
+      expect(err.message).not.toContain("/cache/x/package.json");
+    });
+
     it.runIf(nodeMajor >= 26)("run on Node 26", async () => {
       const src = write("project/components/c.ts", returning("'k'"));
       const bundle = await bundleRestricted(src, project);

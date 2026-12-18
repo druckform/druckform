@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { installedKits } from "../kit/install/installed.js";
 import { type KitEntry, loadAllKits } from "../kit/loader.js";
 import { findProjectFile, loadProject, type Project, projectFolder } from "../project/project.js";
+import { isInside, realPath } from "../sandbox/owners.js";
 import { discoverComponents } from "./discover.js";
 import { loadAllTemplates, loadTemplateEntry, type TemplateEntry } from "./loader.js";
 
@@ -34,7 +36,9 @@ export function isBaseComponent(name: string): boolean {
 
 /**
  * Loads the bundled templates and kits, plus the user's templates and, with
- * `projectFrom`, those of the project around that folder (they win).
+ * `projectFrom`, those of the project around that folder (they win). Adds the kits the
+ * project lists (or the user-wide list outside a project) from the cache; an installed kit
+ * replaces a bundled one of the same name.
  */
 export function loadCatalog(
   opts: { userTemplatesDir?: string; kitDirs?: string[]; projectFrom?: string } = {},
@@ -49,15 +53,41 @@ export function loadCatalog(
     project && projectFolder(project, "templates"),
   );
   const kits = loadAllKits(opts.kitDirs ?? [BUNDLED_KITS_DIR]);
+  for (const kit of installedKits(project).kits) {
+    // Code below druckform's own folders would be trusted.
+    if (
+      [BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR].some((d) =>
+        isInside(realPath(kit.dir), realPath(d)),
+      )
+    ) {
+      throw new Error(
+        `Kit '${kit.name}' is installed in ${kit.dir}, inside druckform's own folder. Install it elsewhere.`,
+      );
+    }
+    if (kits.has(kit.name)) {
+      kit.warnings = [
+        ...(kit.warnings ?? []),
+        `The installed kit '${kit.name}' replaces the kit bundled with druckform.`,
+      ];
+    }
+    // Replacing keeps the bundled kit's position; its templates go with it.
+    kits.set(kit.name, kit);
+  }
   for (const kit of kits.values()) {
+    const alias = kit.install?.alias;
     for (const [address, entry] of kit.templates) {
-      const other = templates.get(address);
-      if (other) {
-        throw new Error(
-          `Kit '${kit.name}' provides the template '${address}', but ${other.dir} already has that name. Rename one of them.`,
-        );
+      // The kit list's alias names the kit's templates too: `<alias>`, `<alias>/<folder>`.
+      const addresses = [address];
+      if (alias !== undefined) addresses.push(alias + address.slice(kit.name.length));
+      for (const name of addresses) {
+        const other = templates.get(name);
+        if (other) {
+          throw new Error(
+            `Kit '${kit.name}' provides the template '${name}', but ${other.dir} already has that name. Rename one of them.`,
+          );
+        }
+        templates.set(name, entry);
       }
-      templates.set(address, entry);
     }
   }
   return {

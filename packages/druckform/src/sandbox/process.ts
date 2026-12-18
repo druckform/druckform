@@ -41,11 +41,24 @@ export interface OwnerInfo {
   label: string;
   /** Where the permissions are declared, e.g. `/p/druckform.yaml` or `<kit>/package.json`. */
   declaredIn: string;
+  /**
+   * An installed kit's name. Its package.json sits read-only in the cache, so a denial points
+   * at the kit's author instead.
+   */
+  installedKit?: string;
   permissions: Permissions;
   /** Folders the code may always read (real paths). */
   readDirs: string[];
   /** The project folder `readProject` and `writeProject` refer to (real path). */
   projectDir: string;
+}
+
+/** What to do about a permission `owner` lacks. */
+export function deniedHint(owner: OwnerInfo, permission: string): string {
+  if (owner.installedKit !== undefined) {
+    return `Kit '${owner.installedKit}' does not declare ${permission}. Ask its author to add it to "druckform.permissions" in the kit's package.json, or use another kit.`;
+  }
+  return `The component needs the permission '${permission}'. Declare it under permissions in ${owner.declaredIn}.`;
 }
 
 /** A restricted process failed, or broke the protocol. Component errors are plain `Error`s. */
@@ -480,9 +493,7 @@ export class RestrictedProcess {
         ? PERMISSION_OF[info.permission]
         : undefined) || (/--allow-net/.test(message) ? "network" : undefined);
     if (!name || p[name]) return new Error(message);
-    return new Error(
-      `${message.replace(/\.$/, "")}. The component needs the permission '${name}'. Declare it under permissions in ${this.#owner.declaredIn}.`,
-    );
+    return new Error(`${message.replace(/\.$/, "")}. ${deniedHint(this.#owner, name)}`);
   }
 
   /** Kills the child, waits (bounded) until it is gone, and ends the worker. */

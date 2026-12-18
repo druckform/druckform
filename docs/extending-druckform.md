@@ -1051,7 +1051,7 @@ A kit declares the same keys in its `package.json`:
 - `programs` also passes `PATH`, so programs can be started by name.
 - Workers, native addons and WASI are blocked in every case.
 - `DRUCKFORM_TEMPLATES_DIR` cannot declare permissions.
-- A project's permissions need the user's approval before `render` or `preview-component` use them: `druck approve`, see the [README](../README.md#permissions-for-code-components). `lint`, `doctor`, `components` and `templates` run the code with no permissions. A component that needs one may then fail in `doctor`'s test render; `doctor` notes that the project's permissions are not approved yet; the note does not make `doctor` fail, since CI and agents cannot approve.
+- The permissions of a project, and of each installed kit, need the user's approval before `render` or `preview-component` use them: `druck approve`, see the [README](../README.md#permissions-for-code-components). `lint`, `doctor`, `components` and `templates` run the code with no permissions. A component that needs one may then fail in `doctor`'s test render; `doctor` notes each project or kit whose permissions are not approved yet; the note does not make `doctor` fail, since CI and agents cannot approve.
 
 When the code uses something it was not granted, the component fails with Node's error and a hint that names the missing permission and the file to declare it in.
 
@@ -1371,7 +1371,7 @@ use: [consulting]
 ---
 ```
 
-`druck kit list` shows the available kits. **Today these are only the bundled ones**, which is `@druckform/consulting-kit` (short: `consulting`). Installing a kit from outside druckform, or loading one from a folder of your own, doesn't exist yet. The format below is what bundled kits use. How documents use kits, including prefixes, is in the [authoring guide](authoring.md#kits).
+`druck kit list` shows the available kits: the bundled `@druckform/consulting-kit` (short: `consulting`) and the kits installed with `druck kit add` ([README](../README.md#installing-kits)). Bundled and installed kits use the format below; [Publishing a kit](#publishing-a-kit) says what an installable kit needs on top. How documents use kits, including prefixes, is in the [authoring guide](authoring.md#kits).
 
 The order is `base`, then the kits in the order of `use:`, then the components of the [project](authoring.md#components-of-a-project), then the rest of the template chain. So the template has the last word on looks.
 
@@ -1389,7 +1389,7 @@ Only the `use:` of the main document counts. A template can't activate a kit, an
 
 ```
 legal/
-  package.json            name (required), version, description
+  package.json            name (required), version, description, druckform.versions (required)
   kit.yaml                optional
   components/             auto-discovered, as in a template
   templates/<name>/       optional, each with a template.yaml
@@ -1401,7 +1401,8 @@ legal/
 {
   "name": "@acme/legal-kit",
   "version": "1.0.0",
-  "description": "Numbered clauses for contracts."
+  "description": "Numbered clauses for contracts.",
+  "druckform": { "versions": ["0.7"] }
 }
 ```
 
@@ -1487,6 +1488,45 @@ components:
 ```
 
 Such a template works only in documents that use the kit; without it the alias is an error. `druck doctor` activates the kit itself, so it checks the alias but doesn't tell you that a document needs `use:`.
+
+#### Publishing a kit
+
+A kit is installed from npm, from a git repository, from a packed `.tgz` file or from a folder (see the [README](../README.md#installing-kits)). Whatever the source, `druck kit add` and `druck kit install` check the kit before they list it. They read its files and bundle its code components, but never run any of its code, and no install script runs.
+
+**`package.json`** needs:
+
+```json
+{
+  "name": "@acme/legal-kit",
+  "version": "1.2.0",
+  "druckform": {
+    "versions": ["0.7", "0.8"],
+    "permissions": { "network": true }
+  }
+}
+```
+
+- `name`: the name projects list the kit under in `kits:`. It must match, or `add` and `install` fail naming both names.
+- `version`: a semver version. npm kits are pinned by it; for git kits the commit counts.
+- `druckform.versions`: the druckform versions the kit supports, as `<major>.<minor>`. A kit without it can't be added. Below druckform 1.0, a druckform version that is not listed is an error. From 1.0, a missing minor is a warning and a missing major is an error. Add a version once you have tested the kit with it.
+- `druckform.permissions`: what the kit's code components may do ([§4.7](#47-permissions-what-component-code-may-do)). Leave it out when they need nothing. Each user approves the list once per kit and origin; a new version that asks for more asks again, one that asks for the same or less doesn't.
+
+**Libraries.** A code component may import npm packages, but only ones that lie inside the kit, in its own `node_modules`. A package found anywhere else fails at `add` with: ``Kit '<name>': <component file> imports '<package>', which is not in the kit. Add it to "dependencies" and "bundleDependencies" in the kit's package.json, then pack or publish the kit again.``
+
+- npm and `.tgz` kits: list each library under `dependencies` **and** `bundleDependencies`, run `npm install`, then `npm pack` or `npm publish`. npm then puts the libraries into the archive:
+
+  ```json
+  {
+    "dependencies": { "chart-lib": "^3.1.0" },
+    "bundleDependencies": ["chart-lib"]
+  }
+  ```
+
+- git kits: druckform takes the files of the commit and runs no install, so commit `node_modules` with the libraries the components need, or bundle each component with its libraries into the component's own file before you commit (for example with esbuild).
+
+**Links.** A symlink inside the kit must point to a file or folder inside the kit; one that leads outside is an error at `add` and, for folder kits, at every render. npm, pnpm and git put such inner links into `node_modules`, which is fine. `node_modules/.bin` is skipped.
+
+**Node.** Kits with code components need Node 26. `add` warns on older Node, a render fails.
 
 ### 5.8 Overriding a kit's components
 
@@ -1721,7 +1761,7 @@ All `--json` outputs share `schemaVersion: "1"`.
 interface Finding { severity: "error" | "warning"; component: string; message: string; line?: number; }
 
 interface TemplatesContract  { schemaVersion: "1"; templates: Array<{ name; extends: string|null; origin: "bundled"|"user"|"kit"; description? }>; error? }
-interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[] }>; error? }
+interface KitsContract       { schemaVersion: "1"; kits: Array<{ name; shortName?; description?; components: string[]; templates: string[]; source: string; version: string|null; cachedAt: string|null; permissions; approved: boolean }>; error? }
 interface ComponentsContract { schemaVersion: "1"; template: string; components: Array<{ name; description; params; acceptsChildren; example?; source?: string; acceptsElement: boolean; form: "inline" | "leaf" | "container"; contractVersion: string; defaults; ref?: string; kit?: string }>; error? }
 interface LintContract       { schemaVersion: "1"; ok: boolean; findings: Finding[]; project?: string }
 interface RenderContract     { schemaVersion: "1"; status: "ok"|"error"; pdf: string|null; error?: { summary; findings: Finding[] }; log?: string; project?: string }

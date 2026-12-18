@@ -112,9 +112,9 @@ describe("scaffolding in a project", () => {
   });
 
   it("reports an invalid druckform.yaml", () => {
-    fs.writeFileSync(path.join(project, "druckform.yaml"), "kits: {}");
-    expect(() => newTemplate({ name: "acme", cwd })).toThrow("unknown key 'kits'");
-    expect(() => newComponent({ ...signature, kind: "ts", cwd })).toThrow("unknown key 'kits'");
+    fs.writeFileSync(path.join(project, "druckform.yaml"), "mounts: {}");
+    expect(() => newTemplate({ name: "acme", cwd })).toThrow("unknown key 'mounts'");
+    expect(() => newComponent({ ...signature, kind: "ts", cwd })).toThrow("unknown key 'mounts'");
   });
 
   it("does not read the project's style", () => {

@@ -1,8 +1,19 @@
-import { kitComponentNames } from "../kit/loader.js";
+import { type KitEntry, kitComponentNames } from "../kit/loader.js";
+import { kitNeedsApproval } from "../sandbox/approvals.js";
+import { describePermissions } from "../sandbox/permissions.js";
 import type { KitsContract } from "../sdk/types.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { formatFinding } from "./finding-format.js";
 import { resolveErrorFinding } from "./resolve-document.js";
+
+/** Whether the kit needs no approval; an unreadable approvals file counts as not approved. */
+function approvedNow(kit: KitEntry): boolean {
+  try {
+    return !kitNeedsApproval(kit);
+  } catch {
+    return false;
+  }
+}
 
 /** Lists the kits a document can name in `use:`. */
 export function kitListCommand(
@@ -37,6 +48,11 @@ export function kitListCommand(
         ...(kit.description !== undefined ? { description: kit.description } : {}),
         components: [...kitComponentNames(kit)].sort(),
         templates: [...kit.templates.keys()].sort(),
+        source: kit.install ? (kit.install.spec ?? kit.install.source) : "bundled",
+        version: kit.version ?? null,
+        cachedAt: kit.install && kit.install.source !== "folder" ? kit.dir : null,
+        permissions: kit.permissions,
+        approved: approvedNow(kit),
       })),
   };
 
@@ -45,9 +61,19 @@ export function kitListCommand(
   } else if (contract.kits.length === 0) {
     console.log("No kits are available.");
   } else {
-    for (const { name, shortName, description } of contract.kits) {
+    for (const kit of contract.kits) {
+      const { name, shortName, description } = kit;
       const names = shortName !== undefined ? `${shortName} (${name})` : name;
       console.log(`  ${names}${description !== undefined ? ` — ${description}` : ""}`);
+      if (kit.source === "bundled") continue;
+      const version = kit.version !== null ? `version ${kit.version}, ` : "";
+      const where = kit.cachedAt !== null ? `cached at ${kit.cachedAt}` : "used in place";
+      const wants = describePermissions(kit.permissions);
+      const permissions =
+        wants.length === 0
+          ? "asks for no permissions"
+          : `wants to: ${wants.join("; ")} (${kit.approved ? "approved" : "not approved; run druck approve"})`;
+      console.log(`    ${kit.source}, ${version}${where}; ${permissions}`);
     }
   }
 }

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { type KitDeclaration, parseKitDeclarations } from "../kit/install/sources.js";
 import { loadYaml, YAMLException } from "../parse/yaml.js";
 import { NO_PERMISSIONS, type Permissions, parsePermissions } from "../sandbox/permissions.js";
 
@@ -14,13 +15,15 @@ export interface Project {
   stylePath?: string;
   /** What the project's own code components may do; none when absent. */
   permissions: Permissions;
+  /** Kits the project's documents may use; empty when absent. */
+  kits: KitDeclaration[];
 }
 
 /** A problem in druckform.yaml or the project's components, for the project's author to fix. */
 export class ProjectError extends Error {}
 
 const FILE_NAME = "druckform.yaml";
-const KEYS = ["template", "style", "permissions"];
+const KEYS = ["template", "style", "permissions", "kits"];
 
 function isFile(file: string): boolean {
   try {
@@ -77,11 +80,18 @@ export function loadProject(file: string): Project {
   } catch (err) {
     throw new ProjectError(err instanceof Error ? err.message : String(err));
   }
+  let kits: KitDeclaration[] = [];
+  try {
+    kits = parseKitDeclarations(map.kits, file);
+  } catch (err) {
+    throw new ProjectError(err instanceof Error ? err.message : String(err));
+  }
   const dir = path.dirname(file);
   return {
     dir,
     file,
     permissions,
+    kits,
     ...(typeof template === "string" ? { template } : {}),
     ...(typeof style === "string" ? { stylePath: path.resolve(dir, style) } : {}),
   };

@@ -17,6 +17,7 @@ Under the hood it is a TypeScript monorepo, shipped as a Docker image and on npm
 - [Install and run with npm](#install-and-run-with-npm)
 - [Running with Docker](#running-with-docker)
 - [Permissions for code components](#permissions-for-code-components)
+- [Installing kits](#installing-kits)
 - [CLI reference](#cli-reference)
 - [Documentation](#documentation)
 - [Development](#development)
@@ -118,9 +119,8 @@ approved yet, but does not fail because of them.
 **Docker.** When the CLI relays to Docker, it checks the approval on your machine first (and
 asks there if it can). The container gets your approvals file read-only and the approved `env`
 variables. The image runs Node 26, so the network is blocked there for code that did not declare
-it. If you call the image yourself, mount the approvals file at
-`/root/.druckform/approvals.yaml`; the approval must name the project's path inside the
-container.
+it. If you call the image yourself, set `DRUCKFORM_HOME` to a folder holding `approvals.yaml`
+and mount it; the approval must name the project's path inside the container.
 
 **Node 22 and 24.** Project code also runs in the restricted process on Node 22.13 and 24, but
 their permission model cannot block the network. There, project code can use the network
@@ -142,12 +142,79 @@ approved. Kits with code need Node 26.
   "did not finish within 30 s". The heap is capped at 512 MB. A stopped process is not started
   again within the same command.
 
+## Installing kits
+
+A kit adds components (and sometimes templates) to any template; a document turns it on with
+`use:`. Besides the bundled kit, you can install kits from npm, from a git repository, from a
+packed `.tgz` file or from a folder:
+
+```bash
+druck kit add @acme/druckform-kit                      # npm, the latest version as ^x.y.z
+druck kit add @acme/druckform-kit@^1.2.0               # npm, a range
+druck kit add git+https://git.acme.dev/letters.git#v2.0.1   # git, a tag, branch or full commit
+druck kit add ./vendor/legal-kit-1.0.0.tgz             # a packed file
+druck kit add ../draft-kit --alias draft               # a folder, used in place
+druck kit remove @acme/druckform-kit
+druck kit install                                      # after a clone or pull
+```
+
+`kit add` fetches and checks the kit, lists it under `kits:` in `druckform.yaml` and writes
+`druckform.lock` next to it. Outside a project, or with `-g`, the kit goes into your user-wide
+list, `~/.druckform/kits.yaml` with `~/.druckform/kits.lock`, which applies wherever no project
+does. A project only sees the kits it lists. `--alias` gives a kit a short name for `use:` and
+`template:`. npm kits need `npm`, git kits need `git`. From the project's `.npmrc` druckform
+reads only `registry` and `@scope:registry`; everything else, including auth tokens, comes from
+your own `~/.npmrc`. A git kit names a tag, a branch or a full commit; `kit install` refuses a
+lockfile whose commit is not the one the tag names, and follows a branch to its current head.
+
+**Commit `druckform.lock`.** It pins each kit's exact version, where it came from and its
+checksum, plus the permissions it asks for, so a change shows in a review. `druck kit install`
+makes your machine match it: it fetches what is missing into `~/.druckform/kits/` and refuses a
+kit whose checksum differs. A render never downloads anything; a kit that is listed but not
+installed is an error that names `druck kit install`. `kit remove` takes a kit out of the list
+and the lockfile; the copy in `~/.druckform/kits/` stays, as other projects may use it.
+
+**Approval.** A kit's code components run in their own restricted process, like a project's,
+with the permissions the kit declares (see
+[Permissions for code components](#permissions-for-code-components)). Each user approves them
+once, on their own machine; the lockfile never holds an approval. The approval is tied to the
+kit's name and where it came from: the npm registry, the git repository, the real path of the
+`.tgz` file or of the folder; a git kit pinned to a raw commit is approved for that commit
+alone. So a project can't point an approved name at a fork's commit or another registry without
+you being asked again. A newer version from the same place asks again only
+when it wants more than you approved. `kit add` and `kit install` ask right away in a terminal;
+elsewhere they finish and tell you to run `druck approve`, which also asks for the kits.
+`doctor` notes kits that are not approved yet without failing. A kit that grants nothing, or
+has no code components, needs no approval.
+
+**Docker.** When the CLI relays to Docker, it checks the kits' approvals first, mounts the
+installed kits, your kit list and your approvals file read-only, and passes the approved `env`
+variables of the kits. Rendering locally adds a warning for each kit from outside druckform: its
+LaTeX is contained only in Docker.
+
+**Limits.**
+
+- Approving a kit trusts its author with what the permissions allow; the limits of the
+  restricted process above apply.
+- Rendering an untrusted repository locally is unsafe even without kits: its LaTeX can read and
+  write files. Use Docker.
+- Folder kits are not pinned: whatever is in the folder at render time runs.
+- For git kits, the checksum covers the checked-out files, not the repository history.
+
+How to build and publish a kit is in the
+[extending guide](docs/extending-druckform.md#publishing-a-kit).
+
 ## CLI reference
 
 ```
 druck templates [--json]
 druck components --template <name> [--use <kits>] [--json]
 druck kit list  [--json]
+druck kit add <spec> [-g] [--alias <name>]
+#   spec: npm name[@range], git+<url>#<tag>, a .tgz file or a folder; -g: the user-wide list
+druck kit remove <name> [-g]
+druck kit install [-g]
+#   install what druckform.lock (or ~/.druckform/kits.lock) lists
 druck lint     <document> [--template <name>] [--style <file>] [--json]
 druck doctor   --template <name> [--use <kits>] [--json]
 druck render            <document> [--template <name>] [--style <file>] [--assets <dir>] [--out <file>] [--json]
@@ -157,7 +224,7 @@ druck new component     --name <name> [--template <name>] [--format ts|yaml] [--
 #   without --template: writes to the project's components/
 druck new template      --name <name> [--extends <parent>]
 druck approve           [--dir <folder>]
-#   approve the permissions in druckform.yaml; needs a terminal
+#   approve the permissions in druckform.yaml and of the kits; needs a terminal
 ```
 
 Use `--json` to get machine-readable output on stdout.
