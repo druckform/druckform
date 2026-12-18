@@ -37,8 +37,11 @@ export class Sandbox {
     this.#mode = mode;
   }
 
-  /** For the components of `catalog`: its project, templates folder and kits. */
-  static fromCatalog(catalog: Catalog, mode: SandboxMode): Sandbox {
+  /**
+   * For the components of `catalog`: its project, templates folder and kits. `folder` is what
+   * `readProject` and `writeProject` refer to when there is no project (the document's folder).
+   */
+  static fromCatalog(catalog: Catalog, mode: SandboxMode, folder?: string): Sandbox {
     return new Sandbox({
       bundledDirs: [BUNDLED_TEMPLATES_DIR, BUNDLED_KITS_DIR],
       kits: [...catalog.kits.values()],
@@ -46,6 +49,7 @@ export class Sandbox {
       ...(catalog.userTemplatesDir !== undefined
         ? { userTemplatesDir: catalog.userTemplatesDir }
         : {}),
+      ...(!catalog.project && folder !== undefined ? { projectDir: folder } : {}),
       mode,
     });
   }

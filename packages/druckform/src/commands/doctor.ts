@@ -13,7 +13,10 @@ import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
 import { ProjectClashError } from "../project/components.js";
+import type { Project } from "../project/project.js";
+import { ApprovalError, needsApproval } from "../sandbox/approvals.js";
 import { ALL_PERMISSIONS } from "../sandbox/permissions.js";
+import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   DocumentLayout,
   Finding,
@@ -395,21 +398,28 @@ interface DoctorOptions {
   cwd?: string;
 }
 
-/** What a template is checked with: the catalog and the style of the project, if there is one. */
+/**
+ * What a template is checked with: the catalog, the style of the project, if there is one, and
+ * the sandbox every check loads components through.
+ */
 interface Context {
   catalog: Catalog;
   externalStyle?: StyleConfig;
+  sandbox: Sandbox;
 }
 
+/** Doctor needs no approval: the project's code runs without permissions. */
 function loadContext(opts: DoctorOptions): Context {
-  const catalog = loadCatalog({ ...opts, projectFrom: opts.cwd ?? process.cwd() });
+  const projectFrom = opts.cwd ?? process.cwd();
+  const catalog = loadCatalog({ ...opts, projectFrom });
   const { style } = loadExternalStyle(undefined, catalog.project);
-  return { catalog, ...(style ? { externalStyle: style } : {}) };
+  const sandbox = Sandbox.fromCatalog(catalog, "none", projectFrom);
+  return { catalog, ...(style ? { externalStyle: style } : {}), sandbox };
 }
 
 function resolveUsing(
   template: string,
-  { catalog: { templates, kits, project }, externalStyle }: Context,
+  { catalog: { templates, kits, project }, externalStyle, sandbox }: Context,
   use: KitUse[],
 ): Promise<ResolvedTemplate> {
   return resolveTemplate(template, templates, {
@@ -417,6 +427,7 @@ function resolveUsing(
     use,
     ...(externalStyle ? { externalStyle } : {}),
     ...(project ? { project } : {}),
+    sandbox,
   });
 }
 
@@ -481,10 +492,9 @@ interface Check {
 }
 
 /** What is wrong with the template together with the kits it overrides or activates. */
-async function checkWithOwnKits(template: string, opts: DoctorOptions): Promise<Check> {
+async function checkWithOwnKits(template: string, context: Context): Promise<Check> {
   const findings: Finding[] = [];
   try {
-    const context = loadContext(opts);
     const kits = kitsToCheck(template, context.catalog, findings);
     const resolved = await resolveWithKits(template, context, kits);
     checkResolved(resolved, context, findings);
@@ -495,9 +505,8 @@ async function checkWithOwnKits(template: string, opts: DoctorOptions): Promise<
 }
 
 /** What is wrong with the template when a document uses exactly the kits in `use`. */
-async function checkWithUse(template: string, use: string, opts: DoctorOptions): Promise<Check> {
+async function checkWithUse(template: string, use: string, context: Context): Promise<Check> {
   try {
-    const context = loadContext(opts);
     const resolved = await resolveUsing(template, context, parseUseOption(use));
     const findings = [...resolved.warnings];
     checkResolved(resolved, context, findings);
@@ -519,14 +528,47 @@ export async function doctorCommand(
   json: boolean,
   opts: DoctorOptions = {},
 ): Promise<void> {
-  const { findings, resolved } = await checkWithOwnKits(template, opts);
-
-  if (opts.use !== undefined) {
-    const seen = new Set(findings.map((f) => problemKey(f, resolved)));
-    const more = await checkWithUse(template, opts.use, opts);
-    findings.push(...more.findings.filter((f) => !seen.has(problemKey(f, more.resolved))));
+  let context: Context;
+  try {
+    context = loadContext(opts);
+  } catch (err) {
+    return report(template, json, [resolveErrorFinding(err)]);
   }
+  let findings: Finding[];
+  try {
+    const own = await checkWithOwnKits(template, context);
+    findings = own.findings;
+    if (opts.use !== undefined) {
+      const seen = new Set(findings.map((f) => problemKey(f, own.resolved)));
+      const more = await checkWithUse(template, opts.use, context);
+      findings.push(...more.findings.filter((f) => !seen.has(problemKey(f, more.resolved))));
+    }
+  } finally {
+    context.sandbox.close();
+  }
+  findings.push(...approvalFindings(context.catalog.project));
+  report(template, json, findings);
+}
 
+/** A warning when the project's permissions are not approved: its code ran without them. */
+function approvalFindings(project: Project | undefined): Finding[] {
+  if (!project) return [];
+  try {
+    if (!needsApproval(project)) return [];
+  } catch (err) {
+    if (!(err instanceof ApprovalError)) throw err;
+    return [{ severity: "warning", component: "project", message: err.message }];
+  }
+  return [
+    {
+      severity: "warning",
+      component: "project",
+      message: `The project's permissions are not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal in ${project.dir}.`,
+    },
+  ];
+}
+
+function report(template: string, json: boolean, findings: Finding[]): void {
   const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };
   if (json) {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);

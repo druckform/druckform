@@ -20,6 +20,7 @@ import {
 } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import { findProjectFile } from "../project/project.js";
+import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   ASTNode,
   Finding,
@@ -222,99 +223,105 @@ export async function lintCommand(
     emit({ schemaVersion: "1", ok: false, findings: [resolveErrorFinding(err)], profile });
     process.exit(1);
   }
-  const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
-  if ("error" in result) {
-    emit({ schemaVersion: "1", ok: false, findings: [result.error], profile });
-    process.exit(1);
-  }
-  const { resolved, external } = result;
-  doc.findings.push(...resolved.warnings);
-  // An invalid audience in a component's defaults would leave its content visible.
-  const badDefaults = invalidAudienceDefaults(resolved.components);
-  if (badDefaults.length > 0) {
-    emit({
-      schemaVersion: "1",
-      ok: false,
-      findings: [...escalateUnclosedFences(doc.findings), ...badDefaults],
-      profile,
-    });
-    process.exit(1);
-  }
-  const findings: Finding[] = escalateUnclosedFences(doc.findings);
+  // Lint needs no approval: the code runs without permissions.
+  const sandbox = Sandbox.fromCatalog(catalog, "none", projectFrom);
+  try {
+    const result = await resolveForDocument(doc, templateArg, catalog, sandbox, stylePath);
+    if ("error" in result) {
+      emit({ schemaVersion: "1", ok: false, findings: [result.error], profile });
+      process.exit(1);
+    }
+    const { resolved, external } = result;
+    doc.findings.push(...resolved.warnings);
+    // An invalid audience in a component's defaults would leave its content visible.
+    const badDefaults = invalidAudienceDefaults(resolved.components);
+    if (badDefaults.length > 0) {
+      emit({
+        schemaVersion: "1",
+        ok: false,
+        findings: [...escalateUnclosedFences(doc.findings), ...badDefaults],
+        profile,
+      });
+      process.exit(1);
+    }
+    const findings: Finding[] = escalateUnclosedFences(doc.findings);
 
-  // Validate component names and required params recursively (handles nested blocks)
-  lintNodes(
-    doc.nodes,
-    { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
-    findings,
-  );
+    // Validate component names and required params recursively (handles nested blocks)
+    lintNodes(
+      doc.nodes,
+      { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
+      findings,
+    );
 
-  // Open todos and client drafts gate lint; inline audience values are always validated.
-  findings.push(
-    ...visibilityFindings(doc, profile, {
-      checkTodos: !options.allowTodos,
-      severity: "error",
-      checkAudience: true,
-      components: resolved.components,
-    }),
-  );
+    // Open todos and client drafts gate lint; inline audience values are always validated.
+    findings.push(
+      ...visibilityFindings(doc, profile, {
+        checkTodos: !options.allowTodos,
+        severity: "error",
+        checkAudience: true,
+        components: resolved.components,
+      }),
+    );
 
-  // The effective style: the template's, with the project's and then --style merged on top.
-  const styleConfig =
-    resolved.style || external.style ? mergeStyle(resolved.style, external.style) : undefined;
+    // The effective style: the template's, with the project's and then --style merged on top.
+    const styleConfig =
+      resolved.style || external.style ? mergeStyle(resolved.style, external.style) : undefined;
 
-  // Broken links and section references (warnings), checked against what the profile renders.
-  const visibleNodes = filterVisible(
-    doc.nodes,
-    { profile: profile.name, includeDrafts: profile.includeDrafts },
-    resolved.components,
-  );
-  findings.push(
-    ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
-    ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
-    ...landscapeFindings({ ...doc, nodes: visibleNodes }),
-    ...changelogFindings({ ...doc, nodes: visibleNodes }),
-    ...codeFindings({ ...doc, nodes: visibleNodes }, resolved.components),
-    ...chartFindings(
-      { ...doc, nodes: visibleNodes },
-      resolved.components,
-      applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
-      styleConfig ? new Set(Object.keys(styleConfig.tokens.colors ?? {})) : undefined,
-    ),
-    ...glossaryFindings(
-      { ...doc, nodes: visibleNodes },
+    // Broken links and section references (warnings), checked against what the profile renders.
+    const visibleNodes = filterVisible(
+      doc.nodes,
       { profile: profile.name, includeDrafts: profile.includeDrafts },
       resolved.components,
-    ),
-  );
+    );
+    findings.push(
+      ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
+      ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
+      ...landscapeFindings({ ...doc, nodes: visibleNodes }),
+      ...changelogFindings({ ...doc, nodes: visibleNodes }),
+      ...codeFindings({ ...doc, nodes: visibleNodes }, resolved.components),
+      ...chartFindings(
+        { ...doc, nodes: visibleNodes },
+        resolved.components,
+        applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+        styleConfig ? new Set(Object.keys(styleConfig.tokens.colors ?? {})) : undefined,
+      ),
+      ...glossaryFindings(
+        { ...doc, nodes: visibleNodes },
+        { profile: profile.name, includeDrafts: profile.includeDrafts },
+        resolved.components,
+      ),
+    );
 
-  // Validate frontmatter against the template's declared schema
-  if (resolved.frontmatter) {
-    findings.push(...validateFrontmatter(resolved.frontmatter, doc.frontmatter));
+    // Validate frontmatter against the template's declared schema
+    if (resolved.frontmatter) {
+      findings.push(...validateFrontmatter(resolved.frontmatter, doc.frontmatter));
+    }
+
+    // Document-wide settings (lang, figure-numbering) — same validation render uses.
+    for (const message of documentSettings(
+      applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+    ).errors) {
+      findings.push({ severity: "error", component: "frontmatter", message });
+    }
+
+    // Token coverage against the effective style
+    if (styleConfig) {
+      const required = extractRequiredTokens(resolved);
+      findings.push(...checkTokenCoverage(required, resolved, styleConfig));
+    }
+
+    const contract: LintContract = {
+      schemaVersion: "1",
+      ok: !findings.some((f) => f.severity === "error") && !(strict && findings.length > 0),
+      findings,
+      profile,
+    };
+
+    emit(contract);
+    if (!contract.ok) process.exit(1);
+  } finally {
+    sandbox.close();
   }
-
-  // Document-wide settings (lang, figure-numbering) — same validation render uses.
-  for (const message of documentSettings(
-    applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
-  ).errors) {
-    findings.push({ severity: "error", component: "frontmatter", message });
-  }
-
-  // Token coverage against the effective style
-  if (styleConfig) {
-    const required = extractRequiredTokens(resolved);
-    findings.push(...checkTokenCoverage(required, resolved, styleConfig));
-  }
-
-  const contract: LintContract = {
-    schemaVersion: "1",
-    ok: !findings.some((f) => f.severity === "error") && !(strict && findings.length > 0),
-    findings,
-    profile,
-  };
-
-  emit(contract);
-  if (!contract.ok) process.exit(1);
 }
 
 function emitLint(contract: LintContract, json: boolean): void {
