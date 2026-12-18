@@ -1,6 +1,7 @@
 import type { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { resolveErrorFinding } from "../commands/resolve-document.js";
 import { findProjectFile, loadProject, type Project, ProjectError } from "../project/project.js";
 import {
   ApprovalError,
@@ -10,6 +11,7 @@ import {
   projectHasCode,
   terminalAsker,
 } from "../sandbox/approvals.js";
+import type { RenderContract } from "../sdk/types.js";
 import { collectMountDirs, defaultImage, relayToDocker, stripEngineFlag } from "./docker-relay.js";
 import { glossaryFiles } from "./glossary-mounts.js";
 import { formatReport, probeTools, type ToolStatus } from "./probe-tools.js";
@@ -33,6 +35,7 @@ export interface RunEngineOpts {
     cwd?: string;
     env?: NodeJS.ProcessEnv;
     stderr?: (s: string) => void;
+    stdout?: (s: string) => void;
     /** The user's home folder, for the approvals file. */
     home?: string;
     asker?: Asker;
@@ -58,6 +61,7 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
   const cwd = d.cwd ?? process.cwd();
   const exit = d.exit ?? ((code: number) => process.exit(code));
   const stderr = d.stderr ?? ((s: string) => void process.stderr.write(s));
+  const stdout = d.stdout ?? ((s: string) => void process.stdout.write(s));
 
   const document = opts.paths.in === undefined ? undefined : path.resolve(cwd, opts.paths.in);
   // The command reports a missing document. Docker would first create its folder to mount it.
@@ -79,7 +83,18 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
         await ensureProjectApproved(project, d.asker ?? terminalAsker(), d.home);
       } catch (err) {
         if (!(err instanceof ApprovalError)) throw err;
-        stderr(`${err.message}\n`);
+        if (opts.rawArgs.includes("--json")) {
+          // The same error contract the command prints.
+          const contract: RenderContract = {
+            schemaVersion: "1",
+            status: "error",
+            pdf: null,
+            error: { summary: err.message, findings: [resolveErrorFinding(err)] },
+          };
+          stdout(`${JSON.stringify({ ...contract, project: project.file }, null, 2)}\n`);
+        } else {
+          stderr(`${err.message}\n`);
+        }
         exit(1);
         return;
       }

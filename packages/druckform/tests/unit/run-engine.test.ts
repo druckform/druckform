@@ -162,6 +162,7 @@ describe("runWithEngine approval before relaying", () => {
     const spawn = vi.fn((..._: unknown[]) => ({ status: 0 }) as never);
     const exit = vi.fn();
     const stderr = vi.fn();
+    const stdout = vi.fn();
     await runWithEngine({
       engineFlag: "docker",
       rawArgs,
@@ -171,6 +172,7 @@ describe("runWithEngine approval before relaying", () => {
         spawn,
         exit,
         stderr,
+        stdout,
         cwd,
         env: { DRUCK_DOCKER_IMAGE: "image" },
         home: path.join(root, "home"),
@@ -178,7 +180,7 @@ describe("runWithEngine approval before relaying", () => {
       },
     });
     const args = (spawn.mock.calls[0]?.[1] ?? []) as string[];
-    return { local, spawn, exit, stderr, args };
+    return { local, spawn, exit, stderr, stdout, args };
   }
 
   it("refuses to relay a render whose project permissions are not approved", async () => {
@@ -194,6 +196,25 @@ describe("runWithEngine approval before relaying", () => {
     expect(local).not.toHaveBeenCalled();
     expect(exit).toHaveBeenCalledWith(1);
     expect(stderr.mock.calls.join("")).toContain("druck approve");
+  });
+
+  it("prints the refusal as the JSON error contract with --json", async () => {
+    writeFiles(root, { "druckform.yaml": projectYaml, "components/c.ts": "", "offer.md": "" });
+    const { spawn, exit, stdout } = await relay(root, ["render", "offer.md", "--json"], {
+      in: "offer.md",
+    });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(1);
+    const contract = JSON.parse(stdout.mock.calls.map((c) => String(c[0])).join(""));
+    expect(contract).toMatchObject({
+      schemaVersion: "1",
+      status: "error",
+      pdf: null,
+      error: {
+        findings: [expect.objectContaining({ severity: "error", component: "project" })],
+      },
+    });
+    expect(contract.error.summary).toContain("druck approve");
   });
 
   it("refuses to relay a preview-component found from the current folder", async () => {
