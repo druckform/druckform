@@ -30,6 +30,9 @@ function entryLine(kit: KitDeclaration): string {
   return `  ${JSON.stringify(kit.name)}: ${value}`;
 }
 
+/** The top-level `kits:` key, plain or quoted. */
+const KITS_KEY = /^(?:kits|"kits"|'kits')\s*:/;
+
 /**
  * Replaces or appends the top-level `kits:` block of `file`, keeping every other byte. An
  * empty list removes the block. The block ends at the last indented line before the next
@@ -46,17 +49,14 @@ export function writeKitsBlock(file: string, kits: KitDeclaration[]): void {
   const endsWithNewline = text.endsWith("\n");
   if (endsWithNewline) lines.pop();
 
-  const start = lines.findIndex((l) => /^kits\s*:/.test(l));
+  const start = lines.findIndex((l) => KITS_KEY.test(l));
   const block = kits.length === 0 ? [] : ["kits:", ...kits.map(entryLine)];
   let result: string[];
   if (start === -1) {
     if (block.length === 0) return;
     result = [...lines, ...block];
   } else {
-    const head = (lines[start] as string)
-      .replace(/^kits\s*:/, "")
-      .replace(/#.*$/, "")
-      .trim();
+    const head = (lines[start] as string).replace(KITS_KEY, "").replace(/#.*$/, "").trim();
     if (head !== "") {
       throw new Error(`The 'kits' entry in ${file} is not a plain block; edit it by hand.`);
     }

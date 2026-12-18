@@ -51,6 +51,13 @@ describe("writeKitsBlock", () => {
     writeKitsBlock(file, [kit("@a/b-kit", "^3.0.0", "brand")]);
     expect(read()).toBe('kits:\n  "@a/b-kit": { source: "^3.0.0", alias: "brand" }\n');
   });
+  test("a quoted kits key is replaced, not appended a second time", () => {
+    for (const key of ['"kits"', "'kits'"]) {
+      write(`${key}:\n  old: ^1.0.0\nstyle: s.yaml\n`);
+      writeKitsBlock(file, [kit("@a/b-kit", "^1.2.0")]);
+      expect(read()).toBe('kits:\n  "@a/b-kit": "^1.2.0"\nstyle: s.yaml\n');
+    }
+  });
   test("a comment inside the block stays in the block", () => {
     write("kits:\n  a: ^1\n  # c\n  b: ^2\nx: 1\n");
     writeKitsBlock(file, [kit("z", "^1.0.0")]);
