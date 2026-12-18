@@ -107,8 +107,9 @@ terminal, in the project folder (or pass `--dir`):
 druck approve
 ```
 
-It shows each permission with what it means and asks. It has no `--yes` and refuses to run
-without a terminal, so an agent cannot approve for you. The approval is stored in
+It shows each permission with what it means and asks. It has no `--yes`, and it and the
+prompt need a terminal, which keeps Claude and scripts from approving by accident. A program
+that fakes a terminal can still answer them. The approval is stored in
 `~/.druckform/approvals.yaml` under the project's real path. A smaller list keeps working; a
 list that asks for anything new asks again. `lint`, `doctor`, `components` and `templates` run
 the code with no permissions and need no approval. `doctor` notes permissions that are not
