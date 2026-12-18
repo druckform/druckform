@@ -656,7 +656,9 @@ set -e
 [ "$KIT_READ_EXIT" -ne 0 ] \
   || { cat "$OUT/render-kit-read-denied.log" >&2; fail "kit code read /etc/hostname without a permission"; }
 assert_contains "kit-read-denied log" "$OUT/render-kit-read-denied.log" \
-  "permission 'readProject'" "$DRUCKFORM_HOME/kits/@e2e/stamp-kit/" "package.json"
+  "Kit '@e2e/stamp-kit' does not declare readProject." \
+  "Ask its author to add it to \"druckform.permissions\" in the kit's package.json" \
+  "or use another kit."
 [ ! -f "$KITPROJ/peek.pdf" ] || fail "kit-read-denied: a PDF was written"
 unset DRUCKFORM_HOME
 

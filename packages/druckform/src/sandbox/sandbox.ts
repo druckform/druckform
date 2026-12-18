@@ -123,6 +123,7 @@ export class Sandbox {
           kind: "kit",
           label: `kit '${owner.kit.name}'`,
           declaredIn: path.join(owner.dir, "package.json"),
+          ...(owner.kit.install !== undefined ? { installedKit: owner.kit.name } : {}),
           permissions: permissions(owner.kit.permissions),
           readDirs,
           projectDir,
