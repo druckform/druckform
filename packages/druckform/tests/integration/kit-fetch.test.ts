@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -50,7 +51,7 @@ function writeKit(folder: string, version = "1.0.0"): void {
 }
 
 function tarList(tgz: string): string[] {
-  return execFileSync("tar", ["-tzf", tgz], { encoding: "utf8" }).split("\n").filter(Boolean);
+  return execFileSync("tar", ["-tf", tgz], { encoding: "utf8" }).split("\n").filter(Boolean);
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -158,6 +159,31 @@ describe("fetchKit from git", () => {
     expect(tarList(a.tgz as string)).toContain("package/package.json");
     const b = track(await fetchKit("demo-kit", source, { cwd: dir }));
     expect(integrityOf(b.tgz as string)).toBe(integrityOf(a.tgz as string));
+  });
+
+  it("checksums the uncompressed tar, so git's gzip cannot change it", async () => {
+    const { url, sha, repo } = makeRepo();
+    const f = track(await fetchKit("demo-kit", { kind: "git", url, ref: "v1.0.0" }, { cwd: dir }));
+    const tar = execFileSync(
+      "git",
+      ["-c", "core.autocrlf=false", "archive", "--format=tar", "--prefix=package/", sha],
+      { cwd: repo },
+    );
+    const expected = `sha512-${createHash("sha512").update(tar).digest("base64")}`;
+    expect(integrityOf(f.tgz as string)).toBe(expected);
+    // A user's gzip setting changes nothing.
+    const vars = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "tar.tar.gz.command" };
+    Object.assign(process.env, vars, { GIT_CONFIG_VALUE_0: "gzip -1 -c" });
+    try {
+      const again = track(
+        await fetchKit("demo-kit", { kind: "git", url, ref: "v1.0.0" }, { cwd: dir }),
+      );
+      expect(integrityOf(again.tgz as string)).toBe(expected);
+    } finally {
+      for (const k of [...Object.keys(vars), "GIT_CONFIG_VALUE_0"]) {
+        Reflect.deleteProperty(process.env, k);
+      }
+    }
   });
 
   it("uses a 40-hex ref as is and fetches the sha from the lockfile", async () => {

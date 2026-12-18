@@ -12,7 +12,10 @@ const run = promisify(execFile);
 /** A kit fetched to this machine, not yet checked or cached. */
 export interface Fetched {
   kind: KitSource["kind"];
-  /** npm, git and tgz kits: a packed file in a temp folder; remove it with `cleanupFetched`. */
+  /**
+   * npm, git and tgz kits: a packed file in a temp folder (git kits: an uncompressed tar);
+   * remove it with `cleanupFetched`.
+   */
   tgz?: string;
   /** Folder kits: the real path of the folder. */
   folder?: string;
@@ -391,13 +394,17 @@ async function fetchGit(
     await git(["init", "-q"], "preparing a git folder");
     await git(["remote", "add", "origin", url], "preparing a git folder");
     await git(["fetch", "-q", "--depth", "1", "origin", sha], `fetching ${sha} from ${url}`);
-    const tgz = path.join(tmp, "kit.tgz");
+    // An uncompressed tar: gzip output differs between git versions and settings, so the
+    // checksum would too. Line endings are pinned for the same reason.
+    const tgz = path.join(tmp, "kit.tar");
     await git(
       [
         "-c",
         "core.autocrlf=false",
+        "-c",
+        "core.eol=lf",
         "archive",
-        "--format=tar.gz",
+        "--format=tar",
         "--prefix=package/",
         "-o",
         tgz,
