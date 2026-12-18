@@ -1,7 +1,7 @@
 # LaTeX containment in Docker
 
 **Date:** 2026-12-18
-**Status:** Draft
+**Status:** Approved 2026-12-18
 **Part of:** kits, between steps 2 and 3 (see `2026-12-17-kits-overview.md`)
 
 ## Why
