@@ -1,7 +1,7 @@
 # Kits step 3a: restricted process and permissions
 
 **Date:** 2026-12-18
-**Status:** Draft
+**Status:** Draft, for approval
 **Overview:** `2026-12-17-kits-overview.md` (section "Permissions", delivery step 3)
 **Prototype:** `2026-12-17-kit-sandbox-prototype.md`
 
@@ -156,6 +156,12 @@ Following the prototype:
 - The channel carries ids on every message, so a forged message cannot shift later answers, and
   keeps `undefined` distinct from `null` (the prototype's glossary bug). The component's console
   output goes to druckform's stderr and does not touch the channel.
+- `ctx.permissions` (new, user's request) tells the component what it may use in this run:
+  `{ network, readProject, writeProject, programs: boolean; env: string[] }`. It reflects what the
+  process was actually started with, so it is all `false` and `[]` when a command runs code without
+  permissions (`doctor`, `lint`, ...). On Node 22 and 24, `network` is `true` only when declared and
+  granted, although the network is not blocked there. Bundled components get every flag `true` and
+  `env: []`. A component can use it to print a placeholder instead of failing.
 - Errors thrown by a component (including zod validation) arrive as errors with the same message as
   today.
 - `doctor`'s compatibility check (`src/component/compat.ts`) uses zod schemas. For restricted
@@ -193,7 +199,11 @@ change; changed permissions are checked again at that point (my call).
   folder, with the approved list.
 - A list that grants nothing beyond what was approved needs no new approval (a smaller list keeps
   working). Anything new asks again for the whole list.
-- When approval is missing:
+- **Only `render` and `preview-component` need approval** (user's decision). `components`,
+  `templates`, `lint` and `doctor` run the project's code with no permissions at all, which needs no
+  approval; a component that needs a permission for its output may then fail in `doctor`'s test
+  render, and `doctor` says the project's permissions are not approved yet.
+- When approval is missing in `render` or `preview-component`:
   - in a terminal (stdin and stdout are TTYs), the command shows the list and asks `y/N`; yes stores
     the approval and continues, no stops with an error;
   - otherwise the command stops with an error that names `druck approve` and the project folder.
@@ -226,6 +236,7 @@ change; changed permissions are checked again at that point (my call).
 
 ## Testing
 
+- Unit: `ctx.permissions` matches the granted list, and is empty under `doctor`.
 - Unit: permission parsing (both files, every error), mapping to Node flags, approval storage and
   the "grows" rule, the channel (ids, `undefined`, forged messages).
 - Integration (Node 26 job, and Node 22 where marked): every bundled TS component, loaded through the
