@@ -76,6 +76,7 @@ describe("childNodeArgs", () => {
     expect(childNodeArgs(NO_PERMISSIONS, o)).toEqual([
       "--permission",
       "--max-old-space-size=512",
+      "--no-warnings",
       "--allow-fs-read=/k",
     ]);
   });

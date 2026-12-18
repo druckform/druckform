@@ -46,6 +46,13 @@ process.on("message", (m: Request) => {
 process.on("uncaughtException", unhandled);
 process.on("unhandledRejection", unhandled);
 
+// The child runs with --no-warnings, which hides Node's warnings about the permission flags
+// themselves; a component's own warnings are still shown.
+process.on("warning", (w) => {
+  if (/^The flag --allow-/.test(w.message)) return;
+  process.stderr.write(`(node:${process.pid}) ${w.name}: ${w.message}\n`);
+});
+
 function unhandled(e: unknown): void {
   if (running !== undefined) {
     reply({ id: running, ok: false, error: errorInfo(e) });

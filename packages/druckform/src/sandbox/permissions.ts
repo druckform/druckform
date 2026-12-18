@@ -90,7 +90,9 @@ export function childNodeArgs(
   p: Permissions,
   o: { readDirs: string[]; projectDir: string; nodeMajor: number },
 ): string[] {
-  const args = ["--permission", "--max-old-space-size=512"];
+  // --no-warnings hides Node's warnings about the permission flags on every start; the child
+  // prints the component's own warnings itself.
+  const args = ["--permission", "--max-old-space-size=512", "--no-warnings"];
   for (const dir of o.readDirs) args.push(`--allow-fs-read=${dir}`);
   if (p.readProject) args.push(`--allow-fs-read=${o.projectDir}`);
   if (p.writeProject) args.push(`--allow-fs-write=${o.projectDir}`);
