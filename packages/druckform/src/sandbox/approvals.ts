@@ -82,37 +82,45 @@ export function storeApproval(projectDir: string, p: Permissions, home?: string)
   fs.writeFileSync(file, dump({ projects }), "utf8");
 }
 
-const CODE_EXT = new Set([".ts", ".js", ".mjs"]);
+const CODE_EXT = /\.(ts|js|mjs)$/i;
 
-function hasCodeFiles(dir: string): boolean {
+/**
+ * Whether `dir` holds a code file at any depth. Hidden entries and `node_modules` are skipped;
+ * a folder reached twice (through a link) is read once.
+ */
+function hasCodeFiles(dir: string, seen = new Set<string>()): boolean {
+  let real: string;
   let names: string[];
   try {
+    real = fs.realpathSync(dir);
+    if (seen.has(real)) return false;
+    seen.add(real);
     names = fs.readdirSync(dir);
   } catch {
     return false;
   }
   return names.some((name) => {
-    if (name.startsWith(".") || !CODE_EXT.has(path.extname(name))) return false;
+    if (name.startsWith(".") || name === "node_modules") return false;
+    const file = path.join(dir, name);
+    let stat: fs.Stats;
     try {
-      return fs.statSync(path.join(dir, name)).isFile();
+      stat = fs.statSync(file);
     } catch {
       return false;
     }
+    if (stat.isDirectory()) return hasCodeFiles(file, seen);
+    return stat.isFile() && CODE_EXT.test(name);
   });
 }
 
-/** Whether the project has code components of its own, in its folder or in its templates. */
+/**
+ * Whether the project has code of its own: a code file anywhere below its `components/` or
+ * `templates/` folder, which is where a component's `source:` may point.
+ */
 export function projectHasCode(project: Project): boolean {
-  if (hasCodeFiles(path.join(project.dir, "components"))) return true;
-  const templates = path.join(project.dir, "templates");
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(templates, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  return entries.some(
-    (e) => e.isDirectory() && hasCodeFiles(path.join(templates, e.name, "components")),
+  return (
+    hasCodeFiles(path.join(project.dir, "components")) ||
+    hasCodeFiles(path.join(project.dir, "templates"))
   );
 }
 
@@ -158,18 +166,21 @@ export async function ensureProjectApproved(
   await askAndStore(project, asker, home);
 }
 
+/** The project's permissions are not approved and cannot be asked for here. */
+export function notApprovedError(project: Project): ApprovalError {
+  return new ApprovalError(
+    [
+      `The code components of ${project.dir} ask for permissions that are not approved:`,
+      ...permissionLines(project),
+      `Run \`druck approve\` in a terminal in ${project.dir}.`,
+    ].join("\n"),
+  );
+}
+
 /** Shows the permissions and stores the approval when the user agrees. */
 export async function askAndStore(project: Project, asker: Asker, home?: string): Promise<void> {
   const lines = permissionLines(project);
-  if (!asker.interactive) {
-    throw new ApprovalError(
-      [
-        `The code components of ${project.dir} ask for permissions that are not approved:`,
-        ...lines,
-        `Run \`druck approve\` in a terminal in ${project.dir}.`,
-      ].join("\n"),
-    );
-  }
+  if (!asker.interactive) throw notApprovedError(project);
   const question = [
     `The code components of ${project.dir} ask to:`,
     ...lines,

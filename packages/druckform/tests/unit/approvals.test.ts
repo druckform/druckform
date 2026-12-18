@@ -87,6 +87,25 @@ describe("projectHasCode", () => {
     addCode("templates/t/components/b.js");
     expect(projectHasCode(project(NO_PERMISSIONS))).toBe(true);
   });
+
+  it.each([
+    "templates/t/lib/x.ts",
+    "templates/t/components/sub/x.js",
+    "templates/t/X.TS",
+    "components/deep/er/x.Mjs",
+  ])("sees code anywhere below components/ and templates/: %s", (rel) => {
+    addCode(rel);
+    expect(projectHasCode(project(NO_PERMISSIONS))).toBe(true);
+  });
+
+  it("skips hidden folders, node_modules and files outside components/ and templates/", () => {
+    addCode("templates/t/node_modules/dep/index.js");
+    addCode("components/.cache/x.ts");
+    addCode("templates/.old/x.ts");
+    addCode("scripts/build.ts");
+    addCode("x.ts");
+    expect(projectHasCode(project(NO_PERMISSIONS))).toBe(false);
+  });
 });
 
 describe("ensureProjectApproved", () => {

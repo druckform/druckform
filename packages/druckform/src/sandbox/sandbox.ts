@@ -8,6 +8,7 @@ import { loadDeclarativeComponent } from "../component/declarative.js";
 import { componentKind, loadComponent } from "../component/loader.js";
 import type { ComponentDef } from "../sdk/types.js";
 import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR, type Catalog } from "../template/catalog.js";
+import { isApproved, notApprovedError } from "./approvals.js";
 import { bundleRestricted } from "./bundle.js";
 import {
   type OwnedEntry,
@@ -17,7 +18,7 @@ import {
   ownerOf,
   realPath,
 } from "./owners.js";
-import { NO_PERMISSIONS, type Permissions } from "./permissions.js";
+import { grantsAnything, NO_PERMISSIONS, type Permissions } from "./permissions.js";
 import { type OwnerInfo, RestrictedProcess } from "./process.js";
 
 /** `granted`: each owner runs with what it declares (`render`, `preview-component`); `none`: nothing. */
@@ -28,13 +29,16 @@ type Untrusted = Exclude<Owner, { kind: "trusted" }>;
 export class Sandbox {
   readonly #ctx: OwnerContext;
   readonly #mode: SandboxMode;
+  /** The home folder of the approvals file; the user's by default. */
+  readonly #home: string | undefined;
   /** By `processKey`. */
   readonly #processes = new Map<string, RestrictedProcess>();
 
-  constructor(opts: OwnerContext & { mode: SandboxMode }) {
-    const { mode, ...ctx } = opts;
+  constructor(opts: OwnerContext & { mode: SandboxMode; home?: string }) {
+    const { mode, home, ...ctx } = opts;
     this.#ctx = ctx;
     this.#mode = mode;
+    this.#home = home;
   }
 
   /**
@@ -73,6 +77,16 @@ export class Sandbox {
     const key = processKey(owner);
     let proc = this.#processes.get(key);
     if (!proc) {
+      // The command asks before it starts; this makes sure nothing is granted unasked.
+      if (owner.kind === "project" && this.#mode === "granted") {
+        const { project } = owner;
+        if (
+          grantsAnything(project.permissions) &&
+          !isApproved(project.dir, project.permissions, this.#home)
+        ) {
+          throw notApprovedError(project);
+        }
+      }
       proc = new RestrictedProcess(this.#info(owner));
       this.#processes.set(key, proc);
     }

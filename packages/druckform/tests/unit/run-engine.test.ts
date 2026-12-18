@@ -203,6 +203,22 @@ describe("runWithEngine approval before relaying", () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 
+  it.each(["templates/t/lib/c.ts", "templates/t/C.TS"])(
+    "refuses to relay, then forwards the env names once approved, for code at %s",
+    async (code) => {
+      writeFiles(root, { "druckform.yaml": projectYaml, [code]: "", "offer.md": "" });
+      const refused = await relay(root, ["render", "offer.md"], { in: "offer.md" });
+      expect(refused.spawn).not.toHaveBeenCalled();
+      expect(refused.exit).toHaveBeenCalledWith(1);
+      expect(refused.stderr.mock.calls.join("")).toContain("druck approve");
+      const home = path.join(root, "home");
+      storeApproval(root, parsePermissions({ network: true, env: ["API_KEY"] }, "x"), home);
+      const { spawn, args } = await relay(root, ["render", "offer.md"], { in: "offer.md" });
+      expect(spawn).toHaveBeenCalledOnce();
+      expect(args.filter((_, i) => args[i - 1] === "-e")).toContain("API_KEY");
+    },
+  );
+
   it("relays an approved project with the approvals file and its env names", async () => {
     writeFiles(root, {
       "druckform.yaml": projectYaml,

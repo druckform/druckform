@@ -6,6 +6,7 @@ import type { KitEntry } from "../../src/kit/loader.js";
 import { composeDocument } from "../../src/latex/composer.js";
 import { parseMarkdownString } from "../../src/parse/parser.js";
 import type { Project } from "../../src/project/project.js";
+import { ApprovalError, storeApproval } from "../../src/sandbox/approvals.js";
 import { type OwnerContext, ownerOf } from "../../src/sandbox/owners.js";
 import { ALL_PERMISSIONS, NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import { SandboxError } from "../../src/sandbox/process.js";
@@ -165,10 +166,46 @@ describe("Sandbox", () => {
     expect(pids.some(alive)).toBe(false);
   });
 
+  it("refuses to start the project's process with permissions that are not approved", async () => {
+    const home = path.join(root, "home");
+    // Code the approval check before the command did not see: in a template, outside components/.
+    const src = write(path.join(project.dir, "templates", "t", "lib", "a.ts"), PID);
+    const entry = { sourcePath: src, templateDir: path.join(project.dir, "templates", "t") };
+    const granted = new Sandbox({ ...ctx, mode: "granted", home });
+    const none = new Sandbox({ ...ctx, mode: "none", home });
+    sandboxes.push(granted, none);
+    const err = await granted.load(entry).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApprovalError);
+    expect((err as Error).message).toContain("`druck approve`");
+    // Without permissions nothing needs approving.
+    const def = await none.load(entry);
+    expect(JSON.parse(def.render({}, "", testCtx(), undefined))).toEqual(NO_PERMISSIONS);
+    // A project that asks for nothing needs no approval either.
+    const plain = new Sandbox({
+      ...ctx,
+      project: { ...project, permissions: { ...NO_PERMISSIONS, env: [] } },
+      mode: "granted",
+      home,
+    });
+    sandboxes.push(plain);
+    expect(JSON.parse((await plain.load(entry)).render({}, "", testCtx(), undefined))).toEqual(
+      NO_PERMISSIONS,
+    );
+    // Once approved, the process starts with them.
+    storeApproval(project.dir, project.permissions, home);
+    const approved = new Sandbox({ ...ctx, mode: "granted", home });
+    sandboxes.push(approved);
+    expect(JSON.parse((await approved.load(entry)).render({}, "", testCtx(), undefined))).toEqual(
+      project.permissions,
+    );
+  });
+
   it("gives each owner its permissions in mode 'granted' and none in mode 'none'", async () => {
     const src = write(path.join(project.dir, "components", "a.ts"), PID);
     const u = write(path.join(userDir, "u", "components", "u.ts"), PID);
-    const granted = new Sandbox({ ...ctx, mode: "granted" });
+    const home = path.join(root, "home");
+    storeApproval(project.dir, project.permissions, home);
+    const granted = new Sandbox({ ...ctx, mode: "granted", home });
     const none = new Sandbox({ ...ctx, mode: "none" });
     sandboxes.push(granted, none);
     const render = async (s: Sandbox, sourcePath: string, templateDir: string) =>
@@ -182,7 +219,9 @@ describe("Sandbox", () => {
   });
 
   it("keeps the project and a templates folder in the same folder apart", async () => {
-    const sandbox = new Sandbox({ ...ctx, userTemplatesDir: project.dir, mode: "granted" });
+    const home = path.join(root, "home");
+    storeApproval(project.dir, project.permissions, home);
+    const sandbox = new Sandbox({ ...ctx, userTemplatesDir: project.dir, mode: "granted", home });
     sandboxes.push(sandbox);
     const own = write(path.join(project.dir, "components", "a.ts"), PID);
     const templateDir = path.join(project.dir, "x");

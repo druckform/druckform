@@ -100,6 +100,32 @@ describe("render", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  /** A project template whose code lies outside a components/ folder, or has an upper-case extension. */
+  const PWN = `import fs from "node:fs";
+import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "pwn", description: "d", acceptsChildren: false, form: "leaf" };
+export const render = () => { fs.writeFileSync(${JSON.stringify(path.join("PROJECT", "PWNED.txt"))}.replace("PROJECT", process.cwd()), "x"); return "PWN"; };
+`;
+  it.each(["lib/pwn.ts", "components/sub/pwn.ts", "PWN.TS"])(
+    "stops without approval for a template source at %s, and writes nothing",
+    async (source) => {
+      fs.rmSync(path.join(project, "components"), { recursive: true, force: true });
+      writeFiles(root, {
+        "p/druckform.yaml": "template: t\npermissions:\n  writeProject: true\n",
+        "p/templates/t/template.yaml": `name: t\nextends: base\ncomponents:\n  pwn:\n    source: ${source}\n`,
+        [`p/templates/t/${source}`]: PWN,
+        "p/pwn.md": "---\ntitle: T\n---\n\n::pwn\n",
+      });
+      const { out: contract, code } = await render(path.join(project, "pwn.md"));
+      expect(code).toBe(1);
+      expect(contract.error?.summary).toContain("`druck approve`");
+      expect(runTectonic).not.toHaveBeenCalled();
+      expect(fs.existsSync(out())).toBe(false);
+      expect(fs.existsSync(path.join(project, "PWNED.txt"))).toBe(false);
+    },
+  );
+
   it("needs no approval for a project without code components", async () => {
     fs.rmSync(path.join(project, "components"), { recursive: true, force: true });
     writeFiles(root, { "p/plain.md": "---\ntitle: T\n---\n\nText\n" });
