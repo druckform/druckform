@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { integrityOf } from "./cache.js";
 import type { LockedKit } from "./lockfile.js";
-import { type KitSource, maxSatisfying, satisfies } from "./sources.js";
+import { GIT_SHA, gitOrigin, type KitSource, maxSatisfying, satisfies } from "./sources.js";
 
 const run = promisify(execFile);
 
@@ -27,9 +27,12 @@ export interface Fetched {
   version?: string;
   /** npm kits: the registry URL, ending in `/`. */
   registry?: string;
-  /** git kits: the declared tag or commit. */
+  /** git kits: the declared tag, branch or commit. */
   ref?: string;
-  /** What an approval is tied to: registry URL, `git+<url>`, or `file:<real path>`. */
+  /**
+   * What an approval is tied to: registry URL, `git+<url>` (`git+<url>#<sha>` for a raw
+   * commit), or `file:<real path>`.
+   */
   origin: string;
 }
 
@@ -55,7 +58,7 @@ export class FetchError extends Error {
 }
 
 const TEMP_PREFIX = "druckform-kit-";
-const SHA = /^[0-9a-f]{40}$/;
+const SHA = GIT_SHA;
 /** npm's package-name rules: lowercase, URL-safe, optional scope, no leading `.` or `_`. */
 const NPM_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 /** An exact semver version, nothing npm could read as another kind of spec. */
@@ -178,20 +181,40 @@ export function originOf(f: Fetched): string {
   return f.origin;
 }
 
+/** What a git ref names: a tag, a branch or a raw commit, and its commit. */
+export interface GitTarget {
+  kind: "tag" | "branch" | "commit";
+  sha: string;
+}
+
+/** The tag and branch names `ref` may stand for: short names, or `refs/tags/…`/`refs/heads/…`. */
+function refNames(ref: string): { tag?: string; branch?: string } {
+  if (ref.startsWith("refs/tags/")) return { tag: ref.slice("refs/tags/".length) };
+  if (ref.startsWith("refs/heads/")) return { branch: ref.slice("refs/heads/".length) };
+  // Pull-request, merge-request and other refs name commits anyone can push (forks).
+  if (ref.startsWith("refs/")) return {};
+  return { tag: ref, branch: ref };
+}
+
 /**
- * The commit `ls-remote` output names for `ref`: the peeled commit of an annotated tag first,
- * then a tag, then a branch, then any other exact match.
+ * The tag or branch `ls-remote` output names for `ref`: the peeled commit of an annotated tag
+ * first, then a tag, then a branch. Any other ref (such as `refs/pull/1/head`) is undefined.
  */
-export function pickLsRemoteSha(output: string, ref: string): string | undefined {
+export function pickLsRemoteSha(output: string, ref: string): GitTarget | undefined {
   const refs = new Map<string, string>();
   for (const line of output.split("\n")) {
     const [sha, name] = line.trim().split(/\s+/);
     if (sha && name && SHA.test(sha)) refs.set(name, sha);
   }
-  const order = [`refs/tags/${ref}^{}`, `refs/tags/${ref}`, `refs/heads/${ref}`, `${ref}^{}`, ref];
-  for (const name of order) {
+  const { tag, branch } = refNames(ref);
+  const order: [string, GitTarget["kind"]][] = [];
+  if (tag !== undefined && tag !== "") {
+    order.push([`refs/tags/${tag}^{}`, "tag"], [`refs/tags/${tag}`, "tag"]);
+  }
+  if (branch !== undefined && branch !== "") order.push([`refs/heads/${branch}`, "branch"]);
+  for (const [name, kind] of order) {
     const sha = refs.get(name);
-    if (sha !== undefined) return sha;
+    if (sha !== undefined) return { kind, sha };
   }
   return undefined;
 }
@@ -357,6 +380,76 @@ function lockedSha(locked: LockedKit, label: string): string {
   return sha;
 }
 
+async function gitEnvFor(cwd: string): Promise<NodeJS.ProcessEnv> {
+  const ssh = batchSshCommand(process.env, await configuredSshCommand(cwd));
+  return ssh === undefined ? {} : { GIT_SSH_COMMAND: ssh };
+}
+
+function checkGitSource(label: string, url: string, ref: string): void {
+  if (url.startsWith("-") || ref.startsWith("-")) {
+    throw new FetchError(`Kit '${label}': 'git+${url}#${ref}' is not a valid git source.`);
+  }
+}
+
+/**
+ * Resolves a declared git ref: a full commit as is, otherwise a tag or branch through
+ * `git ls-remote`. Any other ref, such as a pull-request ref, is refused.
+ */
+export async function resolveGitRef(
+  label: string,
+  url: string,
+  ref: string,
+  cwd: string,
+  env?: NodeJS.ProcessEnv,
+): Promise<GitTarget> {
+  checkGitSource(label, url, ref);
+  if (SHA.test(ref)) return { kind: "commit", sha: ref };
+  const refused = new FetchError(
+    `Kit '${label}': ${url} has no tag or branch '${ref}'. Only tags, branches or a full commit are allowed.`,
+  );
+  const { tag, branch } = refNames(ref);
+  const patterns = [
+    ...(tag ? [`refs/tags/${tag}`, `refs/tags/${tag}^{}`] : []),
+    ...(branch ? [`refs/heads/${branch}`] : []),
+  ];
+  if (patterns.length === 0) throw refused;
+  const out = await exec(
+    "git",
+    ["ls-remote", "--", url, ...patterns],
+    cwd,
+    label,
+    `looking up '${ref}' in ${url}`,
+    env ?? (await gitEnvFor(cwd)),
+  );
+  const found = pickLsRemoteSha(out, ref);
+  if (found === undefined) throw refused;
+  return found;
+}
+
+/**
+ * Whether a locked git entry still answers its declared ref: "use" it, or "refresh" it when a
+ * branch moved on. A tag that names another commit than the lockfile is an error: the lockfile
+ * may point an approved name at someone else's commit.
+ */
+export function checkLockedGit(
+  label: string,
+  locked: LockedKit,
+  ref: string,
+  target: GitTarget,
+): "use" | "refresh" {
+  const pinned = lockedSha(locked, label);
+  if (pinned === target.sha) return "use";
+  if (target.kind === "branch") return "refresh";
+  if (target.kind === "tag") {
+    throw new FetchError(
+      `Kit '${label}': the lockfile pins ${pinned}, but tag ${ref} is ${target.sha}. Run druck kit add again if the tag was moved on purpose.`,
+    );
+  }
+  throw new FetchError(
+    `Kit '${label}': the lockfile pins ${pinned}, but the kit list names commit ${target.sha}.`,
+  );
+}
+
 async function fetchGit(
   label: string,
   url: string,
@@ -365,28 +458,11 @@ async function fetchGit(
   tmp: string,
 ): Promise<Fetched> {
   const { cwd, locked } = opts;
-  const ssh = batchSshCommand(process.env, await configuredSshCommand(cwd));
-  const gitEnv: NodeJS.ProcessEnv = ssh === undefined ? {} : { GIT_SSH_COMMAND: ssh };
-  let sha: string;
-  if (locked !== undefined) {
-    sha = lockedSha(locked, label);
-  } else if (SHA.test(ref)) {
-    sha = ref;
-  } else {
-    const out = await exec(
-      "git",
-      ["ls-remote", "--", url, ref, `${ref}^{}`],
-      cwd,
-      label,
-      `looking up '${ref}' in ${url}`,
-      gitEnv,
-    );
-    const found = pickLsRemoteSha(out, ref);
-    if (found === undefined) {
-      throw new FetchError(`Kit '${label}': ${url} has no tag or branch '${ref}'.`);
-    }
-    sha = found;
-  }
+  const gitEnv = await gitEnvFor(cwd);
+  const target = await resolveGitRef(label, url, ref, cwd, gitEnv);
+  // A moved branch is fetched at its new head; the caller records the new commit.
+  if (locked !== undefined) checkLockedGit(label, locked, ref, target);
+  const sha = target.sha;
   const clone = makeTemp(opts.tmpRoot);
   try {
     const git = (args: string[], what: string): Promise<string> =>
@@ -418,7 +494,7 @@ async function fetchGit(
       npmLayout: true,
       resolved: `git+${url}#${sha}`,
       ref,
-      origin: `git+${url}`,
+      origin: gitOrigin(url, ref),
     };
   } finally {
     removeTemp(clone);
@@ -468,9 +544,7 @@ export async function fetchKit(
   const label = name ?? describeSource(source);
   if (source.kind === "folder") return fetchFolder(label, source.path);
   if (name?.startsWith("-")) throw new FetchError(`'${name}' is not a valid kit name.`);
-  if (source.kind === "git" && (source.url.startsWith("-") || source.ref.startsWith("-"))) {
-    throw new FetchError(`Kit '${label}': '${describeSource(source)}' is not a valid git source.`);
-  }
+  if (source.kind === "git") checkGitSource(label, source.url, source.ref);
   const tmp = makeTemp(opts.tmpRoot);
   try {
     let f: Fetched;
@@ -483,8 +557,10 @@ export async function fetchKit(
     } else {
       f = fetchTgz(label, source.path, tmp);
     }
+    // A branch that moved on is a new commit: its checksum is recorded, not compared.
+    const moved = f.kind === "git" && f.resolved !== opts.locked?.resolved;
     const expected = opts.locked?.integrity;
-    if (expected !== undefined && f.tgz !== undefined) {
+    if (expected !== undefined && f.tgz !== undefined && !moved) {
       const actual = integrityOf(f.tgz);
       if (actual !== expected) {
         throw new FetchError(

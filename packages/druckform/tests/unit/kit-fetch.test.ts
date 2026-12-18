@@ -8,16 +8,32 @@ const C = "c".repeat(40);
 describe("pickLsRemoteSha", () => {
   it("prefers the peeled commit of an annotated tag", () => {
     const out = `${A}\trefs/tags/v1.0.0\n${B}\trefs/tags/v1.0.0^{}\n`;
-    expect(pickLsRemoteSha(out, "v1.0.0")).toBe(B);
+    expect(pickLsRemoteSha(out, "v1.0.0")).toEqual({ kind: "tag", sha: B });
   });
 
   it("prefers a tag over a branch of the same name", () => {
     const out = `${C}\trefs/heads/v1\n${A}\trefs/tags/v1\n`;
-    expect(pickLsRemoteSha(out, "v1")).toBe(A);
+    expect(pickLsRemoteSha(out, "v1")).toEqual({ kind: "tag", sha: A });
   });
 
   it("takes a branch", () => {
-    expect(pickLsRemoteSha(`${C}\trefs/heads/main\n`, "main")).toBe(C);
+    expect(pickLsRemoteSha(`${C}\trefs/heads/main\n`, "main")).toEqual({
+      kind: "branch",
+      sha: C,
+    });
+  });
+
+  it("takes full tag and branch names, each only in its own namespace", () => {
+    const out = `${A}\trefs/tags/v1\n${C}\trefs/heads/v1\n`;
+    expect(pickLsRemoteSha(out, "refs/tags/v1")).toEqual({ kind: "tag", sha: A });
+    expect(pickLsRemoteSha(out, "refs/heads/v1")).toEqual({ kind: "branch", sha: C });
+  });
+
+  it("refuses pull-request, merge-request and other refs", () => {
+    const out = `${A}\trefs/pull/1/head\n${B}\trefs/merge-requests/2/head\n${C}\trefs/notes/x\n`;
+    for (const ref of ["refs/pull/1/head", "refs/merge-requests/2/head", "refs/notes/x"]) {
+      expect(pickLsRemoteSha(out, ref)).toBeUndefined();
+    }
   });
 
   it("is undefined when nothing matches", () => {

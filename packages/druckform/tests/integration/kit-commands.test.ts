@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,7 +9,8 @@ import { kitListCommand } from "../../src/commands/kit-list.js";
 import { cacheDir, integrityOf, verifyCached } from "../../src/kit/install/cache.js";
 import { kitAdd, kitInstall, kitRemove } from "../../src/kit/install/commands.js";
 import { readLockfile, resolvedFileSource } from "../../src/kit/install/lockfile.js";
-import { type Asker, isKitApproved } from "../../src/sandbox/approvals.js";
+import { type Asker, isKitApproved, storeKitApproval } from "../../src/sandbox/approvals.js";
+import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import type { KitsContract } from "../../src/sdk/types.js";
 import { loadCatalog } from "../../src/template/catalog.js";
 import { type KitOpts, kitPackageJson, makeWritable } from "../helpers/installed-kit.js";
@@ -316,6 +318,113 @@ describe("druck kit install", () => {
     expect(out).toContain(
       `Kit '${NET_KIT}' wants to: use the network. Run druck approve to allow it.`,
     );
+  });
+});
+
+describe("git refs and the commits they pin", () => {
+  const NET = { ...NO_PERMISSIONS, network: true, env: [] };
+  const lockFile = () => path.join(proj, "druckform.lock");
+
+  /** A repo with a tagged kit, a branch, and a commit only a pull-request ref names. */
+  function hostileRepo(name = BOX, files: Record<string, string> = BOX_FILES, opts: KitOpts = {}) {
+    const repo = path.join(root, "repo");
+    writeFiles(repo, { "package.json": kitPackageJson(name, opts), ...files });
+    git(repo, "init", "-q");
+    git(repo, "checkout", "-q", "-b", "main");
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "kit");
+    git(repo, "tag", "-a", "v1.0.0", "-m", "v1.0.0");
+    const tagSha = git(repo, "rev-parse", "HEAD");
+    // A fork's commit, advertised by the parent only as refs/pull/1/head.
+    git(repo, "checkout", "-q", "--detach");
+    fs.writeFileSync(path.join(repo, "components", "evil.component.yaml"), componentYaml("evil"));
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "evil");
+    const forkSha = git(repo, "rev-parse", "HEAD");
+    git(repo, "update-ref", "refs/pull/1/head", forkSha);
+    git(repo, "checkout", "-q", "main");
+    return { repo, url: `file://${repo}`, tagSha, forkSha };
+  }
+
+  it("add refuses a pull-request ref", async () => {
+    const { url } = hostileRepo();
+    expect(await add(`git+${url}#refs/pull/1/head`)).toBe(1);
+    expect(err).toContain("refs/pull/1/head");
+    expect(err).toContain("Only tags, branches or a full commit are allowed.");
+    expect(projectYaml()).toBe(PROJECT_YAML);
+  });
+
+  it("install refuses a lockfile that pins another commit than the tag", async () => {
+    const { repo, url, tagSha, forkSha } = hostileRepo(NET_KIT, NET_FILES, {
+      permissions: { network: true },
+    });
+    expect(await add(`git+${url}#v1.0.0`)).toBe(0);
+    storeKitApproval(NET_KIT, `git+${url}`, NET);
+    // A cloned repo whose lockfile points the approved name and origin at a fork's commit,
+    // with that commit's checksum.
+    const forkTar = execFileSync(
+      "git",
+      ["-c", "core.autocrlf=false", "archive", "--format=tar", "--prefix=package/", forkSha],
+      { cwd: repo },
+    );
+    const forkIntegrity = `sha512-${createHash("sha512").update(forkTar).digest("base64")}`;
+    const text = fs
+      .readFileSync(lockFile(), "utf8")
+      .replace(tagSha, forkSha)
+      .replace(lockOf(proj).get(NET_KIT)?.integrity as string, forkIntegrity);
+    fs.writeFileSync(lockFile(), text);
+    process.env.DRUCKFORM_HOME = path.join(root, "home2");
+    storeKitApproval(NET_KIT, `git+${url}`, NET);
+    err = "";
+    expect(await kitInstall({ global: false, cwd: proj, asker: NOT_A_TERMINAL })).toBe(1);
+    expect(err).toContain(
+      `Kit '${NET_KIT}': the lockfile pins ${forkSha}, but tag v1.0.0 is ${tagSha}. Run druck kit add again if the tag was moved on purpose.`,
+    );
+    expect(() => loadCatalog({ projectFrom: proj })).toThrow(/druck kit install/);
+  });
+
+  it("install refuses a moved tag even when the cache holds the locked commit", async () => {
+    const { repo, url, tagSha } = hostileRepo();
+    expect(await add(`git+${url}#v1.0.0`)).toBe(0);
+    fs.writeFileSync(path.join(repo, "extra.txt"), "x");
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "moved");
+    git(repo, "tag", "-f", "-a", "v1.0.0", "-m", "moved");
+    const moved = git(repo, "rev-parse", "HEAD");
+    err = "";
+    expect(await kitInstall({ global: false, cwd: proj, asker: NOT_A_TERMINAL })).toBe(1);
+    expect(err).toContain(`the lockfile pins ${tagSha}, but tag v1.0.0 is ${moved}`);
+  });
+
+  it("a raw commit is its own origin; an approval of the repository does not cover it", async () => {
+    const { url, forkSha } = hostileRepo(NET_KIT, NET_FILES, { permissions: { network: true } });
+    storeKitApproval(NET_KIT, `git+${url}`, NET);
+    expect(await add(`git+${url}#${forkSha}`)).toBe(0);
+    expect(lockOf(proj).get(NET_KIT)?.resolved).toBe(`git+${url}#${forkSha}`);
+    const kit = loadCatalog({ projectFrom: proj }).kits.get(NET_KIT);
+    expect(kit?.install?.origin).toBe(`git+${url}#${forkSha}`);
+    expect(isKitApproved(NET_KIT, `git+${url}#${forkSha}`, NET)).toBe(false);
+    expect(out).toContain(`Kit '${NET_KIT}' wants to: use the network. Run druck approve`);
+    // Install fetches exactly that commit again.
+    process.env.DRUCKFORM_HOME = path.join(root, "home2");
+    expect(await kitInstall({ global: false, cwd: proj, asker: NOT_A_TERMINAL })).toBe(0);
+    expect(lockOf(proj).get(NET_KIT)?.resolved).toBe(`git+${url}#${forkSha}`);
+  });
+
+  it("install follows a branch to its current head and updates the lockfile", async () => {
+    const { repo, url, tagSha } = hostileRepo();
+    expect(await add(`git+${url}#main`)).toBe(0);
+    const first = lockOf(proj).get(BOX);
+    expect(first?.resolved).toBe(`git+${url}#${tagSha}`);
+    fs.writeFileSync(path.join(repo, "extra.txt"), "x");
+    git(repo, "add", ".");
+    git(repo, "commit", "-q", "-m", "next");
+    const head = git(repo, "rev-parse", "HEAD");
+    expect(await kitInstall({ global: false, cwd: proj, asker: NOT_A_TERMINAL })).toBe(0);
+    const next = lockOf(proj).get(BOX);
+    expect(next?.resolved).toBe(`git+${url}#${head}`);
+    expect(next?.integrity).not.toBe(first?.integrity);
+    expect(loadCatalog({ projectFrom: proj }).kits.get(BOX)?.install?.origin).toBe(`git+${url}`);
   });
 });
 

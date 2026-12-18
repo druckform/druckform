@@ -19,7 +19,7 @@ import {
   verifyCached,
 } from "./cache.js";
 import { checkKit, KitCheckError, type KitCheckResult } from "./check.js";
-import { cleanupFetched, type Fetched, fetchKit } from "./fetch.js";
+import { checkLockedGit, cleanupFetched, type Fetched, fetchKit, resolveGitRef } from "./fetch.js";
 import { installedKitsOf, lockedOrigin } from "./installed.js";
 import { readUserKits, writeKitsBlock } from "./kit-list-file.js";
 import {
@@ -411,8 +411,14 @@ export async function kitInstall(opts: {
     const after = new Map<string, LockedKit>();
     for (const decl of t.declared) {
       const previous = before.get(decl.name);
-      const locked =
+      let locked =
         previous !== undefined && lockMatches(decl, previous, t.lockDir) ? previous : undefined;
+      if (locked !== undefined && decl.source.kind === "git") {
+        // The lockfile's commit must still be what the tag names; a branch moves on.
+        const { url, ref } = decl.source;
+        const target = await resolveGitRef(decl.name, url, ref, t.fetchCwd);
+        if (checkLockedGit(decl.name, locked, ref, target) === "refresh") locked = undefined;
+      }
       if (
         locked !== undefined &&
         decl.source.kind !== "folder" &&

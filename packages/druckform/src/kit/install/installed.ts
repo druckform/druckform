@@ -8,7 +8,7 @@ import { cacheDir, quickCheckCached } from "./cache.js";
 import { checkSymlinks, codeComponents, DRUCKFORM_VERSION, nameMismatch } from "./check.js";
 import { readUserKits } from "./kit-list-file.js";
 import { type LockedKit, lockfileOf, lockMatches, readLockfile } from "./lockfile.js";
-import type { KitDeclaration } from "./sources.js";
+import { gitOrigin, type KitDeclaration } from "./sources.js";
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 
@@ -29,8 +29,8 @@ function isDirectory(p: string): boolean {
 }
 
 /**
- * What an approval is tied to, read from the lockfile: registry, `git+<url>` or
- * `file:<real path>`. `kit add` and `kit install` store a kit for this origin, so it loads.
+ * What an approval is tied to, read from the lockfile: registry, `git+<url>` (`git+<url>#<sha>`
+ * for a raw commit) or `file:<real path>`. `kit add` and `kit install` store a kit for this origin, so it loads.
  */
 export function lockedOrigin(decl: KitDeclaration, locked: LockedKit, lockDir: string): string {
   switch (decl.source.kind) {
@@ -38,10 +38,8 @@ export function lockedOrigin(decl: KitDeclaration, locked: LockedKit, lockDir: s
       const registry = locked.registry ?? DEFAULT_REGISTRY;
       return registry.endsWith("/") ? registry : `${registry}/`;
     }
-    case "git": {
-      const hash = locked.resolved.lastIndexOf("#");
-      return hash === -1 ? locked.resolved : locked.resolved.slice(0, hash);
-    }
+    case "git":
+      return gitOrigin(decl.source.url, decl.source.ref);
     default:
       return `file:${realOr(path.resolve(lockDir, locked.resolved.slice("file:".length)))}`;
   }

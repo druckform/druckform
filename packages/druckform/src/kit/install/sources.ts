@@ -153,6 +153,18 @@ export function maxSatisfying(versions: string[], range: string): string | undef
   return best;
 }
 
+/** A full commit id, as a git ref. */
+export const GIT_SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * What an approval of a git kit is tied to: `git+<url>` for a tag or branch, `git+<url>#<sha>`
+ * for a raw commit, so a commit (perhaps a fork's, which hosts serve from the parent's URL)
+ * never inherits the repository's approval.
+ */
+export function gitOrigin(url: string, ref: string): string {
+  return GIT_SHA.test(ref) ? `git+${url}#${ref}` : `git+${url}`;
+}
+
 function parseGit(spec: string): KitSource {
   const rest = spec.slice("git+".length);
   const hash = rest.lastIndexOf("#");

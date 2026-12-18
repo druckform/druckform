@@ -190,6 +190,7 @@ describe("fetchKit from git", () => {
     const { url, sha } = makeRepo();
     const bySha = track(await fetchKit("demo-kit", { kind: "git", url, ref: sha }, { cwd: dir }));
     expect(bySha.resolved).toBe(`git+${url}#${sha}`);
+    expect(originOf(bySha)).toBe(`git+${url}#${sha}`);
     const again = track(
       await fetchKit(
         "demo-kit",

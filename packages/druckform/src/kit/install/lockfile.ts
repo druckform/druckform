@@ -3,7 +3,7 @@ import path from "node:path";
 import { dump } from "js-yaml";
 import { loadYaml } from "../../parse/yaml.js";
 import { type Permissions, parsePermissions } from "../../sandbox/permissions.js";
-import { type KitDeclaration, satisfies } from "./sources.js";
+import { GIT_SHA, type KitDeclaration, satisfies } from "./sources.js";
 
 export interface LockedKit {
   name: string;
@@ -159,7 +159,10 @@ export function lockMatches(decl: KitDeclaration, locked: LockedKit, lockDir: st
     case "npm":
       return locked.version !== undefined && satisfies(locked.version, s.range);
     case "git":
-      return locked.resolved.startsWith(`git+${s.url}#`) && locked.ref === s.ref;
+      // A raw commit must be locked as exactly that commit.
+      return GIT_SHA.test(s.ref)
+        ? locked.resolved === `git+${s.url}#${s.ref}` && locked.ref === s.ref
+        : locked.resolved.startsWith(`git+${s.url}#`) && locked.ref === s.ref;
     default: {
       if (!locked.resolved.startsWith("file:")) return false;
       const lockedPath = path.resolve(lockDir, locked.resolved.slice("file:".length));
