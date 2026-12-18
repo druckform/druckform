@@ -95,6 +95,37 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * The `GIT_SSH_COMMAND` to set so ssh fails rather than asks for a password or host key, or
+ * undefined when the user already chose an ssh command (`GIT_SSH_COMMAND`, `GIT_SSH` or
+ * `core.sshCommand`), which must be kept.
+ */
+export function batchSshCommand(
+  env: NodeJS.ProcessEnv,
+  configuredSshCommand: string | undefined,
+): string | undefined {
+  const set = (v: string | undefined): boolean => v !== undefined && v.trim() !== "";
+  if (set(env.GIT_SSH_COMMAND) || set(env.GIT_SSH) || set(configuredSshCommand)) return undefined;
+  return "ssh -o BatchMode=yes";
+}
+
+/** The user's `core.sshCommand`, or undefined when unset (git exits non-zero). */
+async function configuredSshCommand(cwd: string): Promise<string | undefined> {
+  try {
+    const { stdout } = await run("git", ["config", "--get", "core.sshCommand"], {
+      cwd,
+      env: process.env,
+      encoding: "utf8",
+    });
+    return stdout.trim() || undefined;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT" && fs.existsSync(cwd)) {
+      throw new FetchError(MISSING_TOOL.git);
+    }
+    return undefined;
+  }
+}
+
 /** Runs `tool` without a shell; a failure becomes a FetchError naming the kit and the step. */
 async function exec(
   tool: "npm" | "git",
@@ -102,11 +133,10 @@ async function exec(
   cwd: string,
   label: string,
   what: string,
+  extraEnv: NodeJS.ProcessEnv = {},
 ): Promise<string> {
   try {
-    const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
-    // ssh must fail rather than ask for a password or a host key.
-    env.GIT_SSH_COMMAND ??= "ssh -o BatchMode=yes";
+    const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", ...extraEnv };
     // The ext:: transport runs any command; never allow it.
     const fullArgs = tool === "git" ? ["-c", "protocol.ext.allow=never", ...args] : args;
     const { stdout } = await run(tool, fullArgs, {
@@ -332,6 +362,8 @@ async function fetchGit(
   tmp: string,
 ): Promise<Fetched> {
   const { cwd, locked } = opts;
+  const ssh = batchSshCommand(process.env, await configuredSshCommand(cwd));
+  const gitEnv: NodeJS.ProcessEnv = ssh === undefined ? {} : { GIT_SSH_COMMAND: ssh };
   let sha: string;
   if (locked !== undefined) {
     sha = lockedSha(locked, label);
@@ -344,6 +376,7 @@ async function fetchGit(
       cwd,
       label,
       `looking up '${ref}' in ${url}`,
+      gitEnv,
     );
     const found = pickLsRemoteSha(out, ref);
     if (found === undefined) {
@@ -354,7 +387,7 @@ async function fetchGit(
   const clone = makeTemp(opts.tmpRoot);
   try {
     const git = (args: string[], what: string): Promise<string> =>
-      exec("git", ["-C", clone, ...args], cwd, label, what);
+      exec("git", ["-C", clone, ...args], cwd, label, what, gitEnv);
     await git(["init", "-q"], "preparing a git folder");
     await git(["remote", "add", "origin", url], "preparing a git folder");
     await git(["fetch", "-q", "--depth", "1", "origin", sha], `fetching ${sha} from ${url}`);

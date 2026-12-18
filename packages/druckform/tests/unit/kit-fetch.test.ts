@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickLsRemoteSha, pickNpmVersion } from "../../src/kit/install/fetch.js";
+import { batchSshCommand, pickLsRemoteSha, pickNpmVersion } from "../../src/kit/install/fetch.js";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -37,5 +37,18 @@ describe("pickNpmVersion", () => {
   it("is undefined for empty output or no match", () => {
     expect(pickNpmVersion("", "^1.0.0")).toBeUndefined();
     expect(pickNpmVersion('"2.0.0"', "^1.0.0")).toBeUndefined();
+  });
+});
+
+describe("batchSshCommand", () => {
+  it("makes ssh fail instead of prompting when the user chose no ssh command", () => {
+    expect(batchSshCommand({}, undefined)).toBe("ssh -o BatchMode=yes");
+    expect(batchSshCommand({ GIT_SSH_COMMAND: "" }, "")).toBe("ssh -o BatchMode=yes");
+  });
+
+  it("keeps the user's GIT_SSH_COMMAND, GIT_SSH or core.sshCommand", () => {
+    expect(batchSshCommand({ GIT_SSH_COMMAND: "ssh -i key" }, undefined)).toBeUndefined();
+    expect(batchSshCommand({ GIT_SSH: "/usr/local/bin/myssh" }, undefined)).toBeUndefined();
+    expect(batchSshCommand({}, "ssh -i ~/.ssh/work")).toBeUndefined();
   });
 });
