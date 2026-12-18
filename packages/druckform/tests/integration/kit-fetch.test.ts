@@ -101,6 +101,51 @@ describe("fetchKit from npm", () => {
   });
 });
 
+describe("fetchKit refuses npm specs that are not a name and an exact version", () => {
+  it("refuses a name that npm would read as another spec", async () => {
+    const tmpRoot = path.join(dir, "tmp");
+    fs.mkdirSync(tmpRoot);
+    for (const bad of [
+      "evil-kit@file:./x",
+      "Upper-Kit",
+      "_kit",
+      ".kit",
+      "a/b",
+      `${"a".repeat(215)}`,
+    ]) {
+      await expect(
+        fetchKit(bad, { kind: "npm", range: "^1.0.0" }, { cwd: dir, tmpRoot }),
+      ).rejects.toThrow(/not a valid npm package name/);
+    }
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
+  });
+
+  it("refuses a locked version that is not an exact version", async () => {
+    await expect(
+      fetchKit(
+        "demo-kit",
+        { kind: "npm", range: "^1.0.0" },
+        {
+          cwd: dir,
+          locked: locked({
+            resolved: "npm:demo-kit@1.0.0",
+            version: "file:./x@1.0.0",
+            registry: "https://registry.example.invalid/",
+          }),
+        },
+      ),
+    ).rejects.toThrow(/not an exact version/);
+  });
+
+  it("refuses a pack result whose name differs from the kit name", async () => {
+    const kit = path.join(dir, "kit");
+    writeKit(kit);
+    await expect(
+      fetchKit("other-kit", { kind: "npm", range: "*" }, { cwd: dir, npmSpecOverride: kit }),
+    ).rejects.toThrow(/'other-kit'.*'demo-kit'/);
+  });
+});
+
 describe("fetchKit from git", () => {
   it("archives an annotated tag from a file:// repo, with a stable checksum", async () => {
     const { url, sha } = makeRepo();
@@ -187,20 +232,20 @@ describe("fetchKit from a .tgz", () => {
     const file = path.join(dir, "demo.tgz");
     fs.copyFileSync(packed.tgz as string, file);
     const expected = `sha512-${Buffer.alloc(64).toString("base64")}`;
-    const temps = (): number =>
-      fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("druckform-kit-")).length;
-    const before = temps();
+    const tmpRoot = path.join(dir, "tmp");
+    fs.mkdirSync(tmpRoot);
     await expect(
       fetchKit(
         "demo-kit",
         { kind: "tgz", path: file },
         {
           cwd: dir,
+          tmpRoot,
           locked: locked({ resolved: `file:${file}`, integrity: expected }),
         },
       ),
     ).rejects.toThrow(/checksum/);
-    expect(temps()).toBe(before);
+    expect(fs.readdirSync(tmpRoot)).toEqual([]);
   });
 });
 

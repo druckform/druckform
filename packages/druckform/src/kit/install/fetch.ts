@@ -40,6 +40,8 @@ export interface FetchOptions {
    * registry, and skips `npm view`. Never set it outside tests.
    */
   npmSpecOverride?: string;
+  /** The folder temp files are made in; defaults to `os.tmpdir()`. */
+  tmpRoot?: string;
 }
 
 export class FetchError extends Error {
@@ -51,6 +53,24 @@ export class FetchError extends Error {
 
 const TEMP_PREFIX = "druckform-kit-";
 const SHA = /^[0-9a-f]{40}$/;
+/** npm's package-name rules: lowercase, URL-safe, optional scope, no leading `.` or `_`. */
+const NPM_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+/** An exact semver version, nothing npm could read as another kind of spec. */
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** Throws unless `name` is a valid npm package name. */
+function checkNpmName(name: string): void {
+  if (name.length > 214 || name.startsWith("-") || !NPM_NAME.test(name)) {
+    throw new FetchError(`'${name}' is not a valid npm package name.`);
+  }
+}
+
+/** Throws unless `version` is an exact version such as 1.2.3. */
+function checkVersion(name: string, version: string, where: string): void {
+  if (!EXACT_VERSION.test(version)) {
+    throw new FetchError(`Kit '${name}': '${version}' ${where} is not an exact version.`);
+  }
+}
 
 const MISSING_TOOL: Record<"npm" | "git", string> = {
   npm: "npm is needed to install kits from npm. Install Node.js with npm.",
@@ -84,9 +104,14 @@ async function exec(
   what: string,
 ): Promise<string> {
   try {
-    const { stdout } = await run(tool, args, {
+    const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+    // ssh must fail rather than ask for a password or a host key.
+    env.GIT_SSH_COMMAND ??= "ssh -o BatchMode=yes";
+    // The ext:: transport runs any command; never allow it.
+    const fullArgs = tool === "git" ? ["-c", "protocol.ext.allow=never", ...args] : args;
+    const { stdout } = await run(tool, fullArgs, {
       cwd,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      env,
       maxBuffer: 64 * 1024 * 1024,
       encoding: "utf8",
     });
@@ -99,15 +124,13 @@ async function exec(
   }
 }
 
-function makeTemp(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX));
+function makeTemp(root: string = os.tmpdir()): string {
+  return fs.mkdtempSync(path.join(root, TEMP_PREFIX));
 }
 
+/** Removes a folder made by `makeTemp`; anything else is left alone. */
 function removeTemp(dir: string): void {
-  if (
-    path.dirname(dir) === path.resolve(os.tmpdir()) &&
-    path.basename(dir).startsWith(TEMP_PREFIX)
-  ) {
+  if (path.isAbsolute(dir) && path.basename(dir).startsWith(TEMP_PREFIX)) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -179,7 +202,7 @@ function registryArgs(name: string, registry: string): string[] {
   return args;
 }
 
-function parsePack(stdout: string): { filename?: string; version?: string } {
+function parsePack(stdout: string): { filename?: string; name?: string; version?: string } {
   const text = stdout.trim();
   const start = text.indexOf("[");
   try {
@@ -189,6 +212,7 @@ function parsePack(stdout: string): { filename?: string; version?: string } {
       const o = first as Record<string, unknown>;
       return {
         ...(typeof o.filename === "string" ? { filename: o.filename } : {}),
+        ...(typeof o.name === "string" ? { name: o.name } : {}),
         ...(typeof o.version === "string" ? { version: o.version } : {}),
       };
     }
@@ -215,6 +239,7 @@ async function fetchNpm(
   } else {
     if (locked?.version !== undefined) {
       version = locked.version;
+      checkVersion(name, version, "in the lockfile");
     } else {
       const out = await exec(
         "npm",
@@ -234,6 +259,7 @@ async function fetchNpm(
       if (version === undefined) {
         throw new FetchError(`Kit '${name}': ${registry} has no version matching '${range}'.`);
       }
+      checkVersion(name, version, `from ${registry}`);
     }
     spec = `${name}@${version}`;
     extra = registryArgs(name, registry);
@@ -265,6 +291,12 @@ async function fetchNpm(
   version ??= packed.version;
   if (version === undefined) {
     throw new FetchError(`Kit '${name}': npm pack of '${spec}' reported no version.`);
+  }
+  checkVersion(name, version, "from npm pack");
+  if (packed.name !== name) {
+    throw new FetchError(
+      `Kit '${name}': asked npm for '${name}', but it packed '${packed.name ?? "a package without a name"}'.`,
+    );
   }
   if (packed.version !== undefined && packed.version !== version) {
     throw new FetchError(
@@ -319,7 +351,7 @@ async function fetchGit(
     }
     sha = found;
   }
-  const clone = makeTemp();
+  const clone = makeTemp(opts.tmpRoot);
   try {
     const git = (args: string[], what: string): Promise<string> =>
       exec("git", ["-C", clone, ...args], cwd, label, what);
@@ -399,11 +431,12 @@ export async function fetchKit(
   if (source.kind === "git" && (source.url.startsWith("-") || source.ref.startsWith("-"))) {
     throw new FetchError(`Kit '${label}': '${describeSource(source)}' is not a valid git source.`);
   }
-  const tmp = makeTemp();
+  const tmp = makeTemp(opts.tmpRoot);
   try {
     let f: Fetched;
     if (source.kind === "npm") {
       if (name === undefined) throw new FetchError("A kit from npm needs a name.");
+      checkNpmName(name);
       f = await fetchNpm(name, source.range, opts, tmp);
     } else if (source.kind === "git") {
       f = await fetchGit(label, source.url, source.ref, opts, tmp);
