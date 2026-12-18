@@ -196,6 +196,26 @@ describe("druck kit add", () => {
     else expect(err).not.toContain(warning);
   });
 
+  it("add takes a scope registry from the project's .npmrc, add -g does not", async () => {
+    const folder = path.join(root, "npm-src");
+    writeFiles(folder, { "package.json": kitPackageJson(BOX), ...BOX_FILES });
+    fs.writeFileSync(
+      path.join(proj, ".npmrc"),
+      "offline=true\n@acme:registry=https://npm.acme.test/\n",
+    );
+    const addNpm = (global: boolean) =>
+      kitAdd(BOX, { global, cwd: proj, asker: NOT_A_TERMINAL, npmSpecOverride: folder });
+    expect(await addNpm(false)).toBe(0);
+    expect(lockOf(proj).get(BOX)?.registry).toBe("https://npm.acme.test/");
+    expect(loadCatalog({ projectFrom: proj }).kits.get(BOX)?.install?.origin).toBe(
+      "https://npm.acme.test/",
+    );
+    expect(await addNpm(true)).toBe(0);
+    const userLock = readLockfile(path.join(home(), "kits.lock")).get(BOX);
+    expect(userLock?.registry).toBeDefined();
+    expect(userLock?.registry).not.toBe("https://npm.acme.test/");
+  });
+
   it("add in a terminal asks and stores the approval for the kit's origin", async () => {
     const tgz = packKit(path.join(proj, "net.tgz"), NET_KIT, NET_FILES, {
       permissions: { network: true },

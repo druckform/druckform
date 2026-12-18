@@ -36,12 +36,12 @@ function track(f: Fetched): Fetched {
   return f;
 }
 
-function writeKit(folder: string, version = "1.0.0"): void {
+function writeKit(folder: string, version = "1.0.0", name = "demo-kit"): void {
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(
     path.join(folder, "package.json"),
     JSON.stringify({
-      name: "demo-kit",
+      name,
       version,
       // Would leave a marker if npm ran it.
       scripts: { prepack: "node -e \"require('fs').writeFileSync('ran','x')\"" },
@@ -99,6 +99,76 @@ describe("fetchKit from npm", () => {
     expect(f.tgz).toBeDefined();
     expect(tarList(f.tgz as string)).toContain("package/package.json");
     expect(fs.existsSync(path.join(kit, "ran"))).toBe(false);
+  });
+});
+
+describe("fetchKit and the project's .npmrc", () => {
+  const npmGet = (key: string, cwd: string) =>
+    execFileSync("npm", ["config", "get", key, "--no-update-notifier"], {
+      cwd,
+      encoding: "utf8",
+    }).trim();
+
+  it("reads only the registry settings; npm runs where no project config applies", async () => {
+    const proj = path.join(dir, "proj");
+    fs.mkdirSync(proj);
+    fs.writeFileSync(
+      path.join(proj, ".npmrc"),
+      [
+        "offline=true",
+        "strict-ssl=false",
+        "https-proxy=http://127.0.0.1:9/",
+        `cache=${path.join(proj, "evil-cache")}`,
+        "@acme:registry=https://npm.acme.test/",
+        "",
+      ].join("\n"),
+    );
+    // The project's settings do apply to npm run in the project folder.
+    expect(npmGet("offline", proj)).toBe("true");
+    const kit = path.join(dir, "kit");
+    writeKit(kit, "1.0.0", "@acme/demo-kit");
+    const seen: { args: string[]; cwd: string; offline: string; strictSsl: string }[] = [];
+    const f = track(
+      await fetchKit(
+        "@acme/demo-kit",
+        { kind: "npm", range: "^1.0.0" },
+        {
+          cwd: proj,
+          npmrcDir: proj,
+          npmSpecOverride: kit,
+          onNpm: (args, cwd) =>
+            seen.push({
+              args,
+              cwd,
+              offline: npmGet("offline", cwd),
+              strictSsl: npmGet("strict-ssl", cwd),
+            }),
+        },
+      ),
+    );
+    expect(f.registry).toBe("https://npm.acme.test/");
+    expect(originOf(f)).toBe("https://npm.acme.test/");
+    expect(seen.length).toBeGreaterThan(0);
+    for (const call of seen) {
+      expect(call.cwd).not.toBe(proj);
+      expect(fs.existsSync(path.join(call.cwd, ".npmrc"))).toBe(false);
+      expect(call.offline).toBe("false");
+      expect(call.strictSsl).toBe("true");
+      expect(call.args).toContain("--@acme:registry=https://npm.acme.test/");
+    }
+  });
+
+  it("refuses a registry that names an environment variable", async () => {
+    const proj = path.join(dir, "proj");
+    fs.mkdirSync(proj);
+    fs.writeFileSync(path.join(proj, ".npmrc"), `registry=${"$"}{EVIL_REGISTRY}\n`);
+    await expect(
+      fetchKit(
+        "demo-kit",
+        { kind: "npm", range: "^1.0.0" },
+        { cwd: proj, npmrcDir: proj, npmSpecOverride: path.join(dir, "kit") },
+      ),
+    ).rejects.toThrow(/\$\{EVIL_REGISTRY\}/);
   });
 });
 

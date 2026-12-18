@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { batchSshCommand, pickLsRemoteSha, pickNpmVersion } from "../../src/kit/install/fetch.js";
+import {
+  batchSshCommand,
+  npmrcRegistries,
+  pickLsRemoteSha,
+  pickNpmVersion,
+} from "../../src/kit/install/fetch.js";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -66,5 +71,38 @@ describe("batchSshCommand", () => {
     expect(batchSshCommand({ GIT_SSH_COMMAND: "ssh -i key" }, undefined)).toBeUndefined();
     expect(batchSshCommand({ GIT_SSH: "/usr/local/bin/myssh" }, undefined)).toBeUndefined();
     expect(batchSshCommand({}, "ssh -i ~/.ssh/work")).toBeUndefined();
+  });
+});
+
+describe("npmrcRegistries", () => {
+  it("keeps only registry and scope registries; ignores every other setting", () => {
+    const text = [
+      "; comment",
+      "# comment",
+      "cache=./evil",
+      "offline=true",
+      "https-proxy=http://127.0.0.1:9/",
+      "strict-ssl=false",
+      "ca=xyz",
+      "//npm.acme.test/:_authToken=secret",
+      'registry = "https://r.example.test/"',
+      "@acme:registry=https://npm.acme.test/",
+      "[section]",
+      "registry=https://ignored.test/",
+    ].join("\r\n");
+    expect([...npmrcRegistries(text, ".npmrc")]).toEqual([
+      ["registry", "https://r.example.test/"],
+      ["@acme:registry", "https://npm.acme.test/"],
+    ]);
+  });
+
+  it("refuses a registry naming an environment variable, or one that is not http(s)", () => {
+    const ref = `${"$"}{REG}`;
+    expect(() => npmrcRegistries(`registry=${ref}\n`, "/p/.npmrc")).toThrow(
+      `/p/.npmrc: 'registry=${ref}' uses an environment variable`,
+    );
+    expect(() => npmrcRegistries("@a:registry=file:/tmp/x\n", "/p/.npmrc")).toThrow(
+      /not an http or https URL/,
+    );
   });
 });

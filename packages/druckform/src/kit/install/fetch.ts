@@ -37,7 +37,7 @@ export interface Fetched {
 }
 
 export interface FetchOptions {
-  /** The project folder; npm runs here so the project's `.npmrc` applies. */
+  /** The folder git runs in. npm runs in an empty temp folder instead. */
   cwd: string;
   /** Fetch exactly what the lockfile recorded and check its checksum. */
   locked?: LockedKit;
@@ -48,6 +48,10 @@ export interface FetchOptions {
   npmSpecOverride?: string;
   /** The folder temp files are made in; defaults to `os.tmpdir()`. */
   tmpRoot?: string;
+  /** The project folder whose `.npmrc` gives registries; omitted for the user-wide list. */
+  npmrcDir?: string;
+  /** TEST ONLY: called with the arguments and folder of every npm run, before it runs. */
+  onNpm?: (args: string[], cwd: string) => void;
 }
 
 export class FetchError extends Error {
@@ -240,15 +244,82 @@ function withSlash(url: string): string {
   return url.endsWith("/") ? url : `${url}/`;
 }
 
-async function npmRegistry(name: string, cwd: string): Promise<string> {
-  const npm = (args: string[]): Promise<string> =>
-    exec("npm", [...args, "--no-update-notifier"], cwd, name, "reading the npm registry setting");
-  if (name.startsWith("@")) {
-    const scope = name.slice(0, name.indexOf("/"));
-    const scoped = (await npm(["config", "get", `${scope}:registry`])).trim();
-    if (scoped !== "" && scoped !== "undefined") return withSlash(scoped);
+/**
+ * The registry settings of a project's `.npmrc`: only `registry` and `@<scope>:registry`, read
+ * literally. Every other setting (cache, offline, proxy, TLS) is the user's alone, so a
+ * project cannot serve its own tarball under a registry's origin.
+ */
+export function npmrcRegistries(text: string, file: string): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#") || line.startsWith(";")) continue;
+    // Keys below a [section] are not top-level settings.
+    if (line.startsWith("[")) break;
+    const eq = line.indexOf("=");
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim();
+    if (key !== "registry" && !/^@[a-z0-9~][a-z0-9._~-]*:registry$/.test(key)) continue;
+    let value = line.slice(eq + 1).trim();
+    if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
+    if (value.includes("${")) {
+      throw new FetchError(
+        `${file}: '${key}=${value}' uses an environment variable; druckform reads a project's registry literally. Write the URL, or set it in your own ~/.npmrc.`,
+      );
+    }
+    if (!/^https?:\/\//i.test(value)) {
+      throw new FetchError(`${file}: '${key}=${value}' is not an http or https URL.`);
+    }
+    result.set(key, value);
   }
-  return withSlash((await npm(["config", "get", "registry"])).trim());
+  return result;
+}
+
+function projectRegistries(dir: string | undefined): Map<string, string> {
+  if (dir === undefined) return new Map();
+  const file = path.join(dir, ".npmrc");
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return new Map();
+  }
+  return npmrcRegistries(text, file);
+}
+
+/**
+ * Runs npm in `emptyDir`, a fresh temp folder, so only the user's own npm config applies,
+ * never a project's.
+ */
+function npmIn(
+  emptyDir: string,
+  opts: FetchOptions,
+): (args: string[], label: string, what: string) => Promise<string> {
+  return (args, label, what) => {
+    const full = [...args, "--no-update-notifier"];
+    opts.onNpm?.(full, emptyDir);
+    return exec("npm", full, emptyDir, label, what);
+  };
+}
+
+/** The registry for `name`: the project's `.npmrc` first, then the user's npm config. */
+async function npmRegistry(name: string, opts: FetchOptions, emptyDir: string): Promise<string> {
+  const project = projectRegistries(opts.npmrcDir);
+  const npm = npmIn(emptyDir, opts);
+  const userSetting = async (key: string): Promise<string | undefined> => {
+    const value = (
+      await npm(["config", "get", key], name, "reading the npm registry setting")
+    ).trim();
+    return value === "" || value === "undefined" ? undefined : value;
+  };
+  if (name.startsWith("@")) {
+    const key = `${name.slice(0, name.indexOf("/"))}:registry`;
+    const scoped = project.get(key) ?? (await userSetting(key));
+    if (scoped !== undefined) return withSlash(scoped);
+  }
+  const registry = project.get("registry") ?? (await userSetting("registry"));
+  if (registry === undefined) throw new FetchError(`Kit '${name}': npm names no registry.`);
+  return withSlash(registry);
 }
 
 /** `--registry` plus, for a scoped name, the scope's registry, so npm cannot pick another one. */
@@ -284,30 +355,24 @@ async function fetchNpm(
   opts: FetchOptions,
   tmp: string,
 ): Promise<Fetched> {
-  const { cwd, locked } = opts;
-  const registry = locked?.registry ? withSlash(locked.registry) : await npmRegistry(name, cwd);
+  const { locked } = opts;
+  // `tmp` is empty until npm packs into it: npm runs there, away from any project config.
+  const npm = npmIn(tmp, opts);
+  const registry = locked?.registry
+    ? withSlash(locked.registry)
+    : await npmRegistry(name, opts, tmp);
+  const extra = registryArgs(name, registry);
   let spec: string;
   let version: string | undefined;
-  let extra: string[];
   if (opts.npmSpecOverride !== undefined) {
     spec = opts.npmSpecOverride;
-    extra = [];
   } else {
     if (locked?.version !== undefined) {
       version = locked.version;
       checkVersion(name, version, "in the lockfile");
     } else {
-      const out = await exec(
-        "npm",
-        [
-          "view",
-          `${name}@${range}`,
-          "version",
-          "--json",
-          "--no-update-notifier",
-          ...registryArgs(name, registry),
-        ],
-        cwd,
+      const out = await npm(
+        ["view", `${name}@${range}`, "version", "--json", ...extra],
         name,
         `looking up '${name}@${range}' in ${registry}`,
       );
@@ -318,21 +383,9 @@ async function fetchNpm(
       checkVersion(name, version, `from ${registry}`);
     }
     spec = `${name}@${version}`;
-    extra = registryArgs(name, registry);
   }
-  const out = await exec(
-    "npm",
-    [
-      "pack",
-      spec,
-      "--ignore-scripts",
-      "--json",
-      "--no-update-notifier",
-      "--pack-destination",
-      tmp,
-      ...extra,
-    ],
-    cwd,
+  const out = await npm(
+    ["pack", spec, "--ignore-scripts", "--json", "--pack-destination", tmp, ...extra],
     name,
     `downloading '${spec}'`,
   );

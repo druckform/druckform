@@ -57,8 +57,10 @@ interface Target {
   userWide: boolean;
   /** No `druckform.yaml` in the folder or above. */
   noProject: boolean;
-  /** Where npm runs, so the project's `.npmrc` applies. */
+  /** Where git runs. */
   fetchCwd: string;
+  /** The project folder whose `.npmrc` registry settings apply; none for the user-wide list. */
+  npmrcDir?: string;
 }
 
 function targetOf(global: boolean, cwd: string): Target {
@@ -74,6 +76,7 @@ function targetOf(global: boolean, cwd: string): Target {
       userWide,
       noProject: projectFile === undefined,
       fetchCwd: userWide ? start : path.dirname(listFile),
+      ...(userWide ? {} : { npmrcDir: path.dirname(listFile) }),
     };
   };
   if (!global && projectFile !== undefined) {
@@ -100,10 +103,17 @@ const CHECK_PREFIX = "druckform-kit-check-";
 async function acquire(
   name: string | undefined,
   source: KitSource,
-  ctx: { cwd: string; lockDir: string; locked?: LockedKit; npmSpecOverride?: string },
+  ctx: {
+    cwd: string;
+    npmrcDir?: string;
+    lockDir: string;
+    locked?: LockedKit;
+    npmSpecOverride?: string;
+  },
 ): Promise<Acquired> {
   const fetched = await fetchKit(name, source, {
     cwd: ctx.cwd,
+    ...(ctx.npmrcDir !== undefined ? { npmrcDir: ctx.npmrcDir } : {}),
     ...(ctx.locked !== undefined ? { locked: ctx.locked } : {}),
     ...(ctx.npmSpecOverride !== undefined ? { npmSpecOverride: ctx.npmSpecOverride } : {}),
   });
@@ -288,6 +298,7 @@ export async function kitAdd(arg: string, opts: KitAddOptions): Promise<number> 
     const parsed = parseAddSpec(arg, path.resolve(opts.cwd));
     const a = await acquire(parsed.name, parsed.source, {
       cwd: t.fetchCwd,
+      ...(t.npmrcDir !== undefined ? { npmrcDir: t.npmrcDir } : {}),
       lockDir: t.lockDir,
       ...(opts.npmSpecOverride !== undefined ? { npmSpecOverride: opts.npmSpecOverride } : {}),
     });
@@ -430,6 +441,7 @@ export async function kitInstall(opts: {
       }
       const a = await acquire(decl.name, decl.source, {
         cwd: t.fetchCwd,
+        ...(t.npmrcDir !== undefined ? { npmrcDir: t.npmrcDir } : {}),
         lockDir: t.lockDir,
         ...(locked !== undefined ? { locked } : {}),
       });
