@@ -23,7 +23,12 @@ import { tableFindings } from "../parse/table-findings.js";
 import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import { findProjectFile } from "../project/project.js";
-import { ApprovalError, ensureProjectApproved, terminalAsker } from "../sandbox/approvals.js";
+import {
+  ApprovalError,
+  ensureKitsApproved,
+  ensureProjectApproved,
+  terminalAsker,
+} from "../sandbox/approvals.js";
 import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   Finding,
@@ -256,14 +261,15 @@ export async function renderCommand(
     emit(errorContract(resolveErrorFinding(err), doc, profile));
     process.exit(1);
   }
-  if (catalog.project) {
-    try {
-      await ensureProjectApproved(catalog.project, terminalAsker());
-    } catch (err) {
-      if (!(err instanceof ApprovalError)) throw err;
-      emit(errorContract(resolveErrorFinding(err), doc, profile));
-      process.exit(1);
-    }
+  try {
+    // Every kit the project lists counts as used: listing it is the declaration of use.
+    const asker = terminalAsker();
+    if (catalog.project) await ensureProjectApproved(catalog.project, asker);
+    await ensureKitsApproved([...catalog.kits.values()], asker);
+  } catch (err) {
+    if (!(err instanceof ApprovalError)) throw err;
+    emit(errorContract(resolveErrorFinding(err), doc, profile));
+    process.exit(1);
   }
   // Each owner's code runs with the permissions it declares; the processes end with the command.
   const sandbox = Sandbox.fromCatalog(catalog, "granted", projectFrom);
