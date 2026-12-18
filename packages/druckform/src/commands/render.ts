@@ -5,6 +5,7 @@ import { DiagramError } from "../diagram/diagram-error.js";
 import { prerenderDiagrams } from "../diagram/pre-render.js";
 import type { DiagramThemeDirs } from "../diagram/types.js";
 import { MissingToolError } from "../engine/tool-error.js";
+import { localKitWarning, usedKits } from "../kit/install/installed.js";
 import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
@@ -273,7 +274,7 @@ export async function renderCommand(
       process.exit(1);
     }
     const { resolved, external } = result;
-    doc.findings.push(...resolved.warnings);
+    doc.findings.push(...resolved.warnings, ...installedKitFindings(resolved, catalog));
     // An invalid audience in a component's defaults would leave its content visible.
     const badDefaults = invalidAudienceDefaults(resolved.components);
     if (badDefaults.length > 0) {
@@ -395,6 +396,24 @@ export async function renderCommand(
   } finally {
     sandbox.close();
   }
+}
+
+/**
+ * The warnings of the kits the document uses, and one local warning for those installed from
+ * outside druckform when LaTeX runs uncontained.
+ */
+function installedKitFindings(resolved: ResolvedTemplate, catalog: Catalog): Finding[] {
+  const used = usedKits(resolved, catalog.kits);
+  const warning = (message: string): Finding => ({
+    severity: "warning",
+    component: "document",
+    message,
+  });
+  const findings = used.flatMap((kit) => (kit.warnings ?? []).map(warning));
+  const local =
+    process.env.DRUCKFORM_LATEX_CONTAINMENT === "landlock" ? undefined : localKitWarning(used);
+  if (local !== undefined) findings.push(warning(local));
+  return findings;
 }
 
 function errorContract(

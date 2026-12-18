@@ -6,6 +6,7 @@ import { type Permissions, parsePermissions } from "../sandbox/permissions.js";
 import type { ComponentOverrideSpec, FrontmatterSpec } from "../sdk/types.js";
 import { scanComponentFiles } from "../template/discover.js";
 import { loadTemplateEntry, type TemplateEntry } from "../template/loader.js";
+import type { KitSource } from "./install/sources.js";
 
 /** The contents of `kit.yaml`. */
 export interface KitConfig {
@@ -29,6 +30,18 @@ export interface KitEntry {
   config: KitConfig;
   /** The kit's templates, by the address a document uses. */
   templates: Map<string, TemplateEntry>;
+  /** Set for a kit installed from a project's or the user-wide list; absent for bundled kits. */
+  install?: {
+    /** What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`. */
+    origin: string;
+    source: KitSource["kind"];
+    /** The short name the list gives the kit for `use:`. */
+    alias?: string;
+    /** Whether the kit has a code component (a code file below `components/` or `templates/`). */
+    hasCode: boolean;
+  };
+  /** Problems that do not stop loading, reported by renders that use the kit. */
+  warnings?: string[];
 }
 
 type YamlMap = Record<string, unknown>;
@@ -271,7 +284,14 @@ export function loadAllKits(dirs: string[]): Map<string, KitEntry> {
   return kits;
 }
 
-/** A kit by the short name of an official kit, which always wins, or by its full name. */
+/**
+ * A kit by the short name of an official kit, which always wins, by its full name, or by the
+ * alias its kit list gives it.
+ */
 export function findKit(name: string, kits: Map<string, KitEntry>): KitEntry | undefined {
-  return kits.get(`@druckform/${name}-kit`) ?? kits.get(name);
+  return (
+    kits.get(`@druckform/${name}-kit`) ??
+    kits.get(name) ??
+    [...kits.values()].find((k) => k.install?.alias === name)
+  );
 }

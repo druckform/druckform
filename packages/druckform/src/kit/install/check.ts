@@ -22,7 +22,8 @@ export interface KitCheckResult {
   warnings: string[];
 }
 
-function checkSymlinks(root: string): void {
+/** Refuses a link that points outside the kit folder `root`; `node_modules/.bin` is skipped. */
+export function checkSymlinks(root: string): void {
   const walk = (rel: string): void => {
     for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
       const entryRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
@@ -41,6 +42,11 @@ function checkSymlinks(root: string): void {
     }
   };
   walk("");
+}
+
+/** The error for a kit folder that holds another kit than the one listed. */
+export function nameMismatch(expected: string, dir: string, actual: string): string {
+  return `Kit '${expected}' is listed, but ${dir} contains '${actual}'.`;
 }
 
 /** The package a bare import specifier names: `@scope/name` or `name`. */
@@ -81,7 +87,7 @@ export async function checkKit(
   checkSymlinks(dir);
   const kit = loadKitFolder(dir);
   if (expectedName !== undefined && kit.name !== expectedName) {
-    throw new KitCheckError(`Kit '${expectedName}' is listed, but ${dir} contains '${kit.name}'.`);
+    throw new KitCheckError(nameMismatch(expectedName, dir, kit.name));
   }
   const warnings: string[] = [];
   const verdict = checkVersions(kit.name, kit.versions, DRUCKFORM_VERSION);

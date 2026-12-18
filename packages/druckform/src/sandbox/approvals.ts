@@ -90,7 +90,7 @@ const CODE_EXT = /\.(ts|js|mjs)$/i;
  * Whether `dir` holds a code file at any depth. Hidden entries and `node_modules` are skipped;
  * a folder reached twice (through a link) is read once.
  */
-function hasCodeFiles(dir: string, seen = new Set<string>()): boolean {
+export function hasCodeFiles(dir: string, seen = new Set<string>()): boolean {
   let real: string;
   let names: string[];
   try {
