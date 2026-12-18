@@ -18,6 +18,8 @@ export interface TectonicResult {
   log: string;
   /** The log file, written only after a failure. */
   logPath?: string;
+  /** Tectonic ran under Landlock (`DRUCKFORM_LATEX_CONTAINMENT=landlock`). */
+  contained: boolean;
 }
 
 /** The PDF could not be written to the requested place. */
@@ -157,11 +159,11 @@ export function runTectonic(
 
   if (result.status !== 0) {
     const logPath = writeLog(log, produced(".log"), outputPdf, document);
-    return { ok: false, log, ...(logPath !== undefined && { logPath }) };
+    return { ok: false, log, contained, ...(logPath !== undefined && { logPath }) };
   }
   // Copied first: the work folder may be on another file system.
   writing(outputPdf, () =>
     replaceFile(outputPdf, (file) => fs.copyFileSync(produced(".pdf"), file)),
   );
-  return { ok: true, log };
+  return { ok: true, log, contained };
 }

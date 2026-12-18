@@ -14,6 +14,7 @@ vi.mock("../../src/latex/tectonic.js", async (importOriginal) => {
 });
 
 import { renderCommand } from "../../src/commands/render.js";
+import { runTectonic } from "../../src/latex/tectonic.js";
 import type { RenderContract } from "../../src/sdk/types.js";
 import { run } from "../helpers/run-command.js";
 import { writeFiles } from "../helpers/temp-kit.js";
@@ -48,5 +49,46 @@ describe("a render that cannot be contained", () => {
       }),
     ]);
     expect(fs.existsSync(path.join(root, "doc.pdf"))).toBe(false);
+  });
+});
+
+describe("a contained render that LaTeX fails", () => {
+  const HINT =
+    "LaTeX ran contained: it can read only the document's images and files from ctx.asset.";
+  const render = () =>
+    run<RenderContract>(() =>
+      renderCommand(
+        undefined,
+        undefined,
+        path.join(root, "doc.md"),
+        root,
+        path.join(root, "doc.pdf"),
+        true,
+      ),
+    );
+  const failing = (contained: boolean) =>
+    vi.mocked(runTectonic).mockReturnValueOnce({
+      ok: false,
+      log: "! LaTeX Error: File `missing.sty' not found.\n",
+      contained,
+    });
+
+  it("adds a line saying what LaTeX could read", async () => {
+    failing(true);
+    const { out, code } = await render();
+    expect(code).toBe(1);
+    expect(out.error?.findings.at(-1)).toEqual({
+      severity: "warning",
+      component: "document",
+      message: HINT,
+    });
+    expect(out.error?.summary).not.toBe(HINT);
+  });
+
+  it("does not add the line when LaTeX ran uncontained", async () => {
+    failing(false);
+    const { out } = await render();
+    expect(out.status).toBe("error");
+    expect(out.error?.findings.some((f) => f.message === HINT)).toBe(false);
   });
 });

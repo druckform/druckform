@@ -156,6 +156,15 @@ describe("runTectonic containment", () => {
       stdout: "",
       stderr: "error: document.tex:3: Undefined control sequence\n",
     });
-    expect(runTectonic(tex, out, undefined, [], { spawn, env: ON }).ok).toBe(false);
+    const result = runTectonic(tex, out, undefined, [], { spawn, env: ON });
+    expect(result.ok).toBe(false);
+    expect(result.contained).toBe(true);
+  });
+
+  it("says a failed render ran uncontained when the variable is not set", () => {
+    spawn = fake({ status: 1, stdout: "", stderr: "error: document.tex:3: x\n" });
+    const result = runTectonic(tex, out, undefined, [], { spawn, env: { PATH: binDir } });
+    expect(result.ok).toBe(false);
+    expect(result.contained).toBe(false);
   });
 });
