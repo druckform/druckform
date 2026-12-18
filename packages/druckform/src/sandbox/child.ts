@@ -33,37 +33,82 @@ const loaded = new Map<number, { mod: ComponentModule; checks: SchemaChecks }>()
 let lastCallback = 0;
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
+/** The call being run; druckform sends one at a time. */
+let running: number | undefined;
+
 // druckform went away: nothing will ask again.
 process.on("disconnect", () => process.exit(0));
 process.on("message", (m: Request) => {
   void handle(m);
 });
+// An error nothing catches, e.g. a socket's denied connect without an `error` listener: it
+// fails the running call instead of ending the process for every other component.
+process.on("uncaughtException", unhandled);
+process.on("unhandledRejection", unhandled);
 
-async function handle(m: Request): Promise<void> {
-  let reply: Reply;
-  try {
-    reply = { id: m.id, ok: true, value: await run(m) };
-  } catch (e) {
-    reply = { id: m.id, ok: false, error: errorInfo(e) };
+function unhandled(e: unknown): void {
+  if (running !== undefined) {
+    reply({ id: running, ok: false, error: errorInfo(e) });
+    return;
   }
+  const { message } = errorInfo(e);
+  process.stderr.write(`A component failed between calls: ${message}\n`);
+}
+
+function reply(r: Reply): void {
+  if (r.id !== running) return;
+  running = undefined;
   try {
-    process.send?.(reply);
+    process.send?.(r);
   } catch (e) {
     process.send?.({
-      id: m.id,
+      id: r.id,
       ok: false,
       error: { message: `The component's result cannot be sent back: ${errorInfo(e).message}` },
     } satisfies Reply);
   }
 }
 
+async function handle(m: Request): Promise<void> {
+  running = m.id;
+  let r: Reply;
+  try {
+    r = { id: m.id, ok: true, value: await run(m) };
+  } catch (e) {
+    r = { id: m.id, ok: false, error: errorInfo(e) };
+  }
+  // Nothing is sent when an unhandled error already answered the call.
+  reply(r);
+}
+
+interface ErrorLike {
+  message?: unknown;
+  code?: unknown;
+  permission?: unknown;
+  cause?: unknown;
+}
+
+/** The error's message, and the access denial it or one of its causes is (`fetch` nests it). */
 function errorInfo(e: unknown): ErrorInfo {
   if (typeof e !== "object" || e === null) return { message: String(e) };
-  const err = e as { message?: unknown; code?: unknown; permission?: unknown };
+  const err = e as ErrorLike;
+  let message = String(err.message ?? e);
+  let denied: ErrorLike | undefined;
+  let cause: unknown = err;
+  for (let depth = 0; depth < 5 && typeof cause === "object" && cause !== null; depth++) {
+    const c = cause as ErrorLike;
+    if (c.code === "ERR_ACCESS_DENIED") {
+      denied = c;
+      break;
+    }
+    cause = c.cause;
+  }
+  if (denied && denied !== err) message = `${message}: ${String(denied.message)}`;
+  const info = denied ?? err;
   return {
-    message: String(err.message ?? e),
-    ...(typeof err.code === "string" ? { code: err.code } : {}),
-    ...(typeof err.permission === "string" ? { permission: err.permission } : {}),
+    message,
+    ...(typeof info.code === "string" ? { code: info.code } : {}),
+    ...(typeof info.permission === "string" ? { permission: info.permission } : {}),
   };
 }
 

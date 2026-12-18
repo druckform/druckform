@@ -307,6 +307,61 @@ export function render() { return result; }
     });
   });
 
+  describe.runIf(nodeMajor >= 26)("network denials (Node 26)", () => {
+    let server: net.Server;
+    let port: number;
+    const declaredIn = () =>
+      `Declare it under permissions in ${path.join(project, "druckform.yaml")}`;
+    beforeEach(async () => {
+      server = net.createServer((s) => s.destroy());
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+      port = (server.address() as net.AddressInfo).port;
+    });
+    afterEach(() => {
+      server.close();
+    });
+
+    it("fetch at the top level gets the network hint", async () => {
+      const body = `import { z } from "zod";
+const rates = await fetch("http://127.0.0.1:${port}/").then((r) => r.text());
+export const schema = z.object({});
+export const meta = { name: "n", description: "net", acceptsChildren: false };
+export function render() { return rates; }
+`;
+      const err = await load(body).catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(err.message).toContain("fetch failed");
+      expect(err.message).toContain("permission 'network'");
+      expect(err.message).toContain(declaredIn());
+    });
+
+    it("a socket without an error listener fails the call, and the process lives on", async () => {
+      const src = write(
+        "project/components/sock.ts",
+        `import net from "node:net";
+import { z } from "zod";
+net.connect(${port}, "127.0.0.1");
+await new Promise((r) => setTimeout(r, 2000));
+export const schema = z.object({});
+export const meta = { name: "s", description: "sock", acceptsChildren: false };
+export function render() { return "never"; }
+`,
+      );
+      const ok = write("project/components/ok.ts", returning("'still here'"));
+      const proc = start(owner());
+      let err: Error | undefined;
+      try {
+        proc.load(src, await bundleRestricted(src, project));
+      } catch (e) {
+        err = e as Error;
+      }
+      expect(err?.message).toContain("permission 'network'");
+      expect(err?.message).toContain(declaredIn());
+      const def = proc.load(ok, await bundleRestricted(ok, project));
+      expect(def.render({}, "", testCtx())).toBe("still here");
+    });
+  });
+
   it("passes only declared environment variables", async () => {
     process.env.DF_SANDBOX_SECRET = "s3cret";
     try {
