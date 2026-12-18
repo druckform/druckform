@@ -8,7 +8,7 @@ import { MissingToolError } from "../engine/tool-error.js";
 import { composeDocument } from "../latex/composer.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { mapErrors, summarizeFinding } from "../latex/error-mapper.js";
-import { OutputError, runTectonic } from "../latex/tectonic.js";
+import { ContainmentError, OutputError, runTectonic } from "../latex/tectonic.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
 import { chartFindings } from "../parse/chart-findings.js";
 import { codeFindings } from "../parse/code-findings.js";
@@ -110,8 +110,9 @@ async function renderToFileInner(
     }
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
+    let readable: Set<string>;
     try {
-      ({ tex, sourceMap } = composeDocument(
+      ({ tex, sourceMap, readable } = composeDocument(
         visibleDoc,
         resolved,
         styleConfig,
@@ -140,9 +141,17 @@ async function renderToFileInner(
     fs.writeFileSync(texPath, tex, "utf8");
     let tectonic: ReturnType<typeof runTectonic>;
     try {
-      tectonic = runTectonic(texPath, outPdf, doc.rootFile);
+      tectonic = runTectonic(texPath, outPdf, doc.rootFile, [...readable]);
     } catch (err) {
-      if (!(err instanceof MissingToolError || err instanceof OutputError)) throw err;
+      if (
+        !(
+          err instanceof MissingToolError ||
+          err instanceof OutputError ||
+          err instanceof ContainmentError
+        )
+      ) {
+        throw err;
+      }
       return {
         schemaVersion: "1",
         status: "error",
@@ -153,7 +162,7 @@ async function renderToFileInner(
         },
       };
     }
-    const { ok, log, logPath } = tectonic;
+    const { ok, log, logPath, contained } = tectonic;
     if (ok) {
       return { schemaVersion: "1", status: "ok", pdf: outPdf };
     }
@@ -162,17 +171,25 @@ async function renderToFileInner(
       sourceMap,
       doc.rootFile ? path.dirname(doc.rootFile) : undefined,
     );
+    const summary = summarizeFinding(findings);
+    // A template that hands LaTeX a path of its own (not through ctx.asset) fails only here.
+    if (contained)
+      findings.push({ severity: "warning", component: "document", message: CONTAINED_HINT });
     return {
       schemaVersion: "1",
       status: "error",
       pdf: null,
-      error: { summary: summarizeFinding(findings), findings },
+      error: { summary, findings },
       ...(logPath !== undefined && { log: logPath }),
     };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
 }
+
+/** Added to a contained render that LaTeX failed: a file it could not read is a likely cause. */
+const CONTAINED_HINT =
+  "LaTeX ran contained: it can read only the document's images and files from ctx.asset.";
 
 export async function renderCommand(
   templateArg: string | undefined,

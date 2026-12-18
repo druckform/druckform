@@ -56,6 +56,41 @@ describe("createAssetResolver", () => {
   });
 });
 
+describe("createAssetResolver readable paths", () => {
+  it("records the path it returns", () => {
+    fs.writeFileSync(path.join(dir, "logo.pdf"), "%PDF-1.4");
+    const readable = new Set<string>();
+    const asset = createAssetResolver({ templateDir: dir, workDir, cache: new Map(), readable });
+    expect(readable).toEqual(new Set());
+    expect(asset("logo.pdf")).toBe(path.join(dir, "logo.pdf"));
+    expect(readable).toEqual(new Set([path.join(dir, "logo.pdf")]));
+  });
+
+  it("records the converted PDF for an SVG", () => {
+    fs.writeFileSync(path.join(dir, "logo.svg"), "<svg/>");
+    const convertSvg = vi.fn((_svg: string, out: string) => fs.writeFileSync(out, "%PDF"));
+    const readable = new Set<string>();
+    const asset = createAssetResolver({
+      templateDir: dir,
+      workDir,
+      cache: new Map(),
+      convertSvg,
+      readable,
+    });
+    const out = asset("logo.svg");
+    asset("logo.svg");
+    expect(readable).toEqual(new Set([out]));
+  });
+
+  it("records a folder it returns", () => {
+    fs.mkdirSync(path.join(dir, "fonts"));
+    const readable = new Set<string>();
+    const asset = createAssetResolver({ templateDir: dir, workDir, cache: new Map(), readable });
+    asset("fonts");
+    expect(readable.has(path.join(dir, "fonts"))).toBe(true);
+  });
+});
+
 describe("convertSvgToPdf", () => {
   it("throws an actionable error when rsvg-convert is missing (ENOENT)", () => {
     const fakeSpawn = (() => ({

@@ -69,6 +69,8 @@ docker run --rm \
 
 Mount your working directory to `/work`. The `--template`, `--style`, `--in`, and `--out` paths should be absolute (inside the container).
 
+In the image, Tectonic runs under Landlock: it can read only the system folders and the files the render uses, and write only to its work folder and its package cache. Raw LaTeX that opens other files, such as `\input` of a file next to the document, fails there. Renders without Docker, on your own toolchain, are not contained. The Docker host needs Linux 5.13 or later with Landlock enabled. In a long-lived container (for example a CI job container, or one with a mounted cache), a document can change Tectonic's package cache and so affect later renders in that container; the CLI's relay starts a fresh `--rm` container for each command, which avoids this.
+
 **Apple Silicon (arm64):** the image is built multi-arch (linux/amd64 + linux/arm64), so it runs natively on Apple Silicon, both directly and via `druck --engine docker`. Older tags were amd64-only; if you pin one and Docker reports `no matching manifest for linux/arm64`, force emulation with `DRUCK_DOCKER_PLATFORM=linux/amd64` (when using the `druck` CLI) or `--platform linux/amd64` (with `docker run` directly). Emulated renders are slower, so prefer a multi-arch tag.
 
 See [docs/authoring.md](docs/authoring.md) for the document format and available components.

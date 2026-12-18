@@ -22,7 +22,7 @@ The render pipeline (`druck render` calls `renderDocument`):
 3. Parse `document.md` into an AST.
 4. Pre-render diagram fences (mermaid/plantuml → PDF images).
 5. Compose `.tex`: preamble (packages + style + component preambles) + body.
-6. Run `tectonic` (no shell-escape, `minted` is forbidden).
+6. Run `tectonic` (no shell-escape, `minted` is forbidden; in Docker under Landlock, see the README).
 7. On LaTeX failure, map errors back to source lines via a source map.
 
 ---
@@ -956,8 +956,29 @@ template directory:
   rendered. For a component in a project's `components/` it is the project
   folder. SVG→PDF conversions are memoized per render (same source path never
   reconverted twice).
-- **`ctx.templateDir`**: the raw absolute template root, for `\input`, a
-  bundled `.sty` file, or fontspec `Path=...`.
+  `ctx.asset` also takes a folder (`ctx.asset("fonts")`) and returns its
+  absolute path, with everything below it readable to LaTeX.
+- **`ctx.templateDir`**: the raw absolute template root. Use it for what the
+  component's own code reads, such as listing a folder of the template before
+  choosing a ref for `ctx.asset`. Do not hand LaTeX a path built from it: see below.
+
+**What LaTeX can read in Docker.** In the Docker image Tectonic runs under
+Landlock and can read only the document's images, the files and folders
+`ctx.asset` returned during the render, and the system's fonts and TeX packages.
+A path built from `ctx.templateDir` works locally and fails in Docker. A file
+`ctx.asset` returned does not make its neighbours readable: if a `.sty` or
+`.tex` file loads other files of the template, pass their folder to `ctx.asset`.
+
+```ts
+// Fonts: the folder, so fontspec finds every face in it.
+const fonts = ctx.asset("fonts");
+raw(`\\setmainfont{Brand}[Path=${fonts}/, UprightFont=*-Regular, BoldFont=*-Bold]`);
+
+// A bundled .sty, and the files it or the shell \input: their folder.
+const tex = ctx.asset("tex");
+raw(`\\usepackage{${tex}/brand}`);  // tex/brand.sty
+raw(`\\input{${tex}/titlepage}`);   // tex/titlepage.tex
+```
 
 Logo in the running header (in the `document` shell):
 

@@ -99,9 +99,9 @@ top-level.
 that may start programs can do anything. LaTeX produced by a kit is not covered by Node permissions
 and can read and write files, also for YAML-only kits.
 
-LaTeX is therefore contained on every render, with or without kits: the system sandbox on macOS and
-Linux, and only the needed folders in Docker. Where no sandbox is available, druckform warns. See
-`2026-12-17-kit-sandbox-prototype.md`.
+LaTeX is therefore contained when druckform renders in Docker (changed 2026-12-18, see
+`2026-12-18-latex-containment-design.md`). A local render warns when the document uses an installed
+kit. See `2026-12-17-kit-sandbox-prototype.md`.
 
 ## LaTeX packages
 
@@ -137,8 +137,9 @@ with the exact replacement.
    bundled.
 2. **Project config**, local folders, short `render`. The compile cache was dropped: it would save at most
    0.07 s per run.
-   Then, as its own step before 3: **LaTeX containment**.
-3. **`druck kit` commands**, lockfile, permissions, user-wide kits, Docker, LaTeX cache.
+   Then, as its own step before 3: **LaTeX containment** in Docker.
+3. **`druck kit` commands**, lockfile, permissions, user-wide kits, Docker, LaTeX cache, warning for
+   installed kits in local renders.
 4. **`@druckform/consulting-kit`** published separately from this repo, company plugins, old names
    removed, skills updated.
 
