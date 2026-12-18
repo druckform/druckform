@@ -502,6 +502,88 @@ druck render --template base --in contain-download.md --out "$WORK/out/contain-d
 pdftotext "$WORK/out/contain-download.pdf" "$OUT/contain-download.txt"
 assert_contains "contain-download.pdf text" "$OUT/contain-download.txt" "DOWNLOAD-OK"
 
+# --- 7b. project code runs restricted ----------------------------------------
+
+# The image runs Node 26, whose permission model blocks the network for code that
+# did not declare it. The host checks the approval before relaying, and the image
+# reads the same approvals file, mounted read-only.
+banner "Project code without 'network' cannot open a socket"
+NETPROJ=/opt/druckform-net
+mkdir -p "$NETPROJ/components"
+echo "template: base" > "$NETPROJ/druckform.yaml"
+cat > "$NETPROJ/components/net.ts" <<'EOF'
+import net from "node:net";
+import { z } from "zod";
+// Nothing listens on port 9: a refused connection still shows the socket was allowed.
+const result = await new Promise((resolve, reject) => {
+  const s = net.connect(9, "127.0.0.1");
+  s.on("connect", () => { s.destroy(); resolve("NET-OK"); });
+  s.on("error", (err) => (err.code === "ECONNREFUSED" ? resolve("NET-OK") : reject(err)));
+});
+export const schema = z.object({});
+export const meta = { name: "net", description: "Opens a socket.", acceptsChildren: false, form: "leaf" };
+export const render = (_p, _c, ctx) => `${result} ${String(ctx.permissions.network)}`;
+EOF
+printf -- '---\ntitle: Network\n---\n\n::net\n' > "$NETPROJ/net.md"
+set +e
+(cd "$NETPROJ" && druck render net.md) > "$OUT/render-net-denied.log" 2>&1
+NET_EXIT=$?
+set -e
+[ "$NET_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-net-denied.log" >&2; fail "project code opened a socket without 'network'"; }
+assert_contains "net-denied log" "$OUT/render-net-denied.log" \
+  "permission 'network'" "$NETPROJ/druckform.yaml"
+[ ! -f "$NETPROJ/net.pdf" ] || fail "net-denied: a PDF was written"
+
+banner "Declared 'network' is refused on the host until approved"
+printf 'template: base\npermissions:\n  network: true\n' > "$NETPROJ/druckform.yaml"
+set +e
+(cd "$NETPROJ" && druck render net.md) > "$OUT/render-net-unapproved.log" 2>&1
+UNAPPROVED_EXIT=$?
+set -e
+[ "$UNAPPROVED_EXIT" -eq 1 ] \
+  || { cat "$OUT/render-net-unapproved.log" >&2; fail "an unapproved project rendered (exit $UNAPPROVED_EXIT)"; }
+assert_contains "net-unapproved log" "$OUT/render-net-unapproved.log" "druck approve" "$NETPROJ"
+
+banner "Approved 'network' opens a socket in the image"
+mkdir -p "$HOME/.druckform"
+cat > "$HOME/.druckform/approvals.yaml" <<EOF
+projects:
+  $NETPROJ:
+    network: true
+    readProject: false
+    writeProject: false
+    programs: false
+    env: []
+EOF
+(cd "$NETPROJ" && druck render net.md) > "$OUT/render-net-approved.log" 2>&1 \
+  || { cat "$OUT/render-net-approved.log" >&2; fail "approved network render failed"; }
+mv "$NETPROJ/net.pdf" "$OUT/net-approved.pdf"
+assert_pdf "$OUT/net-approved.pdf" 1 "NET-OK true" -- "${UNIVERSAL_FORBIDDEN[@]}"
+rm -f "$HOME/.druckform/approvals.yaml"
+
+banner "Project code without 'readProject' cannot read other files"
+READPROJ=/opt/druckform-read
+mkdir -p "$READPROJ/components"
+echo "template: base" > "$READPROJ/druckform.yaml"
+cat > "$READPROJ/components/peek.ts" <<'EOF'
+import fs from "node:fs";
+import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "peek", description: "Reads a file.", acceptsChildren: false, form: "leaf" };
+export const render = () => `HOST-${fs.readFileSync("/etc/hostname", "utf8").trim()}`;
+EOF
+printf -- '---\ntitle: Read\n---\n\n::peek\n' > "$READPROJ/peek.md"
+set +e
+(cd "$READPROJ" && druck render peek.md) > "$OUT/render-read-denied.log" 2>&1
+READ_EXIT=$?
+set -e
+[ "$READ_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-read-denied.log" >&2; fail "project code read /etc/hostname without a permission"; }
+assert_contains "read-denied log" "$OUT/render-read-denied.log" \
+  "permission 'readProject'" "$READPROJ/druckform.yaml"
+[ ! -f "$READPROJ/peek.pdf" ] || fail "read-denied: a PDF was written"
+
 # --- 8. failure paths survive the relay -------------------------------------
 
 banner "Invalid document is rejected through the relay"

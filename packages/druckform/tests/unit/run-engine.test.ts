@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolStatus } from "../../src/engine/probe-tools.js";
 import { type RunEngineOpts, runWithEngine } from "../../src/engine/run.js";
+import { type Asker, approvalsFile, storeApproval } from "../../src/sandbox/approvals.js";
+import { parsePermissions } from "../../src/sandbox/permissions.js";
 import { writeFiles } from "../helpers/temp-kit.js";
 
 const allFound: ToolStatus[] = [
@@ -69,7 +71,13 @@ describe("runWithEngine with the Docker engine", () => {
       rawArgs,
       paths,
       local,
-      deps: { spawn, exit: () => {}, cwd, env: { DRUCK_DOCKER_IMAGE: "image" } },
+      deps: {
+        spawn,
+        exit: () => {},
+        cwd,
+        env: { DRUCK_DOCKER_IMAGE: "image" },
+        home: path.join(root, "home"),
+      },
     });
     const args = (spawn.mock.calls[0]?.[1] ?? []) as string[];
     return {
@@ -142,5 +150,71 @@ describe("runWithEngine with the Docker engine", () => {
     const paths = { in: "offer.md", out: "offer.pdf", assets: "." };
     const { passthrough } = await relay(root, [...rawArgs, "--engine", "docker"], paths);
     expect(passthrough).toEqual(rawArgs);
+  });
+});
+
+describe("runWithEngine approval before relaying", () => {
+  const projectYaml = "permissions:\n  network: true\n  env: [API_KEY]\n";
+  const notInteractive: Asker = { interactive: false, ask: async () => false };
+
+  async function relay(cwd: string, rawArgs: string[], paths: RunEngineOpts["paths"]) {
+    const local = vi.fn(async () => {});
+    const spawn = vi.fn((..._: unknown[]) => ({ status: 0 }) as never);
+    const exit = vi.fn();
+    const stderr = vi.fn();
+    await runWithEngine({
+      engineFlag: "docker",
+      rawArgs,
+      paths,
+      local,
+      deps: {
+        spawn,
+        exit,
+        stderr,
+        cwd,
+        env: { DRUCK_DOCKER_IMAGE: "image" },
+        home: path.join(root, "home"),
+        asker: notInteractive,
+      },
+    });
+    const args = (spawn.mock.calls[0]?.[1] ?? []) as string[];
+    return { local, spawn, exit, stderr, args };
+  }
+
+  it("refuses to relay a render whose project permissions are not approved", async () => {
+    writeFiles(root, {
+      "druckform.yaml": projectYaml,
+      "components/c.ts": "",
+      "offer.md": "",
+    });
+    const { local, spawn, exit, stderr } = await relay(root, ["render", "offer.md"], {
+      in: "offer.md",
+    });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(local).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(stderr.mock.calls.join("")).toContain("druck approve");
+  });
+
+  it("refuses to relay a preview-component found from the current folder", async () => {
+    writeFiles(root, { "druckform.yaml": projectYaml, "components/c.ts": "" });
+    const { spawn, exit } = await relay(root, ["preview-component"], { out: "p.pdf" });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("relays an approved project with the approvals file and its env names", async () => {
+    writeFiles(root, {
+      "druckform.yaml": projectYaml,
+      "components/c.ts": "",
+      "offer.md": "",
+    });
+    const home = path.join(root, "home");
+    storeApproval(root, parsePermissions({ network: true, env: ["API_KEY"] }, "x"), home);
+    const { spawn, exit, args } = await relay(root, ["render", "offer.md"], { in: "offer.md" });
+    expect(spawn).toHaveBeenCalledOnce();
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(args).toContain(`${approvalsFile(home)}:/root/.druckform/approvals.yaml:ro`);
+    expect(args.filter((_, i) => args[i - 1] === "-e")).toContain("API_KEY");
   });
 });
