@@ -1,4 +1,5 @@
 import type { ZodObject, ZodRawShape } from "zod";
+import type { Permissions } from "../sandbox/permissions.js";
 
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
@@ -232,6 +233,12 @@ export interface RenderCtx {
   glossary: GlossaryView;
   /** For an inline directive: true in heading text, table header cells, table captions and link text. */
   plainContext?: boolean;
+  /**
+   * What this component's code may use in this run: what its process was started with.
+   * Bundled components get every flag and no `env`. A component can print a placeholder
+   * instead of failing when it lacks one.
+   */
+  permissions: Permissions;
 }
 
 // ── Components ──────────────────────────────────────────────────────────────

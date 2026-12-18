@@ -15,6 +15,7 @@ import {
   stripEngineAttrs,
   visibilityParams,
 } from "../parse/visibility.js";
+import { ALL_PERMISSIONS } from "../sandbox/permissions.js";
 import { createAssetResolver } from "../sdk/asset-resolver.js";
 import { escapeTeX, sanitizeLabelId } from "../sdk/tex.js";
 import type {
@@ -135,6 +136,7 @@ export function composeDocument(
     profile: visibility.profile,
     includeDrafts: visibility.includeDrafts,
     glossary,
+    permissions: { ...ALL_PERMISSIONS, env: [] },
   };
 
   // Converted-SVG memo cache, shared across every component in this render.

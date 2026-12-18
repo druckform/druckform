@@ -13,6 +13,7 @@ import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
 import { ProjectClashError } from "../project/components.js";
+import { ALL_PERMISSIONS } from "../sandbox/permissions.js";
 import type {
   DocumentLayout,
   Finding,
@@ -196,6 +197,7 @@ function checkDocumentShell(
     label: (id) => `probe:${id}`,
     refTypes: resolved.refTypes,
     glossary: emptyGlossaryView(),
+    permissions: { ...ALL_PERMISSIONS, env: [] },
   };
   const layout: DocumentLayout = {
     kind: "document",
