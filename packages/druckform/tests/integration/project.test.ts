@@ -372,7 +372,7 @@ describe("errors", () => {
     expect(await onlyError(writeDoc())).toEqual({
       severity: "error",
       component: "project",
-      message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style'.`,
+      message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style', 'permissions'.`,
     });
   });
 
@@ -535,7 +535,7 @@ describe("commands without a document", () => {
       {
         severity: "error",
         component: "project",
-        message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style'.`,
+        message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style', 'permissions'.`,
       },
     ];
     for (const command of [
