@@ -21,6 +21,8 @@ export interface KitEntry {
   shortName?: string;
   version?: string;
   description?: string;
+  /** The druckform versions (`<major>.<minor>`) the kit says it supports. */
+  versions?: string[];
   dir: string;
   /** What the kit's code components ask to be allowed; none when not declared. */
   permissions: Permissions;
@@ -113,6 +115,7 @@ function readPackage(dir: string): {
   name: string;
   version?: string;
   description?: string;
+  versions?: string[];
   permissions: Permissions;
 } {
   const file = path.join(dir, "package.json");
@@ -131,13 +134,25 @@ function readPackage(dir: string): {
       `Kit folder ${dir}: package.json has no 'name'. Add one, e.g. "name": "@acme/report-kit".`,
     );
   }
-  const declared = (pkg as { druckform?: { permissions?: unknown } } | null)?.druckform;
+  const declared = (pkg as { druckform?: { permissions?: unknown; versions?: unknown } } | null)
+    ?.druckform;
+  const versions = declared?.versions;
+  if (
+    versions !== undefined &&
+    (!Array.isArray(versions) ||
+      !versions.every((v) => typeof v === "string" && /^\d+\.\d+$/.test(v)))
+  ) {
+    throw new Error(
+      `Kit '${name}', ${file}: 'druckform.versions' must be a list of "<major>.<minor>" strings, e.g. ["0.8"].`,
+    );
+  }
   const permissions = parsePermissions(declared?.permissions, `Kit '${name}', ${file}`);
   return {
     name,
     permissions,
     ...(typeof version === "string" ? { version } : {}),
     ...(typeof description === "string" ? { description } : {}),
+    ...(versions !== undefined ? { versions: versions as string[] } : {}),
   };
 }
 
@@ -212,6 +227,11 @@ function loadKitTemplates(kitDir: string, kit: string): Map<string, TemplateEntr
     if (entry) templates.set(address, entry);
   }
   return templates;
+}
+
+/** Loads one kit folder, wherever it is. */
+export function loadKitFolder(dir: string): KitEntry {
+  return loadKit(dir);
 }
 
 function loadKit(dir: string): KitEntry {
