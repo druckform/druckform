@@ -45,12 +45,17 @@ describe("template-bundled assets end-to-end", () => {
     Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   });
 
-  async function renderTemp(markdown: string, files: string[]): Promise<string[]> {
+  async function renderTemp(
+    markdown: string,
+    files: string[],
+    dirs: string[] = [],
+  ): Promise<string[]> {
     process.env.DRUCKFORM_TEMPLATES_DIR = TEMPLATES;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "df-readable-"));
     try {
       const assets = path.join(tmp, "assets");
       fs.mkdirSync(assets);
+      for (const d of dirs) fs.mkdirSync(path.join(assets, d));
       for (const f of files) fs.writeFileSync(path.join(tmp, f), "x");
       fs.writeFileSync(path.join(assets, "logo.png"), "x");
       const doc = path.join(assets, "doc.md");
@@ -88,5 +93,16 @@ describe("template-bundled assets end-to-end", () => {
   it("does not record an image that points outside the assets folder", async () => {
     const readable = await renderTemp("![x](../outside.png)", ["outside.png"]);
     expect(readable.some((p) => p.endsWith("outside.png"))).toBe(false);
+  });
+
+  it("does not record an image src that names a folder", async () => {
+    const readable = await renderTemp(
+      "![a](.)\n\n![b]()\n\n![c](./)\n\n![d](images)\n\n![logo](logo.png)",
+      [],
+      ["images"],
+    );
+    const inAssets = readable.filter((p) => p.includes(`${path.sep}assets`));
+    expect(inAssets).toHaveLength(1);
+    expect(inAssets[0]?.endsWith(path.join("assets", "logo.png"))).toBe(true);
   });
 });
