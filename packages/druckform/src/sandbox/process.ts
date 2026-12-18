@@ -121,15 +121,25 @@ function sandboxScripts(): { child: string; bridge: string } {
   return scripts;
 }
 
-// Children are killed when druckform exits, also without close().
+// Children are killed when druckform exits, also without close() and on a signal: a child busy
+// in a loop would not notice that druckform is gone.
 const live = new Set<RestrictedProcess>();
+const SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 let exitHook = false;
+function killLive(): void {
+  for (const p of live) p.kill();
+}
+function onSignal(signal: NodeJS.Signals): void {
+  killLive();
+  for (const s of SIGNALS) process.removeListener(s, onSignal);
+  // When nobody else handles the signal, end as it would have without this handler.
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+}
 function killAllOnExit(): void {
   if (exitHook) return;
   exitHook = true;
-  process.on("exit", () => {
-    for (const p of live) p.kill();
-  });
+  process.on("exit", killLive);
+  for (const s of SIGNALS) process.on(s, onSignal);
 }
 
 function runCallback(ctx: RenderCtx, name: string, args: unknown[]): unknown {
