@@ -22,7 +22,7 @@ The render pipeline (`druck render` calls `renderDocument`):
 3. Parse `document.md` into an AST.
 4. Pre-render diagram fences (mermaid/plantuml → PDF images).
 5. Compose `.tex`: preamble (packages + style + component preambles) + body.
-6. Run `tectonic` (no shell-escape, `minted` is forbidden).
+6. Run `tectonic` (no shell-escape, `minted` is forbidden; in Docker under Landlock, see the README).
 7. On LaTeX failure, map errors back to source lines via a source map.
 
 ---
@@ -958,6 +958,9 @@ template directory:
   reconverted twice).
 - **`ctx.templateDir`**: the raw absolute template root, for `\input`, a
   bundled `.sty` file, or fontspec `Path=...`.
+
+In Docker, LaTeX can read only files returned by `ctx.asset`, so build every
+path LaTeX reads with `ctx.asset`, not from `ctx.templateDir`.
 
 Logo in the running header (in the `document` shell):
 

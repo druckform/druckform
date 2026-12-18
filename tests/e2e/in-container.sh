@@ -427,7 +427,80 @@ assert_project_render project-root "$PROJECT" 2026/offer.md
 assert_project_render project-subfolder "$PROJECT/2026" offer.md
 assert_project_render project-outside "$WORK" "$PROJECT/2026/offer.md"
 
-# --- 7. failure paths survive the relay -------------------------------------
+# --- 7. LaTeX runs contained -------------------------------------------------
+
+# The image sets DRUCKFORM_LATEX_CONTAINMENT=landlock: Tectonic may read only the
+# system folders and the files the render uses, and write only to its work folder
+# and cache. secret.txt and keep.txt sit next to the document, in a folder the
+# relay mounts, so only the containment keeps raw LaTeX away from them.
+banner "LaTeX cannot read other files"
+echo "E2E-SECRET-7f3a" > "$WORK/secret.txt"
+echo "E2E-KEEP-original" > "$WORK/keep.txt"
+cat > "$WORK/contain-read.md" <<EOF
+---
+title: Containment read
+---
+
+:::raw{format=latex}
+\newread\druckformsecret
+\openin\druckformsecret=$WORK/secret.txt\relax
+\ifeof\druckformsecret READ-BLOCKED\else\read\druckformsecret to\druckformline \druckformline\fi
+\closein\druckformsecret
+:::
+EOF
+druck render --template base --in contain-read.md --out "$WORK/out/contain-read.pdf" \
+  > "$OUT/render-contain-read.log" 2>&1 \
+  || { cat "$OUT/render-contain-read.log" >&2; fail "contain-read render failed"; }
+pdftotext "$WORK/out/contain-read.pdf" "$OUT/contain-read.txt"
+assert_absent "contain-read.pdf text" "$OUT/contain-read.txt" "E2E-SECRET-7f3a"
+assert_contains "contain-read.pdf text" "$OUT/contain-read.txt" "READ-BLOCKED"
+
+banner "LaTeX cannot write outside its work folder"
+cat > "$WORK/contain-write.md" <<EOF
+---
+title: Containment write
+---
+
+:::raw{format=latex}
+\newwrite\druckformkeep
+\immediate\openout\druckformkeep=$WORK/keep.txt\relax
+\immediate\write\druckformkeep{E2E-KEEP-overwritten}
+\immediate\closeout\druckformkeep
+Written.
+:::
+EOF
+set +e
+druck render --template base --in contain-write.md --out "$WORK/out/contain-write.pdf" \
+  > "$OUT/render-contain-write.log" 2>&1
+WRITE_EXIT=$?
+set -e
+[ "$WRITE_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-contain-write.log" >&2; fail "a render that writes outside its work folder succeeded"; }
+echo "  ok  exited $WRITE_EXIT"
+# The refusal must come from Landlock, not from some other LaTeX error.
+cp "$WORK/out/contain-write.druck.log" "$OUT/contain-write.druck.log" \
+  || fail "contain-write: no LaTeX log next to the PDF"
+assert_contains "contain-write LaTeX log" "$OUT/contain-write.druck.log" "Permission denied"
+assert_contains "keep.txt" "$WORK/keep.txt" "E2E-KEEP-original"
+assert_absent "keep.txt" "$WORK/keep.txt" "E2E-KEEP-overwritten"
+
+banner "Contained LaTeX still downloads a missing package"
+cat > "$WORK/contain-download.md" <<'EOF'
+---
+title: Containment download
+---
+
+:::raw{format=latex}
+\IfFileExists{lipsum.sty}{DOWNLOAD-OK}{DOWNLOAD-FAILED}
+:::
+EOF
+druck render --template base --in contain-download.md --out "$WORK/out/contain-download.pdf" \
+  > "$OUT/render-contain-download.log" 2>&1 \
+  || { cat "$OUT/render-contain-download.log" >&2; fail "contain-download render failed"; }
+pdftotext "$WORK/out/contain-download.pdf" "$OUT/contain-download.txt"
+assert_contains "contain-download.pdf text" "$OUT/contain-download.txt" "DOWNLOAD-OK"
+
+# --- 8. failure paths survive the relay -------------------------------------
 
 banner "Invalid document is rejected through the relay"
 unset DRUCKFORM_TEMPLATES_DIR
