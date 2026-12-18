@@ -54,7 +54,7 @@ function paramFinding(
   location: Pick<Finding, "file" | "line">,
 ): Finding | undefined {
   try {
-    entry.def.schema.parse(stripEngineAttrs({ ...entry.defaults, ...params }));
+    entry.def.checks.parse(stripEngineAttrs({ ...entry.defaults, ...params }));
     return undefined;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

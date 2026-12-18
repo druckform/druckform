@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { localChecks } from "../../src/component/schema-checks.js";
 import type { ComponentDef, ResolvedTemplate, StyleConfig } from "../../src/sdk/types.js";
 import { checkTokenCoverage, extractRequiredTokens } from "../../src/style/tokens.js";
 
@@ -8,6 +9,7 @@ function makeComponentDef(requiredTokens: string[]): ComponentDef {
   return {
     meta: { name: "test", description: "", acceptsChildren: false },
     schema: z.object({}),
+    checks: localChecks(z.object({})),
     jsonSchema: {},
     render: () => "",
     requiredTokens: new Set(requiredTokens),

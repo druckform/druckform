@@ -371,9 +371,31 @@ export interface ComponentMeta {
   ref?: string;
 }
 
+/** What zod reports about a rejected value, as plain data that can cross a process boundary. */
+export type SchemaIssues = Array<{
+  code: string;
+  expected?: string;
+  message: string;
+  path: PropertyKey[];
+}>;
+
+/** Questions about a component's params that do not need its zod schema in this process. */
+export interface SchemaChecks {
+  /** The params a document can write, or undefined unless the schema is a plain object (through pipe/readonly). */
+  paramNames(): string[] | undefined;
+  /** Why `param` rejects `value` ([]: accepted), or undefined when that can't be told (throws, async). */
+  issues(param: string, value: unknown): SchemaIssues | undefined;
+  /** Whether a document must write the param, or undefined when that can't be told. */
+  required(param: string): boolean | undefined;
+  /** Validates and transforms params; throws an Error with zod's message. */
+  parse(params: unknown): unknown;
+}
+
 export interface ComponentDef {
   meta: ComponentMeta;
-  schema: ZodObject<ZodRawShape>;
+  /** Absent for components running in a restricted process; use `checks` instead. */
+  schema?: ZodObject<ZodRawShape>;
+  checks: SchemaChecks;
   /** JSON Schema derived from zod schema, for contract output */
   jsonSchema: Record<string, unknown>;
   render: (
