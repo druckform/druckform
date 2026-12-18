@@ -485,6 +485,8 @@ assert_contains "keep.txt" "$WORK/keep.txt" "E2E-KEEP-original"
 assert_absent "keep.txt" "$WORK/keep.txt" "E2E-KEEP-overwritten"
 
 banner "Contained LaTeX still downloads a missing package"
+# This probe would also pass uncontained: it guards that containment does not
+# break Tectonic's package downloads and cache writes.
 cat > "$WORK/contain-download.md" <<'EOF'
 ---
 title: Containment download
