@@ -4,6 +4,7 @@ import { loadYaml } from "../parse/yaml.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { ComponentDef, RenderCtx } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
+import { localChecks } from "./schema-checks.js";
 
 /** Slots of the `document` shell. */
 export const DOCUMENT_SLOTS: ReadonlySet<string> = new Set([
@@ -149,6 +150,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
       requiredTokens: [...requiredTokens],
     },
     schema,
+    checks: localChecks(schema),
     jsonSchema,
     render,
     requiredTokens,

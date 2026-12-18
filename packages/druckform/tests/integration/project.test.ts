@@ -27,6 +27,7 @@ import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { renderPlantUML } from "../../src/diagram/plantuml.js";
 import { parseDocument } from "../../src/parse/parser.js";
 import type { Project } from "../../src/project/project.js";
+import { Sandbox } from "../../src/sandbox/sandbox.js";
 import type {
   ComponentsContract,
   Finding,
@@ -180,7 +181,10 @@ describe("the template of a document", () => {
 
   it("can be a list with one name", async () => {
     const file = writeDoc("template: [report]", "Text", "outside/doc.md");
-    const result = await resolveForDocument(parseDocument(file), undefined, loadCatalog());
+    const catalog = loadCatalog();
+    const sandbox = Sandbox.fromCatalog(catalog, "none");
+    const result = await resolveForDocument(parseDocument(file), undefined, catalog, sandbox);
+    sandbox.close();
     expect(result).toMatchObject({ resolved: { name: "report" } });
     expect((await lint(file)).out).toMatchObject({ ok: true, findings: [] });
     expect((await render(file)).out.status).toBe("ok");
@@ -372,7 +376,7 @@ describe("errors", () => {
     expect(await onlyError(writeDoc())).toEqual({
       severity: "error",
       component: "project",
-      message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style'.`,
+      message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style', 'permissions'.`,
     });
   });
 
@@ -535,7 +539,7 @@ describe("commands without a document", () => {
       {
         severity: "error",
         component: "project",
-        message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style'.`,
+        message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style', 'permissions'.`,
       },
     ];
     for (const command of [

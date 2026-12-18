@@ -8,7 +8,7 @@ import { writeFiles } from "../helpers/temp-kit.js";
 const CLI = path.resolve(import.meta.dirname, "../../dist/cli.js");
 const hasTectonic = spawnSync("tectonic", ["--version"]).status === 0;
 
-// A component's code runs in druckform's process, so its console is druckform's.
+// A project component runs in a restricted process, whose console goes to druckform's stderr.
 const NOISY = `import { Tex } from "@druckform/core";
 import { z } from "zod";
 console.log("log on load");
@@ -62,11 +62,11 @@ describe("a component that writes to the console", () => {
     120_000,
   );
 
-  it("still writes to stdout without --json", () => {
+  it("writes to stderr also without --json", () => {
     const { stdout, stderr } = druck("lint", "--in", "plain.md");
     for (const line of ON_LOAD) {
-      expect(stdout).toContain(line);
-      expect(stderr).not.toContain(line);
+      expect(stderr).toContain(line);
+      expect(stdout).not.toContain(line);
     }
   });
 });

@@ -11,6 +11,10 @@ import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
+const nodeMajor = Number(process.versions.node.split(".")[0]);
+/** For tests with `@fixture/beta-kit`: a kit's code needs Node 26 (on older Node it is refused). */
+const itKitCode = it.runIf(nodeMajor >= 26);
+
 const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
 const ALPHA: KitUse = { kit: "@fixture/alpha-kit" };
 const BETA: KitUse = { kit: "@fixture/beta-kit" };
@@ -123,7 +127,7 @@ describe("resolveTemplate with kits", () => {
     });
   });
 
-  it("keeps the order base, kits in use order, template", async () => {
+  itKitCode("keeps the order base, kits in use order, template", async () => {
     writeTemplate("", { "components/own.component.yaml": componentYaml("own") });
     const names = Object.keys((await resolve("mine", [BETA_B, ALPHA])).components);
     const order = ["callout", "b-finding", "finding", "own"].map((n) => names.indexOf(n));
@@ -147,7 +151,7 @@ describe("clashes between kits", () => {
     );
   });
 
-  it("a prefix separates names and reference types", async () => {
+  itKitCode("a prefix separates names and reference types", async () => {
     const resolved = await resolve("base", [ALPHA, BETA_B]);
     expect(Object.keys(resolved.components)).toEqual(
       expect.arrayContaining(["finding", "b-finding", "b-impact", "b-issue"]),
@@ -160,7 +164,7 @@ describe("clashes between kits", () => {
     ]);
   });
 
-  it("prefixed components nest, label and can be referenced", async () => {
+  itKitCode("prefixed components nest, label and can be referenced", async () => {
     const tex = compose(
       await resolve("base", [ALPHA, BETA_B]),
       '::::b-finding{id="F-1" title="T"}\n:::b-impact\nLoss\n:::\n::::\n\n' +
@@ -172,15 +176,18 @@ describe("clashes between kits", () => {
     expect(tex).toContain("\\ref{b-finding:F-1}");
   });
 
-  it("a prefixed kit's alias of its own component resolves to the prefixed one", async () => {
-    const { components } = await resolve("base", [ALPHA, BETA_B]);
-    expect(components["b-issue"]?.sourcePath).toBe(components["b-finding"]?.sourcePath);
-    expect(components["b-issue"]).toMatchObject({
-      kit: "@fixture/beta-kit",
-      refType: "b-finding",
-      defaults: { title: "Issue" },
-    });
-  });
+  itKitCode(
+    "a prefixed kit's alias of its own component resolves to the prefixed one",
+    async () => {
+      const { components } = await resolve("base", [ALPHA, BETA_B]);
+      expect(components["b-issue"]?.sourcePath).toBe(components["b-finding"]?.sourcePath);
+      expect(components["b-issue"]).toMatchObject({
+        kit: "@fixture/beta-kit",
+        refType: "b-finding",
+        defaults: { title: "Issue" },
+      });
+    },
+  );
 
   it("a prefix does not change the reference type of an aliased base component", async () => {
     writeKit(kitsDir, "x", "@x/kit", {
@@ -425,13 +432,16 @@ describe("kits and the template", () => {
     );
   });
 
-  it("the template's own component is fine while the kit is inactive or prefixed", async () => {
-    writeTemplate("", { "components/finding.component.yaml": componentYaml("finding") });
-    expect((await resolve("mine")).components.finding?.kit).toBeUndefined();
-    const { components } = await resolve("mine", [BETA_B]);
-    expect(components.finding?.kit).toBeUndefined();
-    expect(components["b-finding"]?.kit).toBe("@fixture/beta-kit");
-  });
+  itKitCode(
+    "the template's own component is fine while the kit is inactive or prefixed",
+    async () => {
+      writeTemplate("", { "components/finding.component.yaml": componentYaml("finding") });
+      expect((await resolve("mine")).components.finding?.kit).toBeUndefined();
+      const { components } = await resolve("mine", [BETA_B]);
+      expect(components.finding?.kit).toBeUndefined();
+      expect(components["b-finding"]?.kit).toBe("@fixture/beta-kit");
+    },
+  );
 
   it("the template can add an alias of a kit component under a new name", async () => {
     writeTemplate("components: { key-finding: { extends: finding, defaults: { title: Key } } }");
@@ -443,7 +453,7 @@ describe("kits and the template", () => {
     expect(components["key-finding"]?.kit).toBeUndefined();
   });
 
-  it("an alias that names the kit follows that kit's prefix", async () => {
+  itKitCode("an alias that names the kit follows that kit's prefix", async () => {
     writeTemplate('components: { key: { extends: "@fixture/beta-kit.finding" } }');
     const { components } = await resolve("mine", [ALPHA, BETA_B]);
     expect(components.key?.sourcePath).toBe(components["b-finding"]?.sourcePath);

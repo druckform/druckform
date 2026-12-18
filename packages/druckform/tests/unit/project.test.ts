@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findProjectFile, loadProject, ProjectError } from "../../src/project/project.js";
+import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import { loadCatalog } from "../../src/template/catalog.js";
 import { writeFiles } from "../helpers/temp-kit.js";
 
@@ -38,27 +39,51 @@ describe("loadProject", () => {
     writeFiles(root, { "p/druckform.yaml": text });
     return loadProject(path.join(root, "p/druckform.yaml"));
   };
+
+  it("reads permissions, none by default", () => {
+    expect(load("permissions: { readProject: true }\n").permissions).toMatchObject({
+      readProject: true,
+      network: false,
+    });
+    expect(load("template: x\n").permissions).toEqual({
+      network: false,
+      readProject: false,
+      writeProject: false,
+      programs: false,
+      env: [],
+    });
+    expect(() => load("permissions: { net: true }\n")).toThrow(ProjectError);
+  });
   const file = () => path.join(root, "p/druckform.yaml");
 
   it("accepts an empty file", () => {
-    expect(load("")).toEqual({ dir: path.join(root, "p"), file: file() });
+    expect(load("")).toEqual({
+      dir: path.join(root, "p"),
+      file: file(),
+      permissions: NO_PERMISSIONS,
+    });
   });
 
   it("reads template and style, relative to the file", () => {
     expect(load("template: acme\nstyle: ../brand.yaml\n")).toEqual({
       dir: path.join(root, "p"),
       file: file(),
+      permissions: NO_PERMISSIONS,
       template: "acme",
       stylePath: path.join(root, "brand.yaml"),
     });
   });
 
   it("treats null values as absent", () => {
-    expect(load("template:\nstyle:\n")).toEqual({ dir: path.join(root, "p"), file: file() });
+    expect(load("template:\nstyle:\n")).toEqual({
+      dir: path.join(root, "p"),
+      file: file(),
+      permissions: NO_PERMISSIONS,
+    });
   });
 
   it.each([
-    ["kits: {}", "unknown key 'kits'. Allowed: 'template', 'style'."],
+    ["kits: {}", "unknown key 'kits'. Allowed: 'template', 'style', 'permissions'."],
     ["template: [a]", "'template' must be the name of a template."],
     ["style: 3", "'style' must be the path of a style file."],
   ])("rejects %s", (text, message) => {

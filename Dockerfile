@@ -1,10 +1,10 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM node:22-trixie-slim AS builder
+FROM node:26-trixie-slim AS builder
 
 WORKDIR /build
 
-# Install pnpm
-RUN corepack enable && corepack prepare pnpm@9.13.2 --activate
+# Install pnpm (Node 26 no longer ships corepack)
+RUN npm install -g --no-fund --no-audit pnpm@9.13.2
 
 # Copy workspace manifest files first for layer caching
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
     && apt-get purge -y wget && rm -rf /var/lib/apt/lists/*
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
-FROM node:22-trixie-slim AS runtime
+FROM node:26-trixie-slim AS runtime
 
 # Layer 1: System packages (rarely change — thick layer but cached long-term)
 RUN apt-get update && apt-get install -y --no-install-recommends \

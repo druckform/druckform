@@ -1,6 +1,7 @@
 import path from "node:path";
 import { loadComponent } from "../../src/component/loader.js";
 import { emptyGlossaryView } from "../../src/latex/glossary-view.js";
+import { ALL_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import { sanitizeLabelId } from "../../src/sdk/tex.js";
 import type { BlockElement, DocumentLayout, RenderCtx } from "../../src/sdk/types.js";
 
@@ -21,6 +22,7 @@ export function testCtx(over: Partial<RenderCtx> = {}): RenderCtx {
     label: (id) => `test:${sanitizeLabelId(id)}`,
     refTypes: ["fig", "tab", "section", "finding"],
     glossary: emptyGlossaryView(),
+    permissions: { ...ALL_PERMISSIONS, env: [] },
     ...over,
   };
 }

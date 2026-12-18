@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type ZodRawShape, type ZodType, z } from "zod";
 import { compareDefs } from "../../src/component/compat.js";
 import { paramsJsonSchema } from "../../src/component/json-schema.js";
+import { localChecks } from "../../src/component/schema-checks.js";
 import type { ComponentDef, ComponentMeta } from "../../src/sdk/types.js";
 
 function def(
@@ -13,6 +14,7 @@ function def(
   return {
     meta: { name: "x", description: "", acceptsChildren: true, ...(form ? { form } : {}), ...meta },
     schema,
+    checks: localChecks(schema),
     jsonSchema: paramsJsonSchema(schema),
     render: () => "",
     requiredTokens: new Set(),
@@ -226,6 +228,7 @@ describe("compareDefs: schemas that are not plain objects", () => {
   const withSchema = (schema: ZodType): ComponentDef => ({
     ...def({}),
     schema: schema as ComponentDef["schema"],
+    checks: localChecks(schema),
     jsonSchema: paramsJsonSchema(schema),
   });
   const full = z.object({ id: text, title: text });

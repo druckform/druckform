@@ -1,5 +1,6 @@
 import yargs from "yargs";
 import { hideBin } from "yargs/helpers";
+import { approveCommand } from "./commands/approve.js";
 import { componentsCommand } from "./commands/components.js";
 import { doctorCommand } from "./commands/doctor.js";
 import { inputPath, renderPaths } from "./commands/document-args.js";
@@ -204,6 +205,16 @@ yargs(hideBin(process.argv))
             argv.watch,
             useOf(argv),
           ),
+      });
+    },
+  )
+  .command(
+    "approve",
+    "Approve the permissions that a project's code components ask for (needs a terminal)",
+    (y) => y.option("dir", { type: "string", describe: "A folder in the project (default: here)" }),
+    async (argv) => {
+      process.exitCode = await approveCommand({
+        ...(argv.dir !== undefined ? { dir: argv.dir } : {}),
       });
     },
   )

@@ -14,6 +14,37 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+describe("kit permissions", () => {
+  it("reads druckform.permissions from package.json", () => {
+    writeFiles(root, {
+      "k/package.json": JSON.stringify({
+        name: "@x/p-kit",
+        druckform: { permissions: { network: true } },
+      }),
+    });
+    const kit = loadAllKits([root]).get("@x/p-kit");
+    expect(kit?.permissions.network).toBe(true);
+    expect(kit?.permissions.programs).toBe(false);
+  });
+
+  it("has none by default", () => {
+    writeKit(root, "k", "@x/q-kit");
+    expect(loadAllKits([root]).get("@x/q-kit")?.permissions).toMatchObject({ network: false });
+  });
+
+  it("names package.json on a bad value", () => {
+    writeFiles(root, {
+      "k/package.json": JSON.stringify({
+        name: "@x/p-kit",
+        druckform: { permissions: { network: "yes" } },
+      }),
+    });
+    expect(() => loadAllKits([root])).toThrow(
+      /package\.json.*'permissions\.network' must be true or false/,
+    );
+  });
+});
+
 describe("loadAllKits", () => {
   it("reads package.json, kit.yaml and the templates", () => {
     const kits = loadAllKits([FIXTURE_KITS]);

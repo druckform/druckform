@@ -584,6 +584,10 @@ interface RenderCtx {
   includeDrafts: boolean;        // true when draft content is rendered
   label(id: string): string;     // "<type>:<id>" of this component's reference type
   refTypes: readonly string[];   // types that `:ref` accepts in this render
+  permissions: {                 // what this component may use in this run (see §4.7)
+    network: boolean; readProject: boolean; writeProject: boolean; programs: boolean;
+    env: string[];
+  };
   // … resolveSection, glossary and others, see §2.5 and §2.6
 }
 ```
@@ -809,12 +813,15 @@ Notes:
 
 ### 4.2 TypeScript component (`*.ts`)
 
-A `.ts` component **must export** `schema`, `meta`, `render` (and optionally `preamble`). It is bundled with esbuild and imported at load time.
+A `.ts` component **must export** `schema`, `meta`, `render` (and optionally `preamble`). It is bundled with esbuild and imported at load time. A component of a project, a kit you add, or `DRUCKFORM_TEMPLATES_DIR` runs in a restricted process with the permissions its owner declares ([§4.7](#47-permissions-what-component-code-may-do)). Files ending in `.js` and `.mjs` count as code too.
 
-> **Where a TS component may live.** `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not against the component's own directory, so TS components load fine from a project or a standalone external `DRUCKFORM_TEMPLATES_DIR` with no local `node_modules`. Two constraints do apply:
+> **Imports.** druckform bundles each component in memory; no file is written next to it, so a read-only folder works.
 >
-> - **Other bare imports stay external.** Only `zod` and `@druckform/core` are resolved for you; anything else (`lodash`, say) is left as a runtime import and must be resolvable from the component's location. Standalone template directories should stick to the two blessed imports.
-> - **The directory must be writable.** Each component is bundled to a temporary `.druckform-tmp-*.mjs` file beside its source and removed afterwards, so a read-only templates directory (e.g. a `:ro` bind-mount) cannot load TS components. YAML components have neither constraint.
+> - `zod` and `@druckform/core` come from the installed `@druckform/core`, so no local `node_modules` is needed.
+> - Node built-ins (`node:fs`, `fs`, …) stay as imports. The permissions decide at run time what they may do.
+> - Every other import is bundled with the component, but only if its file lies inside the **bundling limit**: the project folder for a project (so shared helpers and the project's own `node_modules` work), the kit folder for a kit, and the `DRUCKFORM_TEMPLATES_DIR` folder for that. A file outside it, also through a symlink, is an error that names the import or package. A kit therefore bundles its libraries or ships them inside its folder.
+>
+> The bundled templates and kits are loaded in-process, as before.
 
 Real example (`templates/report/components/callout.ts`):
 
@@ -897,7 +904,7 @@ export const schema = z.object({
 `z` is re-exported from `"@druckform/core"` (the same zod instance the package uses
 internally), so `tokenRef` and `z` can come from one import. `import { z } from "zod";`
 also works; both point at the same package as long as `zod` is resolvable
-(see the external-template-directory note above).
+(see the imports note above).
 
 `meta.requiredTokens` still works and is unioned with the derived set, so existing
 components (like `callout` above) keep functioning unchanged.
@@ -1017,6 +1024,58 @@ components:
 The `source` path is **relative to the template's directory**.
 
 ---
+
+### 4.7 Permissions: what component code may do
+
+Each owner of non-bundled code gets one Node process for the whole command, started with Node's permission model: the project (its `components/` and `templates/*/components/`), each kit you add, and `DRUCKFORM_TEMPLATES_DIR`. The process can always read its owner's own folder. Everything else must be declared.
+
+A project declares it in `druckform.yaml`:
+
+```yaml
+permissions:
+  network: true          # any host
+  readProject: true      # read files below the project folder
+  writeProject: true     # write files below the project folder
+  programs: true         # start other programs: the code can do anything the user can
+  env: [EXCHANGE_API_KEY] # only these environment variables are passed
+```
+
+A kit declares the same keys in its `package.json`:
+
+```json
+{ "druckform": { "permissions": { "network": true, "env": ["EXCHANGE_API_KEY"] } } }
+```
+
+- A missing key, `false` and an empty `env` mean "not granted". An unknown key, a flag that is not `true`/`false`, or an `env` that is not a list of names is an error naming the file and the key.
+- The project folder is the folder of the `druckform.yaml` that applies to the document; outside a project it is the document's folder.
+- `programs` also passes `PATH`, so programs can be started by name.
+- Workers, native addons and WASI are blocked in every case.
+- `DRUCKFORM_TEMPLATES_DIR` cannot declare permissions.
+- A project's permissions need the user's approval before `render` or `preview-component` use them: `druck approve`, see the [README](../README.md#permissions-for-code-components). `lint`, `doctor`, `components` and `templates` run the code with no permissions. A component that needs one may then fail in `doctor`'s test render; `doctor` notes that the project's permissions are not approved yet; the note does not make `doctor` fail, since CI and agents cannot approve.
+
+When the code uses something it was not granted, the component fails with Node's error and a hint that names the missing permission and the file to declare it in.
+
+**`ctx.permissions`** tells the component what its process was started with, so it can print a placeholder instead of failing:
+
+```ts
+export const render: Component<typeof schema> = (params, _children, ctx) => {
+  if (!ctx.permissions.readProject) return Tex`(${params.file} needs readProject)`;
+  return Tex`${fs.readFileSync(params.file, "utf8")}`;
+};
+```
+
+It is all `false` and `env: []` under `lint`, `doctor` and the other commands without permissions. Bundled components get every flag `true` and `env: []`.
+
+**Node versions.** Kits with code need Node 26. On Node 22.13 and 24, project and `DRUCKFORM_TEMPLATES_DIR` code also runs restricted, but those versions cannot block the network: the code can use it without declaring it, while `ctx.permissions.network` stays `false` unless declared and approved. The Docker image uses Node 26.
+
+**Limits.** A call that takes longer than 30 s stops the process ("did not finish within 30 s"); the heap is capped at 512 MB. A stopped process is not started again within the same command; in `preview-component --watch` the next change starts a new one. The README lists [what the process does not protect against](../README.md#permissions-for-code-components).
+
+**What breaks for existing projects:**
+
+- Components that read files, use the network or read environment variables stop working until `druckform.yaml` declares the permission and the user approves it.
+- Components that import packages from outside the project folder (for example a `node_modules` above it) fail; the error names the package.
+- Components in `DRUCKFORM_TEMPLATES_DIR` lose every permission.
+- Bundled components are unchanged.
 
 ## 5. Creating & overriding templates
 
@@ -1336,7 +1395,7 @@ legal/
   templates/<name>/       optional, each with a template.yaml
 ```
 
-`package.json` gives the kit its name:
+`package.json` gives the kit its name, and under `druckform.permissions` what its code may do ([§4.7](#47-permissions-what-component-code-may-do)):
 
 ```json
 {

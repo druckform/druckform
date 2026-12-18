@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { RESERVED_DIRECTIVES } from "../parse/visibility.js";
 import { loadYaml, YAMLException } from "../parse/yaml.js";
+import { type Permissions, parsePermissions } from "../sandbox/permissions.js";
 import type { ComponentOverrideSpec, FrontmatterSpec } from "../sdk/types.js";
 import { scanComponentFiles } from "../template/discover.js";
 import { loadTemplateEntry, type TemplateEntry } from "../template/loader.js";
@@ -21,6 +22,8 @@ export interface KitEntry {
   version?: string;
   description?: string;
   dir: string;
+  /** What the kit's code components ask to be allowed; none when not declared. */
+  permissions: Permissions;
   config: KitConfig;
   /** The kit's templates, by the address a document uses. */
   templates: Map<string, TemplateEntry>;
@@ -106,7 +109,12 @@ class KitYaml {
   }
 }
 
-function readPackage(dir: string): { name: string; version?: string; description?: string } {
+function readPackage(dir: string): {
+  name: string;
+  version?: string;
+  description?: string;
+  permissions: Permissions;
+} {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) {
     throw new Error(`Kit folder ${dir} has no package.json. Add one with the kit's 'name'.`);
@@ -123,8 +131,11 @@ function readPackage(dir: string): { name: string; version?: string; description
       `Kit folder ${dir}: package.json has no 'name'. Add one, e.g. "name": "@acme/report-kit".`,
     );
   }
+  const declared = (pkg as { druckform?: { permissions?: unknown } } | null)?.druckform;
+  const permissions = parsePermissions(declared?.permissions, `Kit '${name}', ${file}`);
   return {
     name,
+    permissions,
     ...(typeof version === "string" ? { version } : {}),
     ...(typeof description === "string" ? { description } : {}),
   };

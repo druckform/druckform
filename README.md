@@ -16,6 +16,7 @@ Under the hood it is a TypeScript monorepo, shipped as a Docker image and on npm
 - [Using with Claude Code](#using-with-claude-code)
 - [Install and run with npm](#install-and-run-with-npm)
 - [Running with Docker](#running-with-docker)
+- [Permissions for code components](#permissions-for-code-components)
 - [CLI reference](#cli-reference)
 - [Documentation](#documentation)
 - [Development](#development)
@@ -53,7 +54,7 @@ druck render document.md      # writes document.pdf next to it
 
 `--template`, `--style`, `--assets` and `--out` change the template, the style, the folder of the images and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/authoring.md#projects).
 
-This route requires Node.js ≥ 22. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
+This route requires Node.js 22.13 or later. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
 
 ## Running with Docker
 
@@ -75,6 +76,72 @@ In the image, Tectonic runs under Landlock: it can read only the system folders 
 
 See [docs/authoring.md](docs/authoring.md) for the document format and available components.
 
+## Permissions for code components
+
+TypeScript and JavaScript components that come from a project (its `components/` and
+`templates/*/components/`) or from `DRUCKFORM_TEMPLATES_DIR` do not run inside druckform. Each
+owner of such code (the project, or the templates folder) gets its own Node process, started
+with Node's permission model. That process can read its own folder and nothing else. It cannot
+use the network, write files, start programs, or see environment variables, unless the project
+allows it in `druckform.yaml`:
+
+```yaml
+permissions:
+  network: true          # any host
+  readProject: true      # read files below the project folder
+  writeProject: true     # write files below the project folder
+  programs: true         # start other programs: the code can do anything you can
+  env: [EXCHANGE_API_KEY] # pass only these environment variables
+```
+
+A missing key, `false` and an empty `env` all mean "not allowed". Components in
+`DRUCKFORM_TEMPLATES_DIR` cannot declare permissions. The bundled templates and kits run as
+before.
+
+**Approval.** `druck render` and `druck preview-component` use the permissions only after you
+approve them. In a terminal they show the list and ask `y/N`. Elsewhere, for example when Claude
+runs the command, they stop with an error that names `druck approve`. Run it yourself, in a
+terminal, in the project folder (or pass `--dir`):
+
+```bash
+druck approve
+```
+
+It shows each permission with what it means and asks. It has no `--yes`, and it and the
+prompt need a terminal, which keeps Claude and scripts from approving by accident. A program
+that fakes a terminal can still answer them. The approval is stored in
+`~/.druckform/approvals.yaml` under the project's real path. A smaller list keeps working; a
+list that asks for anything new asks again. `lint`, `doctor`, `components` and `templates` run
+the code with no permissions and need no approval. `doctor` notes permissions that are not
+approved yet, but does not fail because of them.
+
+**Docker.** When the CLI relays to Docker, it checks the approval on your machine first (and
+asks there if it can). The container gets your approvals file read-only and the approved `env`
+variables. The image runs Node 26, so the network is blocked there for code that did not declare
+it. If you call the image yourself, mount the approvals file at
+`/root/.druckform/approvals.yaml`; the approval must name the project's path inside the
+container.
+
+**Node 22 and 24.** Project code also runs in the restricted process on Node 22.13 and 24, but
+their permission model cannot block the network. There, project code can use the network
+without declaring it. `ctx.permissions.network` still says `false` unless it was declared and
+approved. Kits with code need Node 26.
+
+**Limits.** The process makes mistakes and casual misuse fail. It is not a guarantee:
+
+- Node's permission model reliably blocks accidental and casual access. It does not stop
+  deliberately malicious code that finds a bug in it.
+- An approved permission gives more than its purpose: code with `network` can send the text it
+  is rendering anywhere.
+- `programs` means the code can do anything you can.
+- Signals to your other processes are not blocked.
+- On Node 22 and 24, project code can use the network without declaring it.
+- LaTeX produced by any code, and by YAML-only kits, is not covered. It is contained only in
+  Docker (see [Running with Docker](#running-with-docker)).
+- A call to a component that takes longer than 30 s stops the process, and the error says it
+  "did not finish within 30 s". The heap is capped at 512 MB. A stopped process is not started
+  again within the same command.
+
 ## CLI reference
 
 ```
@@ -89,6 +156,8 @@ druck preview-component --template <name> --name <component> --out <file> [--use
 druck new component     --name <name> [--template <name>] [--format ts|yaml] [--accepts-children]
 #   without --template: writes to the project's components/
 druck new template      --name <name> [--extends <parent>]
+druck approve           [--dir <folder>]
+#   approve the permissions in druckform.yaml; needs a terminal
 ```
 
 Use `--json` to get machine-readable output on stdout.
@@ -106,7 +175,7 @@ pnpm turbo build
 pnpm turbo test
 ```
 
-Requires pnpm ≥ 9, Node.js ≥ 22.
+Requires pnpm ≥ 9, Node.js 22.13 or later. Some sandbox tests run only on Node 26.
 
 ## Testing the CLI locally with Claude Code
 
@@ -154,7 +223,7 @@ Rendering shells out to external tools, so a local (non-Docker) setup needs thes
 
 | Tool                      | Used for                    | Binary           |
 | ------------------------- | --------------------------- | ---------------- |
-| Node.js ≥ 22, pnpm ≥ 9    | build & run                 | `node`, `pnpm`   |
+| Node.js ≥ 22.13, pnpm ≥ 9 | build & run                 | `node`, `pnpm`   |
 | Tectonic                  | LaTeX to PDF                | `tectonic`       |
 | JRE (Java) + PlantUML jar | PlantUML diagrams           | `java`           |
 | Graphviz                  | PlantUML layout             | `dot`            |

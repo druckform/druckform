@@ -79,7 +79,14 @@ export interface DockerArgsSpec {
   image: string;
   /** Force a target platform (e.g. "linux/amd64"), from DRUCK_DOCKER_PLATFORM. */
   platform?: string;
+  /** The host's approvals file; mounted read-only when it exists. */
+  approvalsFile?: string;
+  /** Approved environment variable names; Docker copies their values from the host. */
+  envNames?: string[];
 }
+
+/** Where the CLI in the image (running as root) looks for approvals. */
+export const CONTAINER_APPROVALS_FILE = "/root/.druckform/approvals.yaml";
 
 export function buildDockerArgs(s: DockerArgsSpec): string[] {
   const args = ["run"];
@@ -94,6 +101,11 @@ export function buildDockerArgs(s: DockerArgsSpec): string[] {
   if (s.templatesDir) {
     args.push("-e", `DRUCKFORM_TEMPLATES_DIR=${path.resolve(s.cwd, s.templatesDir)}`);
   }
+  if (s.approvalsFile !== undefined && fs.existsSync(s.approvalsFile)) {
+    args.push("-v", `${s.approvalsFile}:${CONTAINER_APPROVALS_FILE}:ro`);
+  }
+  // A bare name: Docker takes the value from the host, and leaves an unset variable unset.
+  for (const name of s.envNames ?? []) args.push("-e", name);
   args.push(s.image, ...s.passthrough);
   return args;
 }

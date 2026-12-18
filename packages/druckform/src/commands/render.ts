@@ -22,6 +22,8 @@ import { tableFindings } from "../parse/table-findings.js";
 import { filterVisible, invalidAudienceDefaults } from "../parse/visibility.js";
 import { visibilityFindings } from "../parse/visibility-findings.js";
 import { findProjectFile } from "../project/project.js";
+import { ApprovalError, ensureProjectApproved, terminalAsker } from "../sandbox/approvals.js";
+import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   Finding,
   ParsedDocument,
@@ -253,129 +255,146 @@ export async function renderCommand(
     emit(errorContract(resolveErrorFinding(err), doc, profile));
     process.exit(1);
   }
-  const result = await resolveForDocument(doc, templateArg, catalog, stylePath);
-  if ("error" in result) {
-    emit(errorContract(result.error, doc, profile));
-    process.exit(1);
+  if (catalog.project) {
+    try {
+      await ensureProjectApproved(catalog.project, terminalAsker());
+    } catch (err) {
+      if (!(err instanceof ApprovalError)) throw err;
+      emit(errorContract(resolveErrorFinding(err), doc, profile));
+      process.exit(1);
+    }
   }
-  const { resolved, external } = result;
-  doc.findings.push(...resolved.warnings);
-  // An invalid audience in a component's defaults would leave its content visible.
-  const badDefaults = invalidAudienceDefaults(resolved.components);
-  if (badDefaults.length > 0) {
-    emit(
-      withWarnings(
-        {
-          schemaVersion: "1",
-          status: "error",
-          pdf: null,
-          error: { summary: badDefaults[0]?.message ?? "", findings: badDefaults },
-          profile,
-        },
-        doc,
-      ),
-    );
-    process.exit(1);
-  }
-  const settingsErrors = documentSettings(
-    applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
-  ).errors;
-  if (settingsErrors.length > 0) {
-    emit(
-      withWarnings(
-        {
-          schemaVersion: "1",
-          status: "error",
-          pdf: null,
-          error: {
-            summary: settingsErrors[0] ?? "",
-            findings: settingsErrors.map((message) => ({
-              severity: "error" as const,
-              component: "frontmatter",
-              message,
-            })),
+  // Each owner's code runs with the permissions it declares; the processes end with the command.
+  const sandbox = Sandbox.fromCatalog(catalog, "granted", projectFrom);
+  try {
+    const result = await resolveForDocument(doc, templateArg, catalog, sandbox, stylePath);
+    if ("error" in result) {
+      emit(errorContract(result.error, doc, profile));
+      process.exit(1);
+    }
+    const { resolved, external } = result;
+    doc.findings.push(...resolved.warnings);
+    // An invalid audience in a component's defaults would leave its content visible.
+    const badDefaults = invalidAudienceDefaults(resolved.components);
+    if (badDefaults.length > 0) {
+      emit(
+        withWarnings(
+          {
+            schemaVersion: "1",
+            status: "error",
+            pdf: null,
+            error: { summary: badDefaults[0]?.message ?? "", findings: badDefaults },
+            profile,
           },
-          profile,
-        },
-        doc,
-      ),
+          doc,
+        ),
+      );
+      process.exit(1);
+    }
+    const settingsErrors = documentSettings(
+      applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
+    ).errors;
+    if (settingsErrors.length > 0) {
+      emit(
+        withWarnings(
+          {
+            schemaVersion: "1",
+            status: "error",
+            pdf: null,
+            error: {
+              summary: settingsErrors[0] ?? "",
+              findings: settingsErrors.map((message) => ({
+                severity: "error" as const,
+                component: "frontmatter",
+                message,
+              })),
+            },
+            profile,
+          },
+          doc,
+        ),
+      );
+      process.exit(1);
+    }
+    const visibility: Visibility = { profile: profile.name, includeDrafts: profile.includeDrafts };
+    const visibleNodes = filterVisible(doc.nodes, visibility, resolved.components);
+    const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
+    const changelogIssues = changelogFindings({ ...doc, nodes: visibleNodes });
+    // Unknown `colors=` tokens are left to ctx.color, which fails the render with their name.
+    const chartIssues = chartFindings(
+      { ...doc, nodes: visibleNodes },
+      resolved.components,
+      applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
     );
-    process.exit(1);
-  }
-  const visibility: Visibility = { profile: profile.name, includeDrafts: profile.includeDrafts };
-  const visibleNodes = filterVisible(doc.nodes, visibility, resolved.components);
-  const nestedLandscape = landscapeFindings({ ...doc, nodes: visibleNodes });
-  const changelogIssues = changelogFindings({ ...doc, nodes: visibleNodes });
-  // Unknown `colors=` tokens are left to ctx.color, which fails the render with their name.
-  const chartIssues = chartFindings(
-    { ...doc, nodes: visibleNodes },
-    resolved.components,
-    applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
-  );
-  const codeIssues = codeFindings({ ...doc, nodes: visibleNodes }, resolved.components);
-  // Chart and code warnings travel with the document's other warnings in the render result.
-  doc.findings.push(...chartIssues.filter((x) => x.severity === "warning"));
-  doc.findings.push(...codeIssues.filter((x) => x.severity === "warning"));
-  const glossaryIssues = glossaryFindings(
-    { ...doc, nodes: visibleNodes },
-    visibility,
-    resolved.components,
-  );
-  const blocking = [
-    ...nestedLandscape,
-    ...changelogIssues.filter((x) => x.severity === "error"),
-    ...chartIssues.filter((x) => x.severity === "error"),
-    ...codeIssues.filter((x) => x.severity === "error"),
-    ...glossaryIssues.filter((x) => x.severity === "error"),
-    ...unknownComponentFindings(
-      visibleNodes,
-      { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
+    const codeIssues = codeFindings({ ...doc, nodes: visibleNodes }, resolved.components);
+    // Chart and code warnings travel with the document's other warnings in the render result.
+    doc.findings.push(...chartIssues.filter((x) => x.severity === "warning"));
+    doc.findings.push(...codeIssues.filter((x) => x.severity === "warning"));
+    const glossaryIssues = glossaryFindings(
+      { ...doc, nodes: visibleNodes },
       visibility,
-    ),
-  ];
-  if (blocking.length > 0) {
-    emit(
-      withWarnings(
-        {
-          schemaVersion: "1",
-          status: "error",
-          pdf: null,
-          error: { summary: blocking[0]?.message ?? "", findings: blocking },
-          profile,
-        },
-        doc,
-      ),
+      resolved.components,
     );
-    process.exit(1);
-  }
-  // Effective style = the template's, with the project's and then --style merged on top.
-  const styleConfig = mergeStyle(resolved.style, external.style);
+    const blocking = [
+      ...nestedLandscape,
+      ...changelogIssues.filter((x) => x.severity === "error"),
+      ...chartIssues.filter((x) => x.severity === "error"),
+      ...codeIssues.filter((x) => x.severity === "error"),
+      ...glossaryIssues.filter((x) => x.severity === "error"),
+      ...unknownComponentFindings(
+        visibleNodes,
+        { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
+        visibility,
+      ),
+    ];
+    if (blocking.length > 0) {
+      emit(
+        withWarnings(
+          {
+            schemaVersion: "1",
+            status: "error",
+            pdf: null,
+            error: { summary: blocking[0]?.message ?? "", findings: blocking },
+            profile,
+          },
+          doc,
+        ),
+      );
+      process.exit(1);
+    }
+    // Effective style = the template's, with the project's and then --style merged on top.
+    const styleConfig = mergeStyle(resolved.style, external.style);
 
-  const rendered = await renderToFile(
-    doc,
-    resolved,
-    styleConfig,
-    assetsDir,
-    outPdf,
-    external.themeDirs(assetsDir),
-    visibility,
-  );
-  // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
-  const gate = [
-    ...visibilityFindings(doc, profile, {
-      checkTodos: true,
-      severity: "warning",
-      components: resolved.components,
-    }),
-    ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
-    ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
-    ...changelogIssues.filter((x) => x.severity !== "error"),
-    ...glossaryIssues.filter((x) => x.severity !== "error"),
-  ];
-  const contract: RenderContract =
-    gate.length > 0 ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] } : rendered;
-  emit({ ...contract, profile });
-  if (contract.status === "error") process.exit(1);
+    const rendered = await renderToFile(
+      doc,
+      resolved,
+      styleConfig,
+      assetsDir,
+      outPdf,
+      external.themeDirs(assetsDir),
+      visibility,
+    );
+    // Open todos and client drafts are warnings here (errors in lint); the PDF is still produced.
+    const gate = [
+      ...visibilityFindings(doc, profile, {
+        checkTodos: true,
+        severity: "warning",
+        components: resolved.components,
+      }),
+      ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
+      ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
+      ...changelogIssues.filter((x) => x.severity !== "error"),
+      ...glossaryIssues.filter((x) => x.severity !== "error"),
+    ];
+    const contract: RenderContract =
+      gate.length > 0
+        ? { ...rendered, warnings: [...(rendered.warnings ?? []), ...gate] }
+        : rendered;
+    emit({ ...contract, profile });
+    if (contract.status === "error") process.exit(1);
+  } finally {
+    sandbox.close();
+  }
 }
 
 function errorContract(

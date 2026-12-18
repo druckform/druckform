@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildDockerArgs,
@@ -114,6 +117,38 @@ describe("buildDockerArgs", () => {
       image: "img",
     });
     expect(args).not.toContain("--platform");
+  });
+});
+
+describe("buildDockerArgs with approvals", () => {
+  const base = { passthrough: ["render"], cwd: "/w", mountDirs: ["/w"], image: "img" };
+  const target = "/root/.druckform/approvals.yaml";
+
+  it("mounts the approvals file read-only when it exists", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "approvals-"));
+    try {
+      const file = path.join(dir, "approvals.yaml");
+      fs.writeFileSync(file, "projects: {}\n");
+      const args = buildDockerArgs({ ...base, approvalsFile: file });
+      const i = args.indexOf(`${file}:${target}:ro`);
+      expect(i).toBeGreaterThan(0);
+      expect(args[i - 1]).toBe("-v");
+      expect(i).toBeLessThan(args.indexOf("img"));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("mounts no approvals file when it does not exist", () => {
+    const args = buildDockerArgs({ ...base, approvalsFile: "/nowhere/approvals.yaml" });
+    expect(args.join(" ")).not.toContain(target);
+  });
+
+  it("passes each approved env name as -e NAME, without its value", () => {
+    const args = buildDockerArgs({ ...base, envNames: ["API_KEY", "REGION"] });
+    const names = args.filter((_, i) => args[i - 1] === "-e");
+    expect(names).toEqual(["DRUCK_ENGINE=local", "API_KEY", "REGION"]);
+    expect(args.indexOf("REGION")).toBeLessThan(args.indexOf("img"));
   });
 });
 

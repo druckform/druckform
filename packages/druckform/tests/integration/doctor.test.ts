@@ -6,6 +6,10 @@ import { doctorCommand } from "../../src/commands/doctor.js";
 import type { Finding } from "../../src/sdk/types.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
+const nodeMajor = Number(process.versions.node.split(".")[0]);
+/** For tests with `@fixture/beta-kit`: a kit's code needs Node 26 (on older Node it is refused). */
+const itKitCode = it.runIf(nodeMajor >= 26);
+
 function capture(): { writes: string[]; exits: number[]; restore: () => void } {
   const writes: string[] = [];
   const exits: number[] = [];
@@ -341,7 +345,7 @@ describe("druck doctor: overrides", () => {
   const overrideFinding = (...kits: string[]) =>
     `overrides: { ${kits.map((k) => `"${k}": { finding: { source: f.yaml } }`).join(", ")} }\n`;
 
-  it("reports a kit override without a param of the original", async () => {
+  itKitCode("reports a kit override without a param of the original", async () => {
     writeTemplate(overrideFinding("@fixture/beta-kit"), {
       "f.yaml": finding("params: { id: { type: string, required: true } }\n"),
     });
@@ -356,7 +360,7 @@ describe("druck doctor: overrides", () => {
     expect(exits).toEqual([1]);
   });
 
-  it("accepts a compatible kit override", async () => {
+  itKitCode("accepts a compatible kit override", async () => {
     writeTemplate(overrideFinding("@fixture/beta-kit"), { "f.yaml": finding(PARAMS) });
     expect(await doctor()).toEqual({ findings: [], exits: [] });
   });
@@ -472,7 +476,7 @@ describe("druck doctor: overrides", () => {
     expect(exits).toEqual([1]);
   });
 
-  it("checks overrides of kits that define the same component", async () => {
+  itKitCode("checks overrides of kits that define the same component", async () => {
     writeKit(path.join(root, "kits"), "x", "@x/kit", {
       "components/finding.component.yaml": finding(`${PARAMS}form: leaf\n`),
     });
@@ -519,7 +523,7 @@ describe("druck doctor: overrides", () => {
     expect(findings[0]?.message).toContain("has no component 'nope'");
   });
 
-  it("reports a param type the document cannot use and lost content", async () => {
+  itKitCode("reports a param type the document cannot use and lost content", async () => {
     writeTemplate('overrides: { "@fixture/beta-kit": { finding: { source: f.ts } } }\n', {
       "f.ts": `import { z } from "zod";
 export const schema = z.object({ id: z.string(), title: z.coerce.number() });
@@ -534,7 +538,7 @@ export const render = () => "x";
     ]);
   });
 
-  it.each([
+  itKitCode.each([
     ["transform", "z.object({ id: z.string(), title: z.string() }).transform((v) => v)"],
     ["preprocess", "z.preprocess((v) => v, z.object({ id: z.string(), title: z.string() }))"],
   ])("handles a schema wrapped in %s on either side", async (_kind, schema) => {
@@ -638,7 +642,7 @@ export const render = () => "x";
     ]);
   });
 
-  it("reports one problem once when the first check gave the kit a prefix", async () => {
+  itKitCode("reports one problem once when the first check gave the kit a prefix", async () => {
     writeKit(path.join(root, "kits"), "x", "@x/kit", {
       "components/finding.component.yaml": finding(`${PARAMS}form: leaf\n`),
     });
@@ -661,7 +665,7 @@ export const render = () => "x";
     expect((await doctor("@x/kit")).findings).toHaveLength(1);
   });
 
-  it("accepts {{label}} in an override that leaves the type to the kit", async () => {
+  itKitCode("accepts {{label}} in an override that leaves the type to the kit", async () => {
     const label = finding(PARAMS).replace("{{children}}", "{{children}} {{label}}");
     writeTemplate(overrideFinding("@fixture/beta-kit"), { "f.yaml": label });
     expect((await doctor()).findings).toEqual([]);
