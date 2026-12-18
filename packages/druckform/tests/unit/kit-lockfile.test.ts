@@ -7,6 +7,7 @@ import {
   lockfileOf,
   lockMatches,
   readLockfile,
+  resolvedFileSource,
   writeLockfile,
 } from "../../src/kit/install/lockfile.js";
 import { parseKitSource } from "../../src/kit/install/sources.js";
@@ -92,26 +93,35 @@ describe("lockMatches", () => {
 
   it("npm: the locked version must satisfy the range", () => {
     const locked = { ...base, version: "1.2.3", resolved: "npm:k@1.2.3" };
-    expect(lockMatches(decl("k", "^1.2.0"), locked)).toBe(true);
-    expect(lockMatches(decl("k", "^1.2.0"), { ...locked, version: "2.0.0" })).toBe(false);
+    expect(lockMatches(decl("k", "^1.2.0"), locked, dir)).toBe(true);
+    expect(lockMatches(decl("k", "^1.2.0"), { ...locked, version: "2.0.0" }, dir)).toBe(false);
   });
 
   it("git: same url and ref", () => {
     const spec = "git+https://h.dev/r.git#v2";
     const locked = { ...base, resolved: "git+https://h.dev/r.git#abc123", ref: "v2" };
-    expect(lockMatches(decl("k", spec), locked)).toBe(true);
-    expect(lockMatches(decl("k", "git+https://h.dev/r.git#v3"), locked)).toBe(false);
-    expect(lockMatches(decl("k", "git+https://h.dev/other.git#v2"), locked)).toBe(false);
+    expect(lockMatches(decl("k", spec), locked, dir)).toBe(true);
+    expect(lockMatches(decl("k", "git+https://h.dev/r.git#v3"), locked, dir)).toBe(false);
+    expect(lockMatches(decl("k", "git+https://h.dev/other.git#v2"), locked, dir)).toBe(false);
   });
 
-  it("folder and tgz: same real path", () => {
-    const folder = path.join(dir, "kit");
-    fs.mkdirSync(folder);
-    const real = fs.realpathSync(folder);
-    const locked = { ...base, resolved: `file:${real}` };
-    expect(lockMatches(decl("k", `file:${folder}`), locked)).toBe(true);
+  it("folder: a lock in a/ with a kit beside it is relative and follows the folder", () => {
+    const a = path.join(dir, "a");
+    fs.mkdirSync(a);
+    const draft = path.join(dir, "draft");
+    fs.mkdirSync(draft);
+    const resolved = resolvedFileSource("folder", draft, a);
+    expect(resolved).toBe("file:../draft");
+    const file = path.join(a, "druckform.lock");
+    writeLockfile(file, new Map([["k", { ...base, resolved }]]));
+    expect(fs.readFileSync(file, "utf8")).toContain("resolved: file:../draft");
+    const locked = readLockfile(file).get("k") as LockedKit;
+    expect(locked.resolved).toBe("file:../draft");
+    expect(lockMatches(decl("k", `file:${draft}`), locked, a)).toBe(true);
     const moved = path.join(dir, "moved");
     fs.mkdirSync(moved);
-    expect(lockMatches(decl("k", `file:${moved}`), locked)).toBe(false);
+    expect(lockMatches(decl("k", `file:${moved}`), locked, a)).toBe(false);
+    fs.rmSync(draft, { recursive: true });
+    expect(lockMatches(decl("k", `file:${moved}`), locked, a)).toBe(false);
   });
 });

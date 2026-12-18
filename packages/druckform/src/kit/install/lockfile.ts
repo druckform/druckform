@@ -139,15 +139,31 @@ function realOr(p: string): string {
   }
 }
 
+/**
+ * The `resolved` text for a `.tgz` or folder kit: `file:` plus the path relative to the
+ * lockfile's folder, with `/` separators, so a committed lockfile works on every machine.
+ */
+export function resolvedFileSource(
+  _kind: "tgz" | "folder",
+  absPath: string,
+  lockDir: string,
+): string {
+  const rel = path.relative(realOr(path.resolve(lockDir)), realOr(path.resolve(absPath)));
+  return `file:${rel.split(path.sep).join("/")}`;
+}
+
 /** Whether a locked entry still answers a declaration, so `install` can use it as is. */
-export function lockMatches(decl: KitDeclaration, locked: LockedKit): boolean {
+export function lockMatches(decl: KitDeclaration, locked: LockedKit, lockDir: string): boolean {
   const s = decl.source;
   switch (s.kind) {
     case "npm":
       return locked.version !== undefined && satisfies(locked.version, s.range);
     case "git":
       return locked.resolved.startsWith(`git+${s.url}#`) && locked.ref === s.ref;
-    default:
-      return locked.resolved === `file:${realOr(s.path)}`;
+    default: {
+      if (!locked.resolved.startsWith("file:")) return false;
+      const lockedPath = path.resolve(lockDir, locked.resolved.slice("file:".length));
+      return realOr(lockedPath) === realOr(s.path);
+    }
   }
 }
