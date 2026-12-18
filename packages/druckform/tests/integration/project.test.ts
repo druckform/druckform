@@ -372,11 +372,11 @@ describe("the project in the output", () => {
 
 describe("errors", () => {
   it("an unknown key in druckform.yaml is one finding", async () => {
-    writeFiles(root, { "p/druckform.yaml": "kits: {}" });
+    writeFiles(root, { "p/druckform.yaml": "mounts: {}" });
     expect(await onlyError(writeDoc())).toEqual({
       severity: "error",
       component: "project",
-      message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style', 'permissions'.`,
+      message: `${projectFile()}: unknown key 'mounts'. Allowed: 'template', 'style', 'permissions', 'kits'.`,
     });
   });
 
@@ -534,12 +534,12 @@ describe("commands without a document", () => {
   });
 
   it("report an invalid druckform.yaml as one finding", async () => {
-    writeFiles(root, { "p/druckform.yaml": "kits: {}" });
+    writeFiles(root, { "p/druckform.yaml": "mounts: {}" });
     const expected = [
       {
         severity: "error",
         component: "project",
-        message: `${projectFile()}: unknown key 'kits'. Allowed: 'template', 'style', 'permissions'.`,
+        message: `${projectFile()}: unknown key 'mounts'. Allowed: 'template', 'style', 'permissions', 'kits'.`,
       },
     ];
     for (const command of [

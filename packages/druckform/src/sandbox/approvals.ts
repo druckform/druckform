@@ -1,8 +1,8 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { dump } from "js-yaml";
+import { druckformHome } from "../home.js";
 import { loadYaml } from "../parse/yaml.js";
 import type { Project } from "../project/project.js";
 import {
@@ -16,8 +16,10 @@ import {
 /** The approval is missing, refused, or the approvals file is unusable. */
 export class ApprovalError extends Error {}
 
-export function approvalsFile(home: string = os.homedir()): string {
-  return path.join(home, ".druckform", "approvals.yaml");
+/** With `home` (a user home folder, as tests pass), `<home>/.druckform/approvals.yaml`. */
+export function approvalsFile(home?: string): string {
+  if (home !== undefined) return path.join(home, ".druckform", "approvals.yaml");
+  return path.join(druckformHome(), "approvals.yaml");
 }
 
 function realKey(projectDir: string): string {

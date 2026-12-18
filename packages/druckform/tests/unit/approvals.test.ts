@@ -178,3 +178,14 @@ describe("terminalAsker", () => {
     expect(await answer).toBe(false);
   });
 });
+
+describe("approvalsFile without a home", () => {
+  it("lives in the druckform home", () => {
+    process.env.DRUCKFORM_HOME = "/tmp/dfh";
+    try {
+      expect(approvalsFile()).toBe(path.join("/tmp/dfh", "approvals.yaml"));
+    } finally {
+      Reflect.deleteProperty(process.env, "DRUCKFORM_HOME");
+    }
+  });
+});
