@@ -46,6 +46,8 @@ import { type EmitOpts, renderInline } from "./tokens-to-latex.js";
 interface ComposeResult {
   tex: string;
   sourceMap: SourceMap;
+  /** Every file and folder the LaTeX refers to, which Tectonic may read under containment. */
+  readable: Set<string>;
 }
 
 // Engine-core packages — always injected by the composer, never overrideable.
@@ -137,6 +139,7 @@ export function composeDocument(
 
   // Converted-SVG memo cache, shared across every component in this render.
   const svgCache = new Map<string, string>();
+  const readable = new Set<string>();
   const headings = buildHeadingIndex(doc.nodes, doc.files ?? [], doc.rootFile);
   /** A `resolveSection` for targets written in `file` (the root file when undefined). */
   function sectionResolver(file: string | undefined): (target: string) => string | undefined {
@@ -159,7 +162,12 @@ export function composeDocument(
         return `${entry.refType}:${sanitizeLabelId(id)}`;
       },
       refTypes: template.refTypes,
-      asset: createAssetResolver({ templateDir: entry.templateDir, workDir, cache: svgCache }),
+      asset: createAssetResolver({
+        templateDir: entry.templateDir,
+        workDir,
+        cache: svgCache,
+        readable,
+      }),
     };
   }
 
@@ -264,6 +272,7 @@ export function composeDocument(
         ctx: { ...shellCtx, resolveSection: sectionResolver(node.sourceFile) },
         ctxFor: (entry) => ctxFor(entry, node.sourceFile),
         assetsRoot,
+        readable,
         headingLabels: headings.labelsFor(node),
         resolve: (t: string) => headings.resolve(node.sourceFile ?? doc.rootFile, t),
         xrefPage: frontmatter["xref-page"] === "true",
@@ -415,6 +424,7 @@ export function composeDocument(
       ctx,
       ctxFor: (e) => ctxFor(e, block.sourceFile),
       assetsRoot,
+      readable,
       ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
       ...(rootDir ? { rootDir } : {}),
     };
@@ -456,5 +466,5 @@ export function composeDocument(
   const body = renderNodes(doc.nodes);
   const tex = full.replace(BODY_MARKER, body);
 
-  return { tex, sourceMap };
+  return { tex, sourceMap, readable };
 }

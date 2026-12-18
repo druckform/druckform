@@ -29,6 +29,8 @@ export interface EmitOpts {
   /** Context for one component (its own template folder and assets); `ctx` when absent. */
   ctxFor?: (entry: ResolvedComponentEntry) => RenderCtx;
   assetsRoot: string;
+  /** Collects the paths this text puts into the LaTeX, for the Tectonic sandbox. */
+  readable?: Set<string>;
   /** Absolute path of the file the text came from, when it is not the root. */
   sourceFile?: string;
   /** Directory of the root document; relative refs in other files rebase onto it. */
@@ -425,6 +427,7 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         let src = ref;
         try {
           src = resolveAssetPath(opts.assetsRoot, ref);
+          opts.readable?.add(src);
         } catch {
           src = ref;
         }

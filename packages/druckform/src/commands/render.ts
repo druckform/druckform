@@ -110,8 +110,9 @@ async function renderToFileInner(
     }
     let tex: string;
     let sourceMap: import("../sdk/types.js").SourceMap;
+    let readable: Set<string>;
     try {
-      ({ tex, sourceMap } = composeDocument(
+      ({ tex, sourceMap, readable } = composeDocument(
         visibleDoc,
         resolved,
         styleConfig,
@@ -140,7 +141,7 @@ async function renderToFileInner(
     fs.writeFileSync(texPath, tex, "utf8");
     let tectonic: ReturnType<typeof runTectonic>;
     try {
-      tectonic = runTectonic(texPath, outPdf, doc.rootFile);
+      tectonic = runTectonic(texPath, outPdf, doc.rootFile, [...readable]);
     } catch (err) {
       if (
         !(
