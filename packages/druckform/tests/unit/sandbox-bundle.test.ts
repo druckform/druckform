@@ -79,4 +79,20 @@ export const used = [escapeTeX, fs, x];`,
     expect(err).toBeInstanceOf(BundleError);
     expect(err.message).toContain("left-pad");
   });
+
+  it("rejects an entry file that is a symlink leaving the limit", async () => {
+    const target = write("outside.ts", "export const o = 1;");
+    const link = path.join(limit, "components", "entry.ts");
+    fs.symlinkSync(target, link);
+    const err = await bundleRestricted(link, limit).catch((e) => e);
+    expect(err).toBeInstanceOf(BundleError);
+    expect(err.message).toContain(limit);
+  });
+
+  it("rejects an entry file outside the limit", async () => {
+    const src = write("outside.ts", "export const o = 1;");
+    const err = await bundleRestricted(src, limit).catch((e) => e);
+    expect(err).toBeInstanceOf(BundleError);
+    expect(err.message).toContain(limit);
+  });
 });

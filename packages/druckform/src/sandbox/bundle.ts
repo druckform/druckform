@@ -37,6 +37,17 @@ function isInside(file: string, dir: string): boolean {
  */
 export async function bundleRestricted(sourcePath: string, limitDir: string): Promise<string> {
   const realLimit = fs.realpathSync(limitDir);
+  let realEntry: string;
+  try {
+    realEntry = fs.realpathSync(path.resolve(sourcePath));
+  } catch {
+    throw new BundleError(`Cannot read component file ${sourcePath}`);
+  }
+  if (!isInside(realEntry, realLimit)) {
+    throw new BundleError(
+      `Component file "${sourcePath}" is not inside ${realLimit}; kit and project code may only come from that folder`,
+    );
+  }
   // Files that belong to druckform / zod; their own imports resolve normally.
   const trusted = new Set<string>();
 
