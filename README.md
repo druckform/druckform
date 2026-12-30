@@ -197,8 +197,10 @@ that image, so they do not download packages; if it is missing, the render still
 note, and downloads them. Without Docker, `kit add` says so and carries on; run `druck kit install`
 once Docker runs. `druck doctor` notes a missing image.
 
-**Housekeeping.** `druck kit prune [--dry-run]` removes cached kit copies that no lockfile you
-have used refers to any more. druckform remembers those lockfiles in `~/.druckform/lockfiles.yaml`.
+**Housekeeping.** `druck kit prune [--dry-run]` removes cached kit copies and prepared
+`druckform-latex` Docker images that no lockfile you have used needs any more, including leftover
+probe images and images built for another druckform base. druckform remembers those lockfiles in
+`~/.druckform/lockfiles.yaml`. `--dry-run` lists the folders and images without removing them.
 
 **Writing a kit.** `druck kit new <name> [--dir <folder>] [--skill]` creates a kit, `druck kit check`
 checks it and renders its `example.md`, and `druck kit pack` makes the file you publish or hand
