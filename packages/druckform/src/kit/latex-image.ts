@@ -68,7 +68,9 @@ export type PrepareOutcome =
   | { kind: "no-docker" }
   | { kind: "no-base"; base: string }
   /** No package loaded; nothing was built. */
-  | { kind: "failed"; failed: string[] };
+  | { kind: "failed"; failed: string[] }
+  /** The packages that loaded failed to build together; `failed` holds those that failed alone. */
+  | { kind: "build-failed"; failed: string[] };
 
 interface LatexOpts {
   env: NodeJS.ProcessEnv;
@@ -152,7 +154,8 @@ export function prepareLatexImage(kits: KitEntry[], opts: LatexOpts): PrepareOut
   }
   if (probes.length > 0) run("docker", ["image", "rm", ...probes]);
 
-  if (loaded.length === 0 || !build(loaded)) return { kind: "failed", failed: packages };
+  if (loaded.length === 0) return { kind: "failed", failed: packages };
+  if (!build(loaded)) return { kind: "build-failed", failed };
   return { kind: "built", image, failed };
 }
 

@@ -132,8 +132,9 @@ describe("prepareLatexImage", () => {
   });
 
   it("reports no-docker when docker info fails", () => {
-    const { run } = fakeRunner(() => FAIL);
+    const { run, calls } = fakeRunner(() => FAIL);
     expect(prepareLatexImage(kits, { env: env(), run })).toEqual({ kind: "no-docker" });
+    expect(calls).toHaveLength(1);
   });
 
   it("reports no-docker when docker is not installed", () => {
@@ -226,6 +227,31 @@ describe("prepareLatexImage", () => {
       .flatMap((c) => c.args.slice(2));
     expect(removed).toEqual([tagOf(probes[1] as Call), tagOf(probes[2] as Call)]);
     for (const b of builds) expect(fs.existsSync(b.args.at(-1) ?? "")).toBe(false);
+  });
+
+  it("reports build-failed when the packages load alone but not together", () => {
+    const { run, calls } = fakeRunner(
+      dockerAnswer((c) => (tagOf(c).startsWith("druckform-latex-probe:") ? OK : FAIL)),
+    );
+    expect(prepareLatexImage(kits, { env: env(), run })).toEqual({
+      kind: "build-failed",
+      failed: [],
+    });
+    expect(calls.filter((c) => c.args[0] === "build")).toHaveLength(4);
+  });
+
+  it("reports build-failed with only the packages whose own probe failed", () => {
+    const threeKits = [kit("@x/a-kit", ["tikz", "badpkg", "siunitx"])];
+    const { run } = fakeRunner(
+      dockerAnswer((c) => {
+        const probe = tagOf(c).startsWith("druckform-latex-probe:");
+        return probe && !(c.context?.["warm.tex"] ?? "").includes("{badpkg}") ? OK : FAIL;
+      }),
+    );
+    expect(prepareLatexImage(threeKits, { env: env(), run })).toEqual({
+      kind: "build-failed",
+      failed: ["badpkg"],
+    });
   });
 
   it("builds nothing and reports failed when no package loads", () => {
