@@ -1509,6 +1509,7 @@ A kit is installed from npm, from a git repository, from a packed `.tgz` file or
 - `name`: the name projects list the kit under in `kits:`. It must match, or `add` and `install` fail naming both names.
 - `version`: a semver version. npm kits are pinned by it; for git kits the commit counts.
 - `druckform.versions`: the druckform versions the kit supports, as `<major>.<minor>`. A kit without it can't be added. Below druckform 1.0, a druckform version that is not listed is an error. From 1.0, a missing minor is a warning and a missing major is an error. Add a version once you have tested the kit with it.
+- `druckform.latex`: the LaTeX packages the kit's components load, a list of names (`^[A-Za-z0-9][A-Za-z0-9-]*$`). Optional. See below.
 - `druckform.permissions`: what the kit's code components may do ([§4.7](#47-permissions-what-component-code-may-do)). Leave it out when they need nothing. Each user approves the list once per kit and origin; a new version that asks for more asks again, one that asks for the same or less doesn't.
 
 **Libraries.** A code component may import npm packages, but only ones that lie inside the kit, in its own `node_modules`. A package found anywhere else fails at `add` with: ``Kit '<name>': <component file> imports '<package>', which is not in the kit. Add it to "dependencies" and "bundleDependencies" in the kit's package.json, then pack or publish the kit again.``
@@ -1523,6 +1524,16 @@ A kit is installed from npm, from a git repository, from a packed `.tgz` file or
   ```
 
 - git kits: druckform takes the files of the commit and runs no install, so commit `node_modules` with the libraries the components need, or bundle each component with its libraries into the component's own file before you commit (for example with esbuild).
+
+**LaTeX packages.** List each package a component loads with `\usepackage` in `druckform.latex`, for example `"latex": ["lipsum"]`. `druck kit add`, `install` and `update` prepare a local Docker image `druckform-latex:<hash>` with those packages (and warm the local Tectonic cache), so renders in Docker do not download them. `druck kit check` reports a component that loads a package the kit does not list: `Component '<x>' loads LaTeX package '<p>', which the kit does not list in druckform.latex.`
+
+**Author workflow.**
+
+1. `druck kit new @acme/legal-kit` creates the folder: `package.json` (with `"permissions": {}`), `kit.yaml`, a template, a component, `example.md` and a README. A kit with one template addresses it by the kit's name. `--dir` picks the folder, `--skill` puts the kit in `kit/` and adds `skill/SKILL.md`, `--json` prints the result.
+2. `druck kit check [folder]` runs the same checks as `kit add` and renders `example.md` in a throwaway home that approves exactly the permissions the kit declares. It exits 1 on errors; `--json` gives a machine-readable report.
+3. `druck kit pack [folder] [--out <file>]` copies the production dependencies into the kit, writes `bundleDependencies`, checks the kit again and writes the `.tgz`. Publish that file with `npm publish <file>.tgz`, or hand it out. Dependencies that are linked from outside the kit, such as npm `file:` links or pnpm workspaces, are refused; the message says `publish with druck kit pack, or add it to bundleDependencies`.
+
+**Shipping a kit with a skill.** `druck kit pack --skill <dir>` writes `<dir>/kit.tgz`. The skill's `SKILL.md` tells the agent to run `druck kit add -g file:<skill folder>/kit.tgz` before it renders, which installs the kit into the user's own list and updates it when the skill carries a newer one. In a project that does not list the kit, the agent also runs `druck kit add user:<name>`. The user approves the kit's permissions as for any other kit.
 
 **Links.** A symlink inside the kit must point to a file or folder inside the kit; one that leads outside is an error at `add` and, for folder kits, at every render. npm, pnpm and git put such inner links into `node_modules`, which is fine. `node_modules/.bin` is skipped.
 

@@ -463,7 +463,7 @@ Credentials are recoverable by anyone with read access.
 |-----|------------|------------|
 | `@druckform/consulting-kit` | `consulting` | `finding`, `impact`, `evidence`, `recommendation`, `findings-summary`, `exec-summary`, `appendix` |
 
-Other kits are installed with `druck kit add`; see the [README](../README.md#installing-kits).
+Other kits are installed with `druck kit add` and kept current with `druck kit outdated` and `druck kit update`; see the [README](../README.md#installing-kits). A kit you installed for yourself (`druck kit add -g …`) can be used in a project with `druck kit add user:<name>`.
 
 - `use:` takes a name or a list of names, short (`consulting`) or full. Put a full name in quotes, because YAML doesn't allow a plain value to start with `@`: `use: ["@druckform/consulting-kit"]`.
 - `use` is a reserved frontmatter key in every template. Don't use it for a field of your own; a template that declares one is an error.
