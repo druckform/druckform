@@ -64,7 +64,7 @@ export interface KitAddOptions {
 }
 
 /** The kit list a command works on: the project's `druckform.yaml`, or `<home>/kits.yaml`. */
-interface Target {
+export interface Target {
   listFile: string;
   lockFile: string;
   lockDir: string;
@@ -80,7 +80,7 @@ interface Target {
   npmrcDir?: string;
 }
 
-function targetOf(global: boolean, cwd: string): Target {
+export function targetOf(global: boolean, cwd: string): Target {
   const start = path.resolve(cwd);
   const projectFile = findProjectFile(start);
   const fromList = (listFile: string, declared: KitDeclaration[], userWide: boolean): Target => {

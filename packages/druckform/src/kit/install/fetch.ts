@@ -55,9 +55,12 @@ export interface FetchOptions {
 }
 
 export class FetchError extends Error {
-  constructor(message: string) {
+  /** The failing tool's own error text (its stderr), when a tool run failed. */
+  readonly detail: string | undefined;
+  constructor(message: string, detail?: string) {
     super(message);
     this.name = "FetchError";
+    this.detail = detail;
   }
 }
 
@@ -162,7 +165,8 @@ async function exec(
     if ((err as NodeJS.ErrnoException).code === "ENOENT" && fs.existsSync(cwd)) {
       throw new FetchError(MISSING_TOOL[tool]);
     }
-    throw new FetchError(`Kit '${label}': ${what} failed: ${errorText(err)}`);
+    const detail = errorText(err);
+    throw new FetchError(`Kit '${label}': ${what} failed: ${detail}`, detail);
   }
 }
 
@@ -351,6 +355,59 @@ function parsePack(stdout: string): { filename?: string; name?: string; version?
   return {};
 }
 
+/** The versions of an npm package and its `latest` dist-tag. */
+export interface NpmVersions {
+  versions: string[];
+  latest?: string;
+}
+
+/** Reads the output of `npm view <name> versions dist-tags --json`. */
+export function parseNpmView(stdout: string): NpmVersions {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout.trim());
+  } catch {
+    return { versions: [] };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { versions: [] };
+  }
+  const o = parsed as Record<string, unknown>;
+  // npm prints a lone version as a text, several as a list.
+  const raw = Array.isArray(o.versions) ? o.versions : [o.versions];
+  const versions = raw.filter((v): v is string => typeof v === "string");
+  const tags = o["dist-tags"];
+  const latest =
+    tags !== null && typeof tags === "object"
+      ? (tags as Record<string, unknown>).latest
+      : undefined;
+  return { versions, ...(typeof latest === "string" ? { latest } : {}) };
+}
+
+/**
+ * The versions of `name` on its registry (`registry`, else the one `.npmrc` gives), through
+ * `npm view` from an empty temp folder with an explicit registry, as `fetchKit` reaches npm.
+ */
+export async function npmVersions(
+  name: string,
+  opts: Pick<FetchOptions, "cwd" | "npmrcDir" | "tmpRoot" | "onNpm"> & { registry?: string },
+): Promise<NpmVersions> {
+  checkNpmName(name);
+  const tmp = makeTemp(opts.tmpRoot);
+  try {
+    const registry =
+      opts.registry !== undefined ? withSlash(opts.registry) : await npmRegistry(name, opts, tmp);
+    const out = await npmIn(tmp, opts)(
+      ["view", name, "versions", "dist-tags", "--json", ...registryArgs(name, registry)],
+      name,
+      `looking up the versions of '${name}' in ${registry}`,
+    );
+    return parseNpmView(out);
+  } finally {
+    removeTemp(tmp);
+  }
+}
+
 async function fetchNpm(
   name: string,
   range: string,
@@ -444,6 +501,24 @@ function checkGitSource(label: string, url: string, ref: string): void {
   if (url.startsWith("-") || ref.startsWith("-")) {
     throw new FetchError(`Kit '${label}': 'git+${url}#${ref}' is not a valid git source.`);
   }
+}
+
+/** Every tag and branch of a git repository, as `git ls-remote --tags --heads` prints them. */
+export async function lsRemoteRefs(
+  label: string,
+  url: string,
+  ref: string,
+  cwd: string,
+): Promise<string> {
+  checkGitSource(label, url, ref);
+  return exec(
+    "git",
+    ["ls-remote", "--tags", "--heads", "--", url],
+    cwd,
+    label,
+    `listing the tags and branches of ${url}`,
+    await gitEnvFor(cwd),
+  );
 }
 
 /**

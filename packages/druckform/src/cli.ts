@@ -14,6 +14,7 @@ import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
 import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
+import { kitOutdated } from "./kit/install/update.js";
 
 /** `--use` for commands without a document. Given more than once, the lists are joined. */
 const USE_OPTION = {
@@ -109,6 +110,21 @@ yargs(hideBin(process.argv))
           }),
         async (argv) => {
           process.exitCode = await kitInstall({ global: argv.global, cwd: process.cwd() });
+        },
+      )
+      .command(
+        "outdated",
+        "Show which kits have newer versions, tags or commits",
+        (outdated) =>
+          outdated
+            .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL })
+            .option("json", { type: "boolean", default: false }),
+        async (argv) => {
+          process.exitCode = await kitOutdated({
+            global: argv.global,
+            cwd: process.cwd(),
+            json: argv.json,
+          });
         },
       )
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
