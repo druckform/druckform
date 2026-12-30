@@ -13,6 +13,7 @@ import { newComponent, newTemplate } from "./commands/scaffold.js";
 import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
+import { kitCheckCommand } from "./kit/author/check.js";
 import { kitNew } from "./kit/author/new.js";
 import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
 import { kitOutdated, kitUpdate } from "./kit/install/update.js";
@@ -170,6 +171,17 @@ yargs(hideBin(process.argv))
             console.error(err instanceof Error ? err.message : String(err));
             process.exit(1);
           }
+        },
+      )
+      .command(
+        "check [folder]",
+        "Check a kit folder before you publish it, and render its example",
+        (check) =>
+          check
+            .positional("folder", { type: "string", describe: "The kit folder (default: here)" })
+            .option("json", { type: "boolean", default: false }),
+        async (argv) => {
+          process.exitCode = await kitCheckCommand(argv.folder ?? process.cwd(), argv.json);
         },
       )
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
