@@ -7,11 +7,25 @@ import { kitCheck, kitCheckCommand, type RenderContext } from "../../src/kit/aut
 import { kitNew } from "../../src/kit/author/new.js";
 import { kitApprovalKey } from "../../src/sandbox/approvals.js";
 
+// Lets a test make the template loading of the LaTeX check throw; otherwise the real loader.
+const failTemplates = vi.hoisted(() => ({ on: false }));
+vi.mock("../../src/template/loader.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/template/loader.js")>();
+  return {
+    ...real,
+    loadAllTemplates: (...args: Parameters<typeof real.loadAllTemplates>) => {
+      if (failTemplates.on) throw new Error("templates could not be loaded");
+      return real.loadAllTemplates(...args);
+    },
+  };
+});
+
 let tmp: string;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "kit-author-check-"));
 });
 afterEach(() => {
+  failTemplates.on = false;
   vi.restoreAllMocks();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -185,6 +199,21 @@ describe("kitCheck", () => {
     expect(result.warnings).toEqual([
       "The example was not rendered: 'docker' not found — install Docker, or set DRUCK_ENGINE=local and install the render tools.",
     ]);
+  });
+
+  it("reports a kit folder with an invalid package.json as an error", async () => {
+    const dir = newKit();
+    fs.writeFileSync(path.join(dir, "package.json"), "{ not json");
+    const report = await kitCheck({ dir, noRender: true });
+    expect(report.errors).not.toEqual([]);
+  });
+
+  it("reports a failure to set up the LaTeX check as an error", async () => {
+    const dir = newKit();
+    preambleComponent(dir, "xcolor");
+    failTemplates.on = true;
+    const report = await kitCheck({ dir, noRender: true });
+    expect(report.errors).toEqual(["templates could not be loaded"]);
   });
 
   it("skips the render without example.md", async () => {

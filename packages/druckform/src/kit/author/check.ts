@@ -248,7 +248,13 @@ export async function kitCheck(opts: {
   }
   report.warnings.push(...unbundledWarnings(dir));
   if (check === undefined) return report;
-  report.warnings.push(...(await latexWarnings(dir, check)));
+  try {
+    report.warnings.push(...(await latexWarnings(dir, check)));
+  } catch (err) {
+    // Loading the kit and its templates, or starting the sandbox, failed.
+    report.errors.push(message(err));
+    return report;
+  }
   if (!opts.noRender && fs.existsSync(path.join(dir, "example.md"))) {
     report.rendered = await renderExample(dir, check, opts.render ?? defaultRender, report);
   }
