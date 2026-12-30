@@ -88,6 +88,32 @@ describe("lockfile", () => {
   });
 });
 
+describe("user references", () => {
+  it("a user entry is written as only 'resolved: user' and reads back", () => {
+    const file = path.join(dir, "druckform.lock");
+    writeLockfile(
+      file,
+      new Map([
+        ["@acme/x-kit", { name: "@acme/x-kit", resolved: "user", permissions: NO_PERMISSIONS }],
+      ]),
+    );
+    expect(fs.readFileSync(file, "utf8")).toBe(
+      "lockfileVersion: 1\nkits:\n  '@acme/x-kit':\n    resolved: user\n",
+    );
+    expect(readLockfile(file).get("@acme/x-kit")).toEqual({
+      name: "@acme/x-kit",
+      resolved: "user",
+      permissions: NO_PERMISSIONS,
+    });
+  });
+
+  it("matches a user declaration only with resolved: user", () => {
+    const locked: LockedKit = { name: "k", resolved: "user", permissions: NO_PERMISSIONS };
+    expect(lockMatches(decl("k", "user"), locked, dir)).toBe(true);
+    expect(lockMatches(decl("k", "user"), { ...locked, resolved: "file:x.tgz" }, dir)).toBe(false);
+  });
+});
+
 describe("lockMatches", () => {
   const base: LockedKit = { name: "k", resolved: "", permissions: NO_PERMISSIONS };
 

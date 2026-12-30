@@ -8,11 +8,15 @@ vi.mock("../../src/latex/tectonic.js", () => ({
   runTectonic: vi.fn(() => ({ ok: true, log: "" })),
 }));
 
+import { c as createTar } from "tar";
 import { componentsCommand } from "../../src/commands/components.js";
 import { renderCommand } from "../../src/commands/render.js";
 import { integrityOf } from "../../src/kit/install/cache.js";
-import { localKitWarning } from "../../src/kit/install/installed.js";
+import { kitAdd } from "../../src/kit/install/commands.js";
+import { installedKits, localKitWarning } from "../../src/kit/install/installed.js";
 import { findKit } from "../../src/kit/loader.js";
+import { loadProject } from "../../src/project/project.js";
+import type { Asker } from "../../src/sandbox/approvals.js";
 import { ownerOf } from "../../src/sandbox/owners.js";
 import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import type { ComponentsContract, RenderContract } from "../../src/sdk/types.js";
@@ -316,5 +320,70 @@ describe("the local warning", () => {
       "The installed kit '@druckform/consulting-kit' replaces the kit bundled with druckform.",
     );
     expect(messages.filter((m) => LOCAL.test(m))).toHaveLength(1);
+  });
+});
+
+describe("kits a project takes from the user-wide list", () => {
+  const NOT_A_TERMINAL: Asker = {
+    interactive: false,
+    ask: () => Promise.reject(new Error("must not ask")),
+  };
+  const missing = (source: string) =>
+    `The project uses '${BOX}' from your own kits, but it is not installed. Install it with druck kit add -g ${source}, or through the skill that provides it.`;
+
+  /** Packs the box kit outside the project and adds it to the user-wide list. */
+  async function addUserWide(): Promise<string> {
+    const stage = path.join(root, "stage-user");
+    writeFiles(path.join(stage, "package"), {
+      "package.json": kitPackageJson(BOX),
+      ...BOX_FILES,
+    });
+    const tgz = path.join(root, "skill", "box.tgz");
+    fs.mkdirSync(path.dirname(tgz), { recursive: true });
+    createTar({ gzip: true, file: tgz, cwd: stage, sync: true, portable: true }, ["package"]);
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    expect(await kitAdd(tgz, { global: true, cwd: proj, asker: NOT_A_TERMINAL })).toBe(0);
+    vi.restoreAllMocks();
+    return tgz;
+  }
+
+  function referenceInProject(value: string): void {
+    fs.writeFileSync(
+      path.join(proj, "druckform.yaml"),
+      `template: base\nkits:\n  "${BOX}": ${value}\n`,
+    );
+    fs.writeFileSync(
+      path.join(proj, "druckform.lock"),
+      `lockfileVersion: 1\nkits:\n  "${BOX}":\n    resolved: user\n`,
+    );
+  }
+
+  const project = () => loadProject(path.join(proj, "druckform.yaml"));
+
+  it("loads the user-wide kit with the project's alias", async () => {
+    const tgz = await addUserWide();
+    referenceInProject("{ source: user, alias: brand }");
+    const userWide = installedKits(undefined).kits.find((k) => k.name === BOX);
+    const kit = installedKits(project()).kits.find((k) => k.name === BOX);
+    expect(kit?.install?.source).toBe("user");
+    expect(kit?.install?.origin).toBe(`file:${fs.realpathSync(tgz)}`);
+    expect(kit?.install?.alias).toBe("brand");
+    expect(kit?.dir).toBe(userWide?.dir);
+    expect(kit?.dir.startsWith(path.join(root, "home", "kits"))).toBe(true);
+    const { out, code } = await components("brand");
+    expect(code).toBe(0);
+    expect(out.components.find((c) => c.name === "box")?.kit).toBe(BOX);
+  });
+
+  it("is not installed when the user-wide list does not have it", () => {
+    referenceInProject("user");
+    expect(() => installedKits(project())).toThrow(missing(BOX));
+  });
+
+  it("is not installed when the user-wide lockfile is gone, naming the user-wide source", async () => {
+    const tgz = await addUserWide();
+    referenceInProject("user");
+    fs.rmSync(path.join(root, "home", "kits.lock"));
+    expect(() => installedKits(project())).toThrow(missing(`file:${tgz}`));
   });
 });

@@ -22,7 +22,11 @@ export function kitListCommand(
 ): void {
   let catalog: Catalog;
   try {
-    catalog = loadCatalog({ ...options, projectFrom: options.cwd ?? process.cwd() });
+    catalog = loadCatalog({
+      ...options,
+      projectFrom: options.cwd ?? process.cwd(),
+      noteMissingUserKits: true,
+    });
   } catch (err) {
     const finding = resolveErrorFinding(err);
     if (json) {
@@ -50,10 +54,14 @@ export function kitListCommand(
         templates: [...kit.templates.keys()].sort(),
         source: kit.install ? (kit.install.spec ?? kit.install.source) : "bundled",
         version: kit.version ?? null,
-        cachedAt: kit.install && kit.install.source !== "folder" ? kit.dir : null,
+        cachedAt:
+          kit.install && (kit.install.user?.source ?? kit.install.source) !== "folder"
+            ? kit.dir
+            : null,
         permissions: kit.permissions,
         approved: approvedNow(kit),
       })),
+    ...(catalog.notes !== undefined ? { notes: catalog.notes } : {}),
   };
 
   if (json) {
@@ -76,4 +84,5 @@ export function kitListCommand(
       console.log(`    ${kit.source}, ${version}${where}; ${permissions}`);
     }
   }
+  if (!json) for (const note of contract.notes ?? []) console.error(note);
 }

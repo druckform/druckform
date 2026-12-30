@@ -5,7 +5,9 @@ export type KitSource =
   | { kind: "npm"; range: string }
   | { kind: "git"; url: string; ref: string }
   | { kind: "tgz"; path: string }
-  | { kind: "folder"; path: string };
+  | { kind: "folder"; path: string }
+  /** A project's reference to the kit of this name in the user-wide list. */
+  | { kind: "user" };
 
 export interface KitDeclaration {
   name: string;
@@ -183,6 +185,7 @@ function parseFile(spec: string, baseDir: string): KitSource {
 /** Reads a source as written in `kits:`; relative `file:` paths resolve against `baseDir`. */
 export function parseKitSource(spec: string, baseDir: string): KitSource {
   const text = spec.trim();
+  if (text === "user") return { kind: "user" };
   if (text.startsWith("git+")) return parseGit(text);
   if (text.startsWith("file:")) return parseFile(text, baseDir);
   if (!isValidRange(text)) {
@@ -193,13 +196,26 @@ export function parseKitSource(spec: string, baseDir: string): KitSource {
   return { kind: "npm", range: text };
 }
 
+/** A bare package name, scoped or not. */
+const PACKAGE_NAME = /^(@[^/@\s]+\/[^/@\s]+|[^/@\s]+)$/;
+
 /**
  * The argument of `druck kit add`. A bare package name or `name@range` is from npm (a bare
  * name gets the range `*`, which the caller narrows once it knows the latest version);
- * everything else is a source whose name is read from the kit later.
+ * `user:<name>` references the user-wide kit of that name; everything else is a source whose
+ * name is read from the kit later.
  */
 export function parseAddSpec(arg: string, baseDir: string): { name?: string; source: KitSource } {
   const text = arg.trim();
+  if (text.startsWith("user:")) {
+    const name = text.slice("user:".length);
+    if (!PACKAGE_NAME.test(name)) {
+      throw new Error(
+        `'${arg}' needs a package name after 'user:', for example 'user:@acme/x-kit'.`,
+      );
+    }
+    return { name, source: { kind: "user" } };
+  }
   if (text.startsWith("git+") || text.startsWith("file:")) {
     return { source: parseKitSource(text, baseDir) };
   }

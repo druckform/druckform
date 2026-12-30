@@ -73,7 +73,8 @@ yargs(hideBin(process.argv))
             .positional("spec", {
               type: "string",
               demandOption: true,
-              describe: "npm name[@range], git+<url>#<tag>, a .tgz file or a folder",
+              describe:
+                "npm name[@range], git+<url>#<tag>, a .tgz file, a folder, or user:<name> for a kit of your user-wide list",
             })
             .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL })
             .option("alias", { type: "string", describe: "A short name for use: and template:" }),

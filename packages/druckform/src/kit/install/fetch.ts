@@ -93,6 +93,8 @@ function describeSource(source: KitSource): string {
       return source.range;
     case "git":
       return `git+${source.url}#${source.ref}`;
+    case "user":
+      return "user";
     default:
       return `file:${source.path}`;
   }
@@ -595,6 +597,8 @@ export async function fetchKit(
   opts: FetchOptions,
 ): Promise<Fetched> {
   const label = name ?? describeSource(source);
+  // A reference to the user-wide list is loaded from there, never fetched.
+  if (source.kind === "user") throw new FetchError(`Kit '${label}' comes from your own kits.`);
   if (source.kind === "folder") return fetchFolder(label, source.path);
   if (name?.startsWith("-")) throw new FetchError(`'${name}' is not a valid kit name.`);
   if (source.kind === "git") checkGitSource(label, source.url, source.ref);

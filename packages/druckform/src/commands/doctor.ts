@@ -411,7 +411,7 @@ interface Context {
 /** Doctor needs no approval: the project's code runs without permissions. */
 function loadContext(opts: DoctorOptions): Context {
   const projectFrom = opts.cwd ?? process.cwd();
-  const catalog = loadCatalog({ ...opts, projectFrom });
+  const catalog = loadCatalog({ ...opts, projectFrom, noteMissingUserKits: true });
   const { style } = loadExternalStyle(undefined, catalog.project);
   const sandbox = Sandbox.fromCatalog(catalog, "none", projectFrom);
   return { catalog, ...(style ? { externalStyle: style } : {}), sandbox };
@@ -547,7 +547,11 @@ export async function doctorCommand(
     context.sandbox.close();
   }
   const approval = approvalFindings(context.catalog.project, [...context.catalog.kits.values()]);
-  report(template, json, [...findings, ...approval.problems], approval.notes);
+  // A user-wide kit the project uses but this user has not installed: each user installs it.
+  const missing = (context.catalog.notes ?? []).map(
+    (message): Finding => ({ severity: "warning", component: "kit", message }),
+  );
+  report(template, json, [...findings, ...approval.problems], [...missing, ...approval.notes]);
 }
 
 /**

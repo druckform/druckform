@@ -32,11 +32,17 @@ export interface KitEntry {
   templates: Map<string, TemplateEntry>;
   /** Set for a kit installed from a project's or the user-wide list; absent for bundled kits. */
   install?: {
-    /** What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`. */
+    /**
+     * What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`; for a
+     * `user` reference, the user-wide kit's.
+     */
     origin: string;
+    /** `user` for a project's reference to the user-wide list; `user` then says the rest. */
     source: KitSource["kind"];
     /** The source as the list writes it. */
     spec?: string;
+    /** For a `user` reference: the source kind and text the user-wide list gives. */
+    user?: { source: Exclude<KitSource["kind"], "user">; spec: string };
     /** The short name the list gives the kit for `use:`. */
     alias?: string;
     /** Whether the kit has a code component, in a folder or named by a `source:`. */

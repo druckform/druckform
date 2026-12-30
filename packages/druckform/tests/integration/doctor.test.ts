@@ -32,6 +32,30 @@ function capture(): { writes: string[]; exits: number[]; restore: () => void } {
 }
 
 describe("druck doctor", () => {
+  it("notes a user-wide kit the project uses that is not installed instead of failing", async () => {
+    const proj = fs.mkdtempSync(path.join(os.tmpdir(), "doctor-user-kit-"));
+    try {
+      fs.writeFileSync(path.join(proj, "druckform.yaml"), 'kits:\n  "@acme/x-kit": user\n');
+      const cap = capture();
+      try {
+        await doctorCommand("base", true, { cwd: proj });
+      } finally {
+        cap.restore();
+      }
+      expect(cap.exits).toEqual([]);
+      const out = JSON.parse(cap.writes.join("")) as { ok: boolean; findings: Finding[] };
+      expect(out.ok).toBe(true);
+      expect(out.findings).toContainEqual({
+        severity: "warning",
+        component: "kit",
+        message:
+          "The project uses '@acme/x-kit' from your own kits, but it is not installed. Install it with druck kit add -g @acme/x-kit, or through the skill that provides it.",
+      });
+    } finally {
+      fs.rmSync(proj, { recursive: true, force: true });
+    }
+  });
+
   it("reports ok for the bundled base template", async () => {
     const { writes, restore } = capture();
     await doctorCommand("base", true);

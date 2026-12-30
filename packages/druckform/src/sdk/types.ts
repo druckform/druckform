@@ -58,6 +58,8 @@ export interface KitsContract {
     /** True when the kit needs no approval: none asked for, or approved for its origin. */
     approved: boolean;
   }>;
+  /** Kits the project takes from the user-wide list that are not installed there. */
+  notes?: string[];
   /** Set when the kits or templates could not be loaded; `kits` is then empty. */
   error?: ContractError;
 }

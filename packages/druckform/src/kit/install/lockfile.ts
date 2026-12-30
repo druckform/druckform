@@ -9,6 +9,7 @@ export interface LockedKit {
   name: string;
   /** Absent for folder kits. */
   version?: string;
+  /** `user` for a reference to the user-wide list, which pins nothing. */
   resolved: string;
   /** Only for npm kits. */
   registry?: string;
@@ -114,6 +115,11 @@ export function writeLockfile(file: string, kits: Map<string, LockedKit>): void 
   const out: Record<string, unknown> = {};
   for (const name of [...kits.keys()].sort()) {
     const k = kits.get(name) as LockedKit;
+    if (k.resolved === "user") {
+      // A reference to the user-wide list pins nothing.
+      out[name] = { resolved: "user" };
+      continue;
+    }
     const entry: Record<string, unknown> = {};
     if (k.version !== undefined) entry.version = k.version;
     entry.resolved = k.resolved;
@@ -156,6 +162,8 @@ export function resolvedFileSource(
 export function lockMatches(decl: KitDeclaration, locked: LockedKit, lockDir: string): boolean {
   const s = decl.source;
   switch (s.kind) {
+    case "user":
+      return locked.resolved === "user";
     case "npm":
       return locked.version !== undefined && satisfies(locked.version, s.range);
     case "git":

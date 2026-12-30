@@ -9,7 +9,11 @@ import {
   kitsNeedingApproval,
   terminalAsker,
 } from "../../sandbox/approvals.js";
-import { describePermissions, type Permissions } from "../../sandbox/permissions.js";
+import {
+  describePermissions,
+  NO_PERMISSIONS,
+  type Permissions,
+} from "../../sandbox/permissions.js";
 import {
   cacheDir,
   integrityOf,
@@ -202,6 +206,8 @@ function specFor(source: KitSource, version: string | undefined, t: Target): str
       return source.range === "*" && version !== undefined ? `^${version}` : source.range;
     case "git":
       return `git+${source.url}#${source.ref}`;
+    case "user":
+      return "user";
     default: {
       if (t.userWide) return `file:${source.path}`;
       const rel = path.relative(path.dirname(t.listFile), source.path).split(path.sep).join("/");
@@ -260,7 +266,9 @@ async function approvalStep(
   declared: KitDeclaration[],
   asker: Asker,
 ): Promise<void> {
-  const pending = kitsNeedingApproval(installedKitsOf(listFile, declared).kits);
+  const { kits, notes } = installedKitsOf(listFile, declared, { noteMissingUserKits: true });
+  for (const note of notes) console.error(note);
+  const pending = kitsNeedingApproval(kits);
   if (pending.length === 0) return;
   if (!asker.interactive) {
     for (const kit of pending) {
@@ -296,6 +304,9 @@ export async function kitAdd(arg: string, opts: KitAddOptions): Promise<number> 
   try {
     const t = targetOf(opts.global, opts.cwd);
     const parsed = parseAddSpec(arg, path.resolve(opts.cwd));
+    if (parsed.source.kind === "user") {
+      return await addReference(parsed.name as string, t, opts, asker);
+    }
     const a = await acquire(parsed.name, parsed.source, {
       cwd: t.fetchCwd,
       ...(t.npmrcDir !== undefined ? { npmrcDir: t.npmrcDir } : {}),
@@ -341,6 +352,48 @@ export async function kitAdd(arg: string, opts: KitAddOptions): Promise<number> 
   } catch (err) {
     return fail(err);
   }
+}
+
+/** The lockfile entry of a `user` reference: it pins nothing. */
+function referenceEntry(name: string): LockedKit {
+  return { name, resolved: "user", permissions: NO_PERMISSIONS };
+}
+
+/**
+ * `druck kit add user:<name>`: lists a reference to the user-wide kit in the project, once
+ * that kit loads. Fetches nothing.
+ */
+async function addReference(
+  name: string,
+  t: Target,
+  opts: KitAddOptions,
+  asker: Asker,
+): Promise<number> {
+  if (opts.global) {
+    throw new Error("'user:' adds a reference to a project; it cannot be used with -g.");
+  }
+  if (t.userWide) {
+    throw new Error("'user:' adds a reference to a project, but there is no druckform.yaml here.");
+  }
+  const declared = parseKitDeclarations(withKit(t.declared, name, "user", opts.alias), t.listFile);
+  const added = declared.filter((d) => d.name === name);
+  // Stops with the not-installed message when the user-wide list lacks the kit.
+  installedKitsOf(t.listFile, added);
+  const locked = readLockfile(t.lockFile);
+  locked.set(name, referenceEntry(name));
+  const listBefore = readIfThere(t.listFile);
+  const lockBefore = readIfThere(t.lockFile);
+  try {
+    writeKitsBlock(t.listFile, declared);
+    writeLockfile(t.lockFile, locked);
+  } catch (err) {
+    restore(t.listFile, listBefore);
+    restore(t.lockFile, lockBefore);
+    throw err;
+  }
+  console.log(`Added '${name}' to ${t.listFile}, taken from your own kits.`);
+  await approvalStep(t.listFile, added, asker);
+  return 0;
 }
 
 /** `druck kit remove <name>`: takes a kit out of the list and the lockfile; the cache stays. */
@@ -421,6 +474,11 @@ export async function kitInstall(opts: {
     const before = readLockfile(t.lockFile);
     const after = new Map<string, LockedKit>();
     for (const decl of t.declared) {
+      if (decl.source.kind === "user") {
+        after.set(decl.name, referenceEntry(decl.name));
+        console.log(`  ${decl.name}: from your own kits`);
+        continue;
+      }
       const previous = before.get(decl.name);
       let locked =
         previous !== undefined && lockMatches(decl, previous, t.lockDir) ? previous : undefined;

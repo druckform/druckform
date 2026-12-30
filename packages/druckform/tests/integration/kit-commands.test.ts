@@ -448,6 +448,74 @@ describe("git refs and the commits they pin", () => {
   });
 });
 
+describe("user references", () => {
+  const missing = `The project uses '${BOX}' from your own kits, but it is not installed. Install it with druck kit add -g ${BOX}, or through the skill that provides it.`;
+
+  /** The box kit in the user-wide list, from a .tgz outside the project. */
+  async function addUserWide(): Promise<void> {
+    const elsewhere = path.join(root, "skill");
+    packKit(path.join(elsewhere, "box.tgz"), BOX, BOX_FILES);
+    expect(await add(path.join(elsewhere, "box.tgz"), { global: true })).toBe(0);
+  }
+
+  it("add user:<name> writes the reference and fetches nothing", async () => {
+    await addUserWide();
+    const kitsBefore = fs.readdirSync(path.join(home(), "kits"), { recursive: true }).length;
+    out = "";
+    expect(await add(`user:${BOX}`, { alias: "brand" })).toBe(0);
+    expect(projectYaml()).toBe(
+      `${PROJECT_YAML}kits:\n  "${BOX}": { source: user, alias: "brand" }\n`,
+    );
+    expect(fs.readFileSync(path.join(proj, "druckform.lock"), "utf8")).toContain(
+      "resolved: user\n",
+    );
+    expect(lockOf(proj).get(BOX)).toEqual({
+      name: BOX,
+      resolved: "user",
+      permissions: NO_PERMISSIONS,
+    });
+    expect(fs.readdirSync(path.join(home(), "kits"), { recursive: true }).length).toBe(kitsBefore);
+    expect(loadCatalog({ projectFrom: proj }).kits.get(BOX)?.install?.alias).toBe("brand");
+  });
+
+  it("add user:<name> without an alias writes the bare reference", async () => {
+    await addUserWide();
+    expect(await add(`user:${BOX}`)).toBe(0);
+    expect(projectYaml()).toBe(`${PROJECT_YAML}kits:\n  "${BOX}": user\n`);
+  });
+
+  it("add user:<name> fails when the user-wide list does not have the kit", async () => {
+    expect(await add(`user:${BOX}`)).toBe(1);
+    expect(err).toContain(missing);
+    expect(projectYaml()).toBe(PROJECT_YAML);
+    expect(fs.existsSync(path.join(proj, "druckform.lock"))).toBe(false);
+  });
+
+  it("add -g user:<name> is an error", async () => {
+    await addUserWide();
+    expect(await add(`user:${BOX}`, { global: true })).toBe(1);
+    expect(err).toContain("'user:' adds a reference to a project; it cannot be used with -g.");
+  });
+
+  it("install copies the reference to the lockfile and fetches nothing", async () => {
+    await addUserWide();
+    fs.appendFileSync(path.join(proj, "druckform.yaml"), `kits:\n  "${BOX}": user\n`);
+    out = "";
+    expect(await kitInstall({ global: false, cwd: proj, asker: NOT_A_TERMINAL })).toBe(0);
+    expect(out).toContain(`  ${BOX}: from your own kits\n`);
+    expect(lockOf(proj).get(BOX)?.resolved).toBe("user");
+  });
+
+  it("remove takes the reference out of the list and the lockfile", async () => {
+    await addUserWide();
+    expect(await add(`user:${BOX}`)).toBe(0);
+    expect(kitRemove(BOX, { global: false, cwd: proj })).toBe(0);
+    expect(projectYaml()).toBe(PROJECT_YAML);
+    expect(lockOf(proj).has(BOX)).toBe(false);
+    expect(fs.readFileSync(path.join(home(), "kits.yaml"), "utf8")).toContain(BOX);
+  });
+});
+
 describe("druck kit remove", () => {
   it("remove keeps the cache; a second project using the kit still loads it", async () => {
     const tgz = boxTgz();

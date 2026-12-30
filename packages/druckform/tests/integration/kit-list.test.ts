@@ -19,7 +19,11 @@ afterEach(() => {
 });
 
 /** What the command prints and its exit code. */
-function run(json: boolean, kitDirs?: string[]): { out: string; err: string; code: number } {
+function run(
+  json: boolean,
+  kitDirs?: string[],
+  cwd?: string,
+): { out: string; err: string; code: number } {
   const result = { out: "", err: "", code: 0 };
   vi.spyOn(process.stdout, "write").mockImplementation((s) => {
     result.out += String(s);
@@ -37,7 +41,7 @@ function run(json: boolean, kitDirs?: string[]): { out: string; err: string; cod
     throw stopped;
   });
   try {
-    kitListCommand(json, kitDirs ? { kitDirs } : {});
+    kitListCommand(json, { ...(kitDirs ? { kitDirs } : {}), ...(cwd ? { cwd } : {}) });
   } catch (err) {
     if (err !== stopped) throw err;
   } finally {
@@ -128,5 +132,22 @@ describe("druck kit list", () => {
     const plain = run(false, [root]);
     expect(plain.code).toBe(1);
     expect(plain.err).toContain("@acme/bad-kit");
+  });
+
+  it("notes a user-wide kit the project uses that is not installed, and lists the rest", () => {
+    const proj = path.join(root, "proj");
+    fs.mkdirSync(proj);
+    fs.writeFileSync(path.join(proj, "druckform.yaml"), 'kits:\n  "@acme/x-kit": user\n');
+    const note =
+      "The project uses '@acme/x-kit' from your own kits, but it is not installed. Install it with druck kit add -g @acme/x-kit, or through the skill that provides it.";
+    const text = run(false, undefined, proj);
+    expect(text.code).toBe(0);
+    expect(text.out).toContain("consulting");
+    expect(text.err).toContain(note);
+    const json = run(true, undefined, proj);
+    expect(json.code).toBe(0);
+    const contract = JSON.parse(json.out) as KitsContract;
+    expect(contract.kits.map((k) => k.name)).toContain("@druckform/consulting-kit");
+    expect(contract.notes).toEqual([note]);
   });
 });
