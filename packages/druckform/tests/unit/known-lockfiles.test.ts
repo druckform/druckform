@@ -2,7 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { knownLockfiles, recordLockfile } from "../../src/kit/install/known-lockfiles.js";
+import {
+  knownLockfiles,
+  recordLockfile,
+  UnreadableFile,
+} from "../../src/kit/install/known-lockfiles.js";
 
 let root: string;
 const home = () => process.env.DRUCKFORM_HOME as string;
@@ -63,4 +67,40 @@ describe("known lockfiles", () => {
     recordLockfile(a);
     expect(knownLockfiles().existing.sort()).toEqual([a, userLock].sort());
   });
+
+  it("a malformed record is unreadable, and recording leaves it untouched", () => {
+    fs.mkdirSync(home(), { recursive: true });
+    fs.writeFileSync(recordFile(), "[nope\n");
+    expect(() => knownLockfiles()).toThrow(UnreadableFile);
+    expect(() => knownLockfiles()).toThrow(recordFile());
+    expect(() => recordLockfile(lockIn("a"))).toThrow(UnreadableFile);
+    expect(fs.readFileSync(recordFile(), "utf8")).toBe("[nope\n");
+  });
+
+  it("a record that is not a list is unreadable", () => {
+    fs.mkdirSync(home(), { recursive: true });
+    fs.writeFileSync(recordFile(), "a: 1\n");
+    expect(() => knownLockfiles()).toThrow(UnreadableFile);
+  });
+
+  it("a record that cannot be read is unreadable", () => {
+    fs.mkdirSync(recordFile(), { recursive: true });
+    expect(() => knownLockfiles()).toThrow(UnreadableFile);
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "a recorded lockfile that cannot be reached is unreadable, not dropped",
+    () => {
+      const a = lockIn("a");
+      recordLockfile(a);
+      const before = fs.readFileSync(recordFile(), "utf8");
+      fs.chmodSync(path.join(root, "a"), 0o000);
+      try {
+        expect(() => knownLockfiles()).toThrow(a);
+        expect(fs.readFileSync(recordFile(), "utf8")).toBe(before);
+      } finally {
+        fs.chmodSync(path.join(root, "a"), 0o755);
+      }
+    },
+  );
 });

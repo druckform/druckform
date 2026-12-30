@@ -129,6 +129,34 @@ describe("kitPrune: cache folders", () => {
     expect(removed).toEqual([]);
   });
 
+  it("removes nothing when the record of lockfiles cannot be read, and names it", () => {
+    const a = project("a");
+    const dirA = a.installTgz("@acme/a-kit", FILES).dir;
+    recordLockfile(a.lock);
+    const record = path.join(home, "lockfiles.yaml");
+    fs.writeFileSync(record, "[nope\n");
+    expect(() => kitPrune({ dryRun: false, run: noDocker })).toThrow(
+      `Nothing was pruned, because ${record} could not be read.`,
+    );
+    expect(fs.existsSync(dirA)).toBe(true);
+    expect(fs.readFileSync(record, "utf8")).toBe("[nope\n");
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    "removes nothing when a recorded lockfile cannot be reached, and names it",
+    () => {
+      const a = project("a");
+      const dirA = a.installTgz("@acme/a-kit", FILES).dir;
+      recordLockfile(a.lock);
+      fs.chmodSync(a.proj, 0o000);
+      expect(() => kitPrune({ dryRun: false, run: noDocker })).toThrow(
+        `Nothing was pruned, because ${a.lock} could not be read.`,
+      );
+      fs.chmodSync(a.proj, 0o755);
+      expect(fs.existsSync(dirA)).toBe(true);
+    },
+  );
+
   it("never touches folder kits or .tgz files", () => {
     const a = project("a");
     const { tgz } = a.installTgz("@acme/a-kit", FILES);

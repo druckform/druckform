@@ -3,7 +3,7 @@ import path from "node:path";
 import { druckformHome } from "../home.js";
 import { cacheDir, removeFromCache } from "./install/cache.js";
 import { lockedOrigin } from "./install/installed.js";
-import { knownLockfiles } from "./install/known-lockfiles.js";
+import { knownLockfiles, UnreadableFile } from "./install/known-lockfiles.js";
 import { type LockedKit, readLockfile } from "./install/lockfile.js";
 import type { KitDeclaration, KitSource } from "./install/sources.js";
 import {
@@ -215,12 +215,21 @@ function staleImages(run: ProcRunner, sets: string[][]): Image[] {
 /**
  * `druck kit prune`: removes the cache folders no known lockfile refers to and the derived
  * LaTeX images none of them needs. With `dryRun`, removes nothing and reports what it would.
- * Folder kits and `.tgz` files are never touched. Throws, before removing anything, when a
- * known lockfile cannot be read.
+ * Folder kits and `.tgz` files are never touched. Throws, before removing anything, when the
+ * record of lockfiles or a known lockfile cannot be read.
  */
 export function kitPrune(opts: { dryRun: boolean; run?: ProcRunner }): PruneResult {
   const run = opts.run ?? realRunner;
-  const { existing, dropped } = knownLockfiles();
+  let known: ReturnType<typeof knownLockfiles>;
+  try {
+    known = knownLockfiles();
+  } catch (err) {
+    if (err instanceof UnreadableFile) {
+      throw new Error(`Nothing was pruned, because ${err.file} could not be read.`);
+    }
+    throw err;
+  }
+  const { existing, dropped } = known;
   const need = wanted(existing);
   const notes = dropped.map((f) => `${f} no longer exists and was taken off the record.`);
   const dirs = cacheFolders().filter((d) => !need.dirs.has(d));

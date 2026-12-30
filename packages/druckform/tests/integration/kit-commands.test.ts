@@ -276,6 +276,18 @@ describe("druck kit add", () => {
     expect(fs.readFileSync(path.join(home(), "kits.yaml"), "utf8")).toContain(BOX);
   });
 
+  it("add with a malformed record of lockfiles warns once and leaves the record", async () => {
+    boxTgz();
+    fs.mkdirSync(home(), { recursive: true });
+    const record = path.join(home(), "lockfiles.yaml");
+    fs.writeFileSync(record, "[nope\n");
+    expect(await add("./vendor/box-1.0.0.tgz")).toBe(0);
+    const warnings = err.split("\n").filter((l) => l.includes(record));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Could not record");
+    expect(fs.readFileSync(record, "utf8")).toBe("[nope\n");
+  });
+
   it("add a kit missing druckform.versions fails and writes nothing", async () => {
     packKit(path.join(proj, "bad.tgz"), BOX, BOX_FILES, {
       packageJson: JSON.stringify({ name: BOX, version: "1.0.0" }),
