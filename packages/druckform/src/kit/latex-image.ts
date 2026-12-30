@@ -28,7 +28,7 @@ export const realRunner: ProcRunner = (cmd, args, opts = {}) => {
   return result;
 };
 
-const succeeded = (r: ProcResult): boolean => r.error === undefined && r.status === 0;
+export const succeeded = (r: ProcResult): boolean => r.error === undefined && r.status === 0;
 const isNotFound = (r: ProcResult): boolean =>
   (r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
 
@@ -90,7 +90,7 @@ function withTempDir<T>(files: Record<string, string>, fn: (dir: string) => T): 
 }
 
 /** The base image's ID, or undefined when it is not on the machine (or Docker is missing). */
-function baseImageId(run: ProcRunner, base: string): string | undefined {
+export function baseImageId(run: ProcRunner, base: string): string | undefined {
   const r = run("docker", ["image", "inspect", "--format", "{{.Id}}", base]);
   const id = r.stdout.trim();
   return succeeded(r) && id !== "" ? id : undefined;

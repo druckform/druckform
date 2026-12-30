@@ -15,8 +15,10 @@ import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
 import { kitCheckCommand } from "./kit/author/check.js";
 import { kitNew } from "./kit/author/new.js";
+import { kitPackCommand } from "./kit/author/pack.js";
 import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
 import { kitOutdated, kitUpdate } from "./kit/install/update.js";
+import { kitPruneCommand } from "./kit/prune.js";
 
 /** `--use` for commands without a document. Given more than once, the lists are joined. */
 const USE_OPTION = {
@@ -182,6 +184,35 @@ yargs(hideBin(process.argv))
             .option("json", { type: "boolean", default: false }),
         async (argv) => {
           process.exitCode = await kitCheckCommand(argv.folder ?? process.cwd(), argv.json);
+        },
+      )
+      .command(
+        "pack [folder]",
+        "Pack a kit folder with its dependencies into a .tgz to publish or ship",
+        (pack) =>
+          pack
+            .positional("folder", { type: "string", describe: "The kit folder (default: here)" })
+            .option("out", { type: "string", describe: "The file to write" })
+            .option("skill", { type: "string", describe: "A skill folder: writes <dir>/kit.tgz" }),
+        async (argv) => {
+          process.exitCode = await kitPackCommand({
+            dir: argv.folder ?? process.cwd(),
+            ...(argv.out !== undefined ? { out: argv.out } : {}),
+            ...(argv.skill !== undefined ? { skill: argv.skill } : {}),
+          });
+        },
+      )
+      .command(
+        "prune",
+        "Remove cached kits and prepared LaTeX images no project needs any more",
+        (prune) =>
+          prune.option("dry-run", {
+            type: "boolean",
+            default: false,
+            describe: "Only show what would be removed",
+          }),
+        (argv) => {
+          process.exitCode = kitPruneCommand({ dryRun: argv.dryRun });
         },
       )
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
