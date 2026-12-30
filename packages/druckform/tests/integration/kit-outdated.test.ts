@@ -169,6 +169,24 @@ describe("druck kit outdated", () => {
     ]);
   });
 
+  it("a tag written as refs/tags/… lists the newer tags by their short names", async () => {
+    const { url, first } = makeRemote();
+    writeProject(
+      { "tag-kit": `git+${url}#refs/tags/v1.0.0` },
+      {
+        "tag-kit": {
+          version: "1.0.0",
+          resolved: `git+${url}#${first}`,
+          ref: "refs/tags/v1.0.0",
+        },
+      },
+    );
+    const rows = await outdatedRows({ global: false, cwd: proj });
+    expect(rows).toEqual([
+      { name: "tag-kit", source: "git-tag", locked: "v1.0.0", newer: ["v1.1.0", "v2.0.0"] },
+    ]);
+  });
+
   it("an unreachable git kit is reported and the others still print", async () => {
     const gone = `file://${path.join(root, "gone.git")}`;
     writeProject(

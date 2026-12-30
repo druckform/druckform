@@ -14,7 +14,7 @@ import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
 import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
-import { kitOutdated } from "./kit/install/update.js";
+import { kitOutdated, kitUpdate } from "./kit/install/update.js";
 
 /** `--use` for commands without a document. Given more than once, the lists are joined. */
 const USE_OPTION = {
@@ -124,6 +124,21 @@ yargs(hideBin(process.argv))
             global: argv.global,
             cwd: process.cwd(),
             json: argv.json,
+          });
+        },
+      )
+      .command(
+        "update [name]",
+        "Move kits to the newest version in their range, or a branch to its head",
+        (update) =>
+          update
+            .positional("name", { type: "string", describe: "Only this kit" })
+            .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL }),
+        async (argv) => {
+          process.exitCode = await kitUpdate({
+            ...(argv.name !== undefined ? { name: argv.name } : {}),
+            global: argv.global,
+            cwd: process.cwd(),
           });
         },
       )

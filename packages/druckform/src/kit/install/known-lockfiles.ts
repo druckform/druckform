@@ -5,7 +5,7 @@ import { druckformHome } from "../../home.js";
 import { loadYaml } from "../../parse/yaml.js";
 
 /** `<home>/lockfiles.yaml`: the lockfiles `add`, `install` and `update` wrote, for `prune`. */
-function recordFile(): string {
+export function knownLockfilesFile(): string {
   return path.join(druckformHome(), "lockfiles.yaml");
 }
 
@@ -13,7 +13,7 @@ function recordFile(): string {
 function readRecord(): string[] {
   let raw: unknown;
   try {
-    raw = loadYaml(fs.readFileSync(recordFile(), "utf8"));
+    raw = loadYaml(fs.readFileSync(knownLockfilesFile(), "utf8"));
   } catch {
     return [];
   }
@@ -23,7 +23,7 @@ function readRecord(): string[] {
 
 function writeRecord(paths: string[]): void {
   fs.mkdirSync(druckformHome(), { recursive: true });
-  fs.writeFileSync(recordFile(), paths.length === 0 ? "[]\n" : dump(paths), "utf8");
+  fs.writeFileSync(knownLockfilesFile(), paths.length === 0 ? "[]\n" : dump(paths), "utf8");
 }
 
 /** Records the absolute path of a lockfile a command wrote. */

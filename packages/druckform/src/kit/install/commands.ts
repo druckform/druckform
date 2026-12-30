@@ -33,7 +33,7 @@ import { checkKit, KitCheckError, type KitCheckResult } from "./check.js";
 import { checkLockedGit, cleanupFetched, type Fetched, fetchKit, resolveGitRef } from "./fetch.js";
 import { installedKitsOf, lockedOrigin } from "./installed.js";
 import { readUserKits, writeKitsBlock } from "./kit-list-file.js";
-import { recordLockfile } from "./known-lockfiles.js";
+import { knownLockfilesFile, recordLockfile } from "./known-lockfiles.js";
 import {
   type LockedKit,
   lockfileOf,
@@ -106,7 +106,7 @@ export function targetOf(global: boolean, cwd: string): Target {
 }
 
 /** A kit fetched and checked, not yet stored or recorded. */
-interface Acquired {
+export interface Acquired {
   name: string;
   fetched: Fetched;
   check: KitCheckResult;
@@ -118,7 +118,7 @@ interface Acquired {
 const CHECK_PREFIX = "druckform-kit-check-";
 
 /** Fetches a kit, unpacks it to a temp folder and checks it. Nothing is stored. */
-async function acquire(
+export async function acquire(
   name: string | undefined,
   source: KitSource,
   ctx: {
@@ -198,7 +198,7 @@ function makeWritable(p: string): void {
  * Stores a fetched archive in the cache for the origin the lockfile entry gives, so the kit
  * loads from what is written. Returns the folder and whether this call made it.
  */
-function store(
+export function store(
   a: Acquired,
   decl: KitDeclaration,
   lockDir: string,
@@ -247,7 +247,7 @@ function withKit(
   return raw;
 }
 
-function readIfThere(file: string): string | undefined {
+export function readIfThere(file: string): string | undefined {
   try {
     return fs.readFileSync(file, "utf8");
   } catch {
@@ -256,7 +256,7 @@ function readIfThere(file: string): string | undefined {
 }
 
 /** Puts a file back as it was: its old text, or no file. */
-function restore(file: string, text: string | undefined): void {
+export function restore(file: string, text: string | undefined): void {
   if (text === undefined) fs.rmSync(file, { force: true });
   else fs.writeFileSync(file, text, "utf8");
 }
@@ -328,7 +328,7 @@ function installedTgz(
 }
 
 /** What kit add prints after replacing an entry; undefined for a first add or the same version. */
-function changeLine(
+export function changeLine(
   name: string,
   previous: LockedKit | undefined,
   next: LockedKit,
@@ -414,13 +414,22 @@ function prepareList(listFile: string, declared: KitDeclaration[], run?: ProcRun
  * packages. For the user-wide list inside a project, also the project's set when one of its
  * `user` references matches `affects`.
  */
-function afterChange(
+export function afterChange(
   t: Target,
   declared: KitDeclaration[],
   affects: (d: KitDeclaration) => boolean,
   run?: ProcRunner,
 ): void {
-  if (fs.existsSync(t.lockFile)) recordLockfile(t.lockFile);
+  if (fs.existsSync(t.lockFile)) {
+    try {
+      recordLockfile(t.lockFile);
+    } catch (err) {
+      // Only `druck kit prune` reads the record; the change itself is done.
+      console.error(
+        `Could not record ${t.lockFile} in ${knownLockfilesFile()}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
   prepareList(t.listFile, declared, run);
   if (!t.userWide || t.projectFile === undefined) return;
   let project: ReturnType<typeof loadProject>;
@@ -437,7 +446,7 @@ function afterChange(
 const NODE_MAJOR = Number(process.versions.node.split(".")[0]);
 
 /** Reports what `check` found that does not stop installing. */
-function reportWarnings(name: string, check: KitCheckResult): void {
+export function reportWarnings(name: string, check: KitCheckResult): void {
   for (const w of check.warnings) console.error(w);
   if (check.hasCode && NODE_MAJOR < 26) {
     console.error(`Kit '${name}' has code components; they run only on Node 26 or later.`);
@@ -448,7 +457,7 @@ function reportWarnings(name: string, check: KitCheckResult): void {
  * Asks for the kits among `declared` that need approval, in a terminal. Without one, says
  * which kits need `druck approve`. Installing is done either way.
  */
-async function approvalStep(
+export async function approvalStep(
   listFile: string,
   declared: KitDeclaration[],
   asker: Asker,
@@ -479,7 +488,7 @@ async function approvalStep(
 }
 
 /** Prints an error the user can act on; returns the exit code. */
-function fail(err: unknown): number {
+export function fail(err: unknown): number {
   if (!(err instanceof Error)) throw err;
   console.error(err.message);
   return 1;
