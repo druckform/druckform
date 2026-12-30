@@ -24,6 +24,8 @@ export interface RenderContext {
   home: string;
   doc: string;
   out: string;
+  /** Set when the render must run in Docker: code components need Node 26 to run locally. */
+  engine?: "docker";
 }
 
 export type RenderFn = (ctx: RenderContext) => Promise<{ code: number; output: string }>;
@@ -70,8 +72,12 @@ function unbundledWarnings(dir: string): string[] {
  * The LaTeX packages the kit's components put into the preamble that the kit does not list in
  * `druckform.latex` and the druckform image does not warm.
  */
-async function latexWarnings(dir: string, check: KitCheckResult): Promise<string[]> {
-  if (check.hasCode && NODE_MAJOR < 26) {
+async function latexWarnings(
+  dir: string,
+  check: KitCheckResult,
+  nodeMajor: number,
+): Promise<string[]> {
+  if (check.hasCode && nodeMajor < 26) {
     return [
       `Kit '${check.name}' has code components, which load only on Node 26 or later, so the LaTeX packages of its components were not checked.`,
     ];
@@ -128,7 +134,9 @@ function cliFile(): string {
 /** Renders with druckform's own CLI, as a user would: the engine is chosen as for `render`. */
 const defaultRender: RenderFn = (ctx) =>
   new Promise((resolve) => {
-    const child = spawn(process.execPath, [cliFile(), "render", ctx.doc, "--out", ctx.out], {
+    const engine = ctx.engine ? ["--engine", ctx.engine] : [];
+    const args = [cliFile(), "render", ctx.doc, "--out", ctx.out, ...engine];
+    const child = spawn(process.execPath, args, {
       cwd: ctx.project,
       env: { ...process.env, DRUCKFORM_HOME: ctx.home },
       stdio: ["ignore", "pipe", "pipe"],
@@ -178,13 +186,15 @@ function renderProblems(output: string): string {
 /**
  * Renders `example.md` as a user would: in a temp project that lists the kit as a folder kit,
  * with a temp druckform home that approves exactly the kit's declared permissions. Both are
- * removed afterwards.
+ * removed afterwards. Below Node 26 a kit with code components renders in Docker, since its
+ * components do not load locally there.
  */
 async function renderExample(
   dir: string,
   check: KitCheckResult,
   render: RenderFn,
   report: KitCheckReport,
+  nodeMajor: number,
 ): Promise<KitCheckReport["rendered"]> {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-kit-check-project-"));
   const userHome = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-kit-check-home-"));
@@ -209,11 +219,18 @@ async function renderExample(
     }
     const doc = path.join(project, "example.md");
     fs.copyFileSync(path.join(dir, "example.md"), doc);
-    const result = await render({ project, home, doc, out: path.join(project, "example.pdf") });
+    const ctx: RenderContext = { project, home, doc, out: path.join(project, "example.pdf") };
+    const needsDocker = check.hasCode && nodeMajor < 26;
+    if (needsDocker) ctx.engine = "docker";
+    const result = await render(ctx);
     if (result.code === 0) return "ok";
     const reason = unavailable(result);
     if (reason !== undefined) {
-      report.warnings.push(`The example was not rendered: ${reason}`);
+      report.warnings.push(
+        needsDocker
+          ? "The example was not rendered: kits with code components need Node 26 or later, or Docker."
+          : `The example was not rendered: ${reason}`,
+      );
       return "skipped";
     }
     report.errors.push(`example.md did not render: ${renderProblems(result.output)}`);
@@ -236,8 +253,11 @@ export async function kitCheck(opts: {
   dir: string;
   render?: RenderFn;
   noRender?: boolean;
+  /** The Node major version; tests set it. */
+  nodeMajor?: number;
 }): Promise<KitCheckReport> {
   const dir = path.resolve(opts.dir);
+  const nodeMajor = opts.nodeMajor ?? NODE_MAJOR;
   const report: KitCheckReport = { errors: [], warnings: [], rendered: "skipped" };
   let check: KitCheckResult | undefined;
   try {
@@ -249,14 +269,20 @@ export async function kitCheck(opts: {
   report.warnings.push(...unbundledWarnings(dir));
   if (check === undefined) return report;
   try {
-    report.warnings.push(...(await latexWarnings(dir, check)));
+    report.warnings.push(...(await latexWarnings(dir, check, nodeMajor)));
   } catch (err) {
     // Loading the kit and its templates, or starting the sandbox, failed.
     report.errors.push(message(err));
     return report;
   }
   if (!opts.noRender && fs.existsSync(path.join(dir, "example.md"))) {
-    report.rendered = await renderExample(dir, check, opts.render ?? defaultRender, report);
+    report.rendered = await renderExample(
+      dir,
+      check,
+      opts.render ?? defaultRender,
+      report,
+      nodeMajor,
+    );
   }
   return report;
 }

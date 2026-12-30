@@ -201,6 +201,47 @@ describe("kitCheck", () => {
     ]);
   });
 
+  it("renders a kit with code components through Docker below Node 26", async () => {
+    const dir = newKit();
+    const render = vi.fn(async (_ctx: RenderContext) => ({ code: 0, output: "" }));
+    const result = await kitCheck({ dir, render, nodeMajor: 24 });
+    expect(result).toMatchObject({ errors: [], rendered: "ok" });
+    expect(render.mock.calls[0]?.[0].engine).toBe("docker");
+  });
+
+  it("keeps the usual engine for a kit with code components on Node 26", async () => {
+    const dir = newKit();
+    const render = vi.fn(async (_ctx: RenderContext) => ({ code: 0, output: "" }));
+    await kitCheck({ dir, render, nodeMajor: 26 });
+    expect(render.mock.calls[0]?.[0].engine).toBeUndefined();
+  });
+
+  it("keeps the usual engine for a kit without code below Node 26", async () => {
+    const dir = newKit();
+    preambleComponent(dir, "xcolor");
+    const render = vi.fn(async (_ctx: RenderContext) => ({ code: 0, output: "" }));
+    await kitCheck({ dir, render, nodeMajor: 24 });
+    expect(render.mock.calls[0]?.[0].engine).toBeUndefined();
+  });
+
+  it("skips the render of a kit with code components below Node 26 without Docker", async () => {
+    const dir = newKit();
+    const result = await kitCheck({
+      dir,
+      nodeMajor: 24,
+      render: async () => ({
+        code: 127,
+        output:
+          "druck: 'docker' not found — install Docker, or set DRUCK_ENGINE=local and install the render tools.\n",
+      }),
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.rendered).toBe("skipped");
+    expect(result.warnings).toContain(
+      "The example was not rendered: kits with code components need Node 26 or later, or Docker.",
+    );
+  });
+
   it("reports a kit folder with an invalid package.json as an error", async () => {
     const dir = newKit();
     fs.writeFileSync(path.join(dir, "package.json"), "{ not json");
