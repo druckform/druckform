@@ -7,8 +7,16 @@ import { c as createTar } from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kitListCommand } from "../../src/commands/kit-list.js";
 import { cacheDir, integrityOf, verifyCached } from "../../src/kit/install/cache.js";
-import { kitAdd, kitInstall, kitRemove } from "../../src/kit/install/commands.js";
+import {
+  kitAdd,
+  kitInstall,
+  kitRemove,
+  prepareAfterChange,
+} from "../../src/kit/install/commands.js";
+import { knownLockfiles } from "../../src/kit/install/known-lockfiles.js";
 import { readLockfile, resolvedFileSource } from "../../src/kit/install/lockfile.js";
+import type { ProcResult, ProcRunner } from "../../src/kit/latex-image.js";
+import type { KitEntry } from "../../src/kit/loader.js";
 import { type Asker, isKitApproved, storeKitApproval } from "../../src/sandbox/approvals.js";
 import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import type { KitsContract } from "../../src/sdk/types.js";
@@ -70,6 +78,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(process.env, "DRUCKFORM_HOME");
   Reflect.deleteProperty(process.env, "npm_config_cache");
+  Reflect.deleteProperty(process.env, "DRUCK_DOCKER_IMAGE");
   makeWritable(root);
   fs.rmSync(root, { recursive: true, force: true });
 });
@@ -92,12 +101,16 @@ function packKit(
 }
 
 const boxTgz = () => packKit(path.join(proj, "vendor", "box-1.0.0.tgz"), BOX, BOX_FILES);
-const add = (arg: string, o: { global?: boolean; alias?: string; cwd?: string } = {}) =>
+const add = (
+  arg: string,
+  o: { global?: boolean; alias?: string; cwd?: string; run?: ProcRunner } = {},
+) =>
   kitAdd(arg, {
     global: o.global ?? false,
     cwd: o.cwd ?? proj,
     asker: NOT_A_TERMINAL,
     ...(o.alias !== undefined ? { alias: o.alias } : {}),
+    ...(o.run !== undefined ? { run: o.run } : {}),
   });
 
 function git(cwd: string, ...args: string[]): string {
@@ -561,5 +574,253 @@ describe("druck kit list", () => {
     expect(net).toMatchObject({ approved: false, permissions: { network: true } });
     const bundled = listed.kits.find((k) => k.name === "@druckform/consulting-kit");
     expect(bundled).toMatchObject({ source: "bundled", cachedAt: null, approved: true });
+  });
+});
+
+describe("re-adding an installed kit", () => {
+  const files = () => [path.join(proj, "druckform.yaml"), path.join(proj, "druckform.lock")];
+  const snapshot = () =>
+    files().map((f) => ({ text: fs.readFileSync(f, "utf8"), mtime: fs.statSync(f).mtimeMs }));
+
+  it("adding the same .tgz twice writes nothing the second time", async () => {
+    boxTgz();
+    expect(await add("vendor/box-1.0.0.tgz")).toBe(0);
+    const before = snapshot();
+    out = "";
+    expect(await add("vendor/box-1.0.0.tgz")).toBe(0);
+    expect(out).toContain(`'${BOX}' 1.0.0 is already installed.\n`);
+    expect(out).not.toContain("Added");
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("a new version at the same path updates; an older one replaces", async () => {
+    const tgz = path.join(proj, "vendor", "box.tgz");
+    packKit(tgz, BOX, BOX_FILES);
+    expect(await add("vendor/box.tgz")).toBe(0);
+    packKit(tgz, BOX, BOX_FILES, { version: "1.1.0" });
+    out = "";
+    expect(await add("vendor/box.tgz")).toBe(0);
+    expect(out).toContain(`Updated '${BOX}' 1.0.0 → 1.1.0.\n`);
+    expect(lockOf(proj).get(BOX)?.version).toBe("1.1.0");
+    packKit(tgz, BOX, BOX_FILES);
+    out = "";
+    expect(await add("vendor/box.tgz")).toBe(0);
+    expect(out).toContain(`Replaced '${BOX}' 1.1.0 with 1.0.0.\n`);
+    expect(lockOf(proj).get(BOX)?.version).toBe("1.0.0");
+  });
+
+  it("a different alias is not a re-add", async () => {
+    boxTgz();
+    expect(await add("vendor/box-1.0.0.tgz")).toBe(0);
+    out = "";
+    expect(await add("vendor/box-1.0.0.tgz", { alias: "brand" })).toBe(0);
+    expect(out).not.toContain("is already installed");
+    expect(projectYaml()).toContain('alias: "brand"');
+  });
+
+  it("re-adding an npm kit with the same version and checksum writes nothing", async () => {
+    const folder = path.join(root, "npm-src");
+    writeFiles(folder, { "package.json": kitPackageJson(BOX), ...BOX_FILES });
+    const addNpm = () =>
+      kitAdd(BOX, { global: false, cwd: proj, asker: NOT_A_TERMINAL, npmSpecOverride: folder });
+    expect(await addNpm()).toBe(0);
+    const before = snapshot();
+    out = "";
+    expect(await addNpm()).toBe(0);
+    expect(out).toContain(`'${BOX}' 1.0.0 is already installed.\n`);
+    expect(snapshot()).toEqual(before);
+  });
+});
+
+describe("LaTeX packages on add and install", () => {
+  const BASE = "example/druckform:test";
+  const OK: ProcResult = { status: 0, stdout: "", stderr: "" };
+  const FAIL: ProcResult = { status: 1, stdout: "", stderr: "failed" };
+  const NO_TECTONIC: ProcResult = {
+    status: null,
+    stdout: "",
+    stderr: "",
+    error: Object.assign(new Error("spawn tectonic ENOENT"), { code: "ENOENT" }),
+  };
+  const notAvailable = `Docker is not available, so the LaTeX packages of '${BOX}' were not prepared for Docker renders. Run druck kit install when Docker runs.`;
+
+  /** A fake Docker; `state.images` holds the derived images it has. */
+  function fakeDocker(o: { docker?: boolean } = {}) {
+    const calls: string[][] = [];
+    const images = new Set<string>();
+    const run: ProcRunner = (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (cmd === "tectonic") return NO_TECTONIC;
+      if (args[0] === "info") return o.docker === false ? FAIL : OK;
+      if (args[0] === "image" && args[1] === "inspect" && args[2] === "--format") {
+        return args[4] === BASE ? { status: 0, stdout: "sha256:base\n", stderr: "" } : FAIL;
+      }
+      if (args[0] === "image" && args[1] === "inspect") {
+        return images.has(args[2] as string) ? OK : FAIL;
+      }
+      if (args[0] === "build") {
+        images.add(args[args.indexOf("-t") + 1] as string);
+        return OK;
+      }
+      throw new Error(`unexpected call: ${cmd} ${args.join(" ")}`);
+    };
+    const builds = () => calls.filter((c) => c[0] === "docker" && c[1] === "build");
+    return { run, calls, images, builds };
+  }
+
+  const latexTgz = (file = path.join(proj, "vendor", "box-1.0.0.tgz"), latex = ["tikz"]) =>
+    packKit(file, BOX, BOX_FILES, { latex });
+
+  beforeEach(() => {
+    process.env.DRUCK_DOCKER_IMAGE = BASE;
+  });
+
+  it("add builds the image once; a re-add checks it and builds only when it is missing", async () => {
+    latexTgz();
+    const docker = fakeDocker();
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(docker.builds()).toHaveLength(1);
+    const [image] = [...docker.images];
+    expect(image).toMatch(/^druckform-latex:[0-9a-f]{16}$/);
+    expect(out).toContain(`Prepared LaTeX packages for Docker renders (${image}).\n`);
+
+    docker.calls.length = 0;
+    out = "";
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(out).toContain("is already installed.");
+    expect(docker.calls).toContainEqual(["docker", "image", "inspect", image]);
+    expect(docker.builds()).toHaveLength(0);
+    expect(out).not.toContain("Prepared");
+
+    docker.images.clear();
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(docker.builds()).toHaveLength(1);
+  });
+
+  it("without Docker add says so, naming the kit, and succeeds", async () => {
+    latexTgz();
+    const docker = fakeDocker({ docker: false });
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(err).toContain(`${notAvailable}\n`);
+    expect(docker.builds()).toHaveLength(0);
+  });
+
+  it("install prepares the image", async () => {
+    latexTgz();
+    fs.appendFileSync(
+      path.join(proj, "druckform.yaml"),
+      `kits:\n  "${BOX}": "file:./vendor/box-1.0.0.tgz"\n`,
+    );
+    const docker = fakeDocker();
+    expect(
+      await kitInstall({ global: false, cwd: proj, asker: NOT_A_TERMINAL, run: docker.run }),
+    ).toBe(0);
+    expect(docker.builds()).toHaveLength(1);
+  });
+
+  it("add -g inside a project also prepares the project's set when it references the kit", async () => {
+    const userTgz = latexTgz(path.join(root, "skill", "box.tgz"));
+    const docker = fakeDocker();
+    expect(await add(userTgz, { global: true, run: docker.run })).toBe(0);
+    packKit(path.join(proj, "net.tgz"), NET_KIT, BOX_FILES, { latex: ["siunitx"] });
+    expect(await add(`user:${BOX}`, { run: docker.run })).toBe(0);
+    expect(await add("net.tgz", { run: docker.run })).toBe(0);
+    // The user-wide set {tikz} and the project's set {siunitx, tikz}.
+    expect(docker.images.size).toBe(2);
+    docker.images.clear();
+    docker.calls.length = 0;
+    expect(await add(userTgz, { global: true, run: docker.run })).toBe(0);
+    expect(docker.builds()).toHaveLength(2);
+    const contexts = docker
+      .builds()
+      .map((c) => c.find((a) => a.startsWith("org.druckform.packages=")));
+    expect(contexts.sort()).toEqual([
+      "org.druckform.packages=siunitx,tikz",
+      "org.druckform.packages=tikz",
+    ]);
+  });
+});
+
+describe("prepareAfterChange messages", () => {
+  const BASE = "example/druckform:test";
+  const env = { DRUCK_DOCKER_IMAGE: BASE };
+  const OK: ProcResult = { status: 0, stdout: "", stderr: "" };
+  const FAIL: ProcResult = { status: 1, stdout: "", stderr: "failed" };
+  const kit = (name: string, latex: string[]) => ({ name, latex }) as unknown as KitEntry;
+  const kits = [kit("a-kit", ["tikz", "bad"]), kit("b-kit", ["bad"])];
+  const badLine =
+    "Kit 'a-kit, b-kit': LaTeX package 'bad' could not be loaded and is left out of the prepared image.";
+
+  /** Docker with the base image; a build fails when `fails` says so for its packages. */
+  function docker(o: { base?: boolean; fails: (pkgs: string) => boolean }): ProcRunner {
+    return (cmd, args) => {
+      if (cmd === "tectonic") return OK;
+      if (args[0] === "info") return OK;
+      if (args[0] === "image" && args[1] === "inspect" && args[2] === "--format") {
+        return o.base === false ? FAIL : { status: 0, stdout: "sha256:base\n", stderr: "" };
+      }
+      if (args[0] === "image") return args[1] === "rm" ? OK : FAIL;
+      const warm = fs.readFileSync(path.join(args.at(-1) as string, "warm.tex"), "utf8");
+      const pkgs = [...warm.matchAll(/usepackage\{([^}]+)\}/g)].map((m) => m[1]).join(",");
+      return o.fails(pkgs) ? FAIL : OK;
+    };
+  }
+
+  it("a built image names the packages left out and every kit listing them", () => {
+    prepareAfterChange(kits, env, docker({ fails: (p) => p.includes("bad") }));
+    expect(out).toMatch(
+      /Prepared LaTeX packages for Docker renders \(druckform-latex:[0-9a-f]{16}\)\./,
+    );
+    expect(err).toBe(`${badLine}\n`);
+  });
+
+  it("no package loads: one line per package", () => {
+    prepareAfterChange(kits, env, docker({ fails: () => true }));
+    expect(out).toBe("");
+    expect(err).toContain(badLine);
+    expect(err).toContain("Kit 'a-kit': LaTeX package 'tikz' could not be loaded");
+  });
+
+  it("the packages do not load together", () => {
+    const three = [kit("a-kit", ["tikz", "siunitx", "bad"]), kit("b-kit", ["bad"])];
+    prepareAfterChange(three, env, docker({ fails: (p) => p.includes(",") || p === "bad" }));
+    expect(err).toBe(
+      `The LaTeX packages of your kits do not load together, so nothing was prepared for Docker renders. Renders download them as needed.\n${badLine}\n`,
+    );
+  });
+
+  it("no base image", () => {
+    prepareAfterChange(kits, env, docker({ base: false, fails: () => false }));
+    expect(err).toBe(
+      "The druckform Docker image is not on this machine yet, so the LaTeX packages were not prepared. Run druck kit install after your first Docker render.\n",
+    );
+  });
+
+  it("never throws", () => {
+    const boom: ProcRunner = () => {
+      throw new Error("boom");
+    };
+    expect(() => prepareAfterChange(kits, env, boom)).not.toThrow();
+    expect(err).toBe("Could not prepare the LaTeX packages of your kits: boom\n");
+  });
+});
+
+describe("known lockfiles", () => {
+  it("add and install record the lockfile they wrote", async () => {
+    boxTgz();
+    expect(await add("vendor/box-1.0.0.tgz")).toBe(0);
+    expect(knownLockfiles().existing).toContain(path.join(proj, "druckform.lock"));
+    const proj2 = path.join(root, "proj2");
+    writeFiles(proj2, {
+      "druckform.yaml": `kits:\n  "${BOX}": "file:../proj/vendor/box-1.0.0.tgz"\n`,
+    });
+    expect(await kitInstall({ global: false, cwd: proj2, asker: NOT_A_TERMINAL })).toBe(0);
+    expect(knownLockfiles().existing).toContain(path.join(proj2, "druckform.lock"));
+  });
+
+  it("add -g counts through the user-wide kits.lock", async () => {
+    boxTgz();
+    expect(await add("vendor/box-1.0.0.tgz", { global: true })).toBe(0);
+    expect(knownLockfiles().existing).toContain(path.join(home(), "kits.lock"));
   });
 });

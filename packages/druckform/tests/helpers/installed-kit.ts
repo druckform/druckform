@@ -29,12 +29,15 @@ export interface KitOpts {
   version?: string;
   /** The kit's `druckform.permissions` in its package.json. */
   permissions?: Record<string, unknown>;
+  /** The kit's `druckform.latex` in its package.json. */
+  latex?: string[];
 }
 
 export function kitPackageJson(name: string, opts: KitOpts = {}): string {
   const druckform = {
     versions: opts.versions ?? [SUPPORTED],
     ...(opts.permissions ? { permissions: opts.permissions } : {}),
+    ...(opts.latex ? { latex: opts.latex } : {}),
   };
   return JSON.stringify({ name, version: opts.version ?? "1.0.0", druckform });
 }

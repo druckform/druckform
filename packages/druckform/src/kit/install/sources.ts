@@ -140,6 +140,21 @@ export function satisfies(version: string, range: string): boolean {
   });
 }
 
+/**
+ * Orders two versions: negative when `a` is older, positive when newer, 0 when equal. A
+ * prerelease is older than its release. Undefined when either is not a version.
+ */
+export function compareVersions(a: string, b: string): number | undefined {
+  const va = parseVersion(a);
+  const vb = parseVersion(b);
+  if (!va || !vb) return undefined;
+  const byTriple = cmp(va.triple, vb.triple);
+  if (byTriple !== 0 || va.pre === vb.pre) return byTriple;
+  if (va.pre === undefined) return 1;
+  if (vb.pre === undefined) return -1;
+  return va.pre < vb.pre ? -1 : 1;
+}
+
 /** The highest of `versions` that satisfies `range`. */
 export function maxSatisfying(versions: string[], range: string): string | undefined {
   let best: string | undefined;
