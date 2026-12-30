@@ -45,6 +45,40 @@ describe("kit permissions", () => {
   });
 });
 
+describe("kit latex packages", () => {
+  function kitWith(latex: unknown) {
+    writeFiles(root, {
+      "k/package.json": JSON.stringify({ name: "@x/l-kit", druckform: { latex } }),
+    });
+  }
+
+  it("reads druckform.latex from package.json", () => {
+    kitWith(["tikz", "pgfplots"]);
+    expect(loadAllKits([root]).get("@x/l-kit")?.latex).toEqual(["tikz", "pgfplots"]);
+  });
+
+  it("is empty when not declared", () => {
+    writeKit(root, "k", "@x/m-kit");
+    expect(loadAllKits([root]).get("@x/m-kit")?.latex).toEqual([]);
+  });
+
+  it("rejects an entry that is not a package name", () => {
+    kitWith(["tikz", "foo}\\input{x"]);
+    expect(() => loadAllKits([root])).toThrow(
+      "Kit '@x/l-kit', " +
+        path.join(root, "k", "package.json") +
+        ": 'druckform.latex' entry 'foo}\\input{x' is not a LaTeX package name (letters, digits and '-').",
+    );
+  });
+
+  it("rejects a value that is not a list", () => {
+    kitWith("tikz");
+    expect(() => loadAllKits([root])).toThrow(
+      /'druckform\.latex' must be a list of LaTeX package names\./,
+    );
+  });
+});
+
 describe("loadAllKits", () => {
   it("reads package.json, kit.yaml and the templates", () => {
     const kits = loadAllKits([FIXTURE_KITS]);
