@@ -8,7 +8,7 @@ import { cacheDir, quickCheckCached } from "./cache.js";
 import { checkSymlinks, codeComponents, DRUCKFORM_VERSION, nameMismatch } from "./check.js";
 import { readUserKits } from "./kit-list-file.js";
 import { type LockedKit, lockfileOf, lockMatches, readLockfile } from "./lockfile.js";
-import { gitOrigin, type KitDeclaration } from "./sources.js";
+import { gitOrigin, type KitDeclaration, type KitSource } from "./sources.js";
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
 
@@ -69,13 +69,13 @@ function loadInstalled(
   locked: LockedKit | undefined,
   listFile: string,
   lockDir: string,
+  notInstalled: () => Error = () =>
+    new Error(
+      `Kit '${decl.name}' is listed in ${listFile} but not installed. Run druck kit install.`,
+    ),
 ): KitEntry {
   const dir = installedDir(decl, locked, lockDir);
-  if (dir === undefined || locked === undefined) {
-    throw new Error(
-      `Kit '${decl.name}' is listed in ${listFile} but not installed. Run druck kit install.`,
-    );
-  }
+  if (dir === undefined || locked === undefined) throw notInstalled();
   if (decl.source.kind === "folder") {
     // A folder kit is used in place, so it is checked on every load.
     try {
@@ -103,34 +103,115 @@ function loadInstalled(
   };
 }
 
-/**
- * The kits the project lists (or, outside a project, the user-wide list), loaded from the
- * cache, or in place for folder kits. A listed kit that is not installed is an error; nothing
- * is ever downloaded here.
- */
-export function installedKits(project: Project | undefined): {
+/** A project uses a kit from the user-wide list that is not installed there. */
+export class UserKitMissingError extends Error {
+  constructor(name: string, source: string) {
+    super(
+      `The project uses '${name}' from your own kits, but it is not installed. Install it with druck kit add -g ${source}, or through the skill that provides it.`,
+    );
+    this.name = "UserKitMissingError";
+  }
+}
+
+export interface InstalledKitsOptions {
+  /**
+   * Leave out a kit the project takes from the user-wide list that is not installed there,
+   * and say so in `notes`, instead of stopping. For `kit list` and `doctor`.
+   */
+  noteMissingUserKits?: boolean;
+}
+
+export interface InstalledKits {
   kits: KitEntry[];
   listFile: string;
   lockFile: string;
-} {
+  /** With `noteMissingUserKits`: why a referenced user-wide kit was left out. */
+  notes: string[];
+}
+
+/**
+ * The kits the project lists (or, outside a project, the user-wide list), loaded from the
+ * cache, or in place for folder kits. A `user` reference loads the kit of the user-wide list.
+ * A listed kit that is not installed is an error; nothing is ever downloaded here.
+ */
+export function installedKits(
+  project: Project | undefined,
+  opts: InstalledKitsOptions = {},
+): InstalledKits {
   const { file: listFile, kits: declared } = project
     ? { file: project.file, kits: project.kits }
     : readUserKits();
-  return installedKitsOf(listFile, declared);
+  return installedKitsOf(listFile, declared, opts);
+}
+
+interface UserWideList {
+  file: string;
+  kits: KitDeclaration[];
+  locked: Map<string, LockedKit>;
+  lockDir: string;
+}
+
+function readUserWideList(): UserWideList {
+  const { file, kits } = readUserKits();
+  const lockFile = lockfileOf(file);
+  const locked = kits.length > 0 ? readLockfile(lockFile) : new Map<string, LockedKit>();
+  return { file, kits, locked, lockDir: path.dirname(lockFile) };
+}
+
+/**
+ * The user-wide kit a `user` reference names, loaded as a user-wide kit (its origin, folder,
+ * version check and warnings), with the reference's alias.
+ */
+function loadReferenced(decl: KitDeclaration, user: UserWideList): KitEntry {
+  const listed = user.kits.find((k) => k.name === decl.name);
+  if (listed === undefined) throw new UserKitMissingError(decl.name, decl.name);
+  const kit = loadInstalled(
+    listed,
+    user.locked.get(listed.name),
+    user.file,
+    user.lockDir,
+    () => new UserKitMissingError(decl.name, listed.spec),
+  );
+  const { alias: _userAlias, ...install } = kit.install as NonNullable<KitEntry["install"]>;
+  return {
+    ...kit,
+    install: {
+      ...install,
+      source: "user",
+      spec: decl.spec,
+      ...(decl.alias !== undefined ? { alias: decl.alias } : {}),
+      // The user-wide list never holds a `user` reference (`readUserKits` refuses one).
+      user: { source: listed.source.kind as Exclude<KitSource["kind"], "user">, spec: listed.spec },
+    },
+  };
 }
 
 /** The kits `declared` in `listFile`, loaded as `installedKits` does. */
 export function installedKitsOf(
   listFile: string,
   declared: KitDeclaration[],
-): { kits: KitEntry[]; listFile: string; lockFile: string } {
+  opts: InstalledKitsOptions = {},
+): InstalledKits {
   const lockFile = lockfileOf(listFile);
   const lockDir = path.dirname(lockFile);
   const locked = declared.length > 0 ? readLockfile(lockFile) : new Map<string, LockedKit>();
-  const kits = declared.map((decl) =>
-    loadInstalled(decl, locked.get(decl.name), listFile, lockDir),
-  );
-  return { kits, listFile, lockFile };
+  let user: UserWideList | undefined;
+  const kits: KitEntry[] = [];
+  const notes: string[] = [];
+  for (const decl of declared) {
+    if (decl.source.kind !== "user") {
+      kits.push(loadInstalled(decl, locked.get(decl.name), listFile, lockDir));
+      continue;
+    }
+    user ??= readUserWideList();
+    try {
+      kits.push(loadReferenced(decl, user));
+    } catch (err) {
+      if (!(opts.noteMissingUserKits && err instanceof UserKitMissingError)) throw err;
+      notes.push(err.message);
+    }
+  }
+  return { kits, listFile, lockFile, notes };
 }
 
 /** The local warning for the installed kits among `kits`; undefined when there are none. */

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { LATEX_PACKAGE_NAME } from "../latex/prewarmed.js";
 import { RESERVED_DIRECTIVES } from "../parse/visibility.js";
 import { loadYaml, YAMLException } from "../parse/yaml.js";
 import { type Permissions, parsePermissions } from "../sandbox/permissions.js";
@@ -27,16 +28,24 @@ export interface KitEntry {
   dir: string;
   /** What the kit's code components ask to be allowed; none when not declared. */
   permissions: Permissions;
+  /** LaTeX packages the kit's components need; empty when not declared. */
+  latex: string[];
   config: KitConfig;
   /** The kit's templates, by the address a document uses. */
   templates: Map<string, TemplateEntry>;
   /** Set for a kit installed from a project's or the user-wide list; absent for bundled kits. */
   install?: {
-    /** What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`. */
+    /**
+     * What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`; for a
+     * `user` reference, the user-wide kit's.
+     */
     origin: string;
+    /** `user` for a project's reference to the user-wide list; `user` then says the rest. */
     source: KitSource["kind"];
     /** The source as the list writes it. */
     spec?: string;
+    /** For a `user` reference: the source kind and text the user-wide list gives. */
+    user?: { source: Exclude<KitSource["kind"], "user">; spec: string };
     /** The short name the list gives the kit for `use:`. */
     alias?: string;
     /** Whether the kit has a code component, in a folder or named by a `source:`. */
@@ -132,6 +141,7 @@ function readPackage(dir: string): {
   description?: string;
   versions?: string[];
   permissions: Permissions;
+  latex: string[];
 } {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) {
@@ -149,8 +159,9 @@ function readPackage(dir: string): {
       `Kit folder ${dir}: package.json has no 'name'. Add one, e.g. "name": "@acme/report-kit".`,
     );
   }
-  const declared = (pkg as { druckform?: { permissions?: unknown; versions?: unknown } } | null)
-    ?.druckform;
+  const declared = (
+    pkg as { druckform?: { permissions?: unknown; versions?: unknown; latex?: unknown } } | null
+  )?.druckform;
   const versions = declared?.versions;
   if (
     versions !== undefined &&
@@ -162,9 +173,23 @@ function readPackage(dir: string): {
     );
   }
   const permissions = parsePermissions(declared?.permissions, `Kit '${name}', ${file}`);
+  const latex = declared?.latex ?? [];
+  if (!Array.isArray(latex) || !latex.every((p) => typeof p === "string")) {
+    throw new Error(
+      `Kit '${name}', ${file}: 'druckform.latex' must be a list of LaTeX package names.`,
+    );
+  }
+  for (const entry of latex as string[]) {
+    if (!LATEX_PACKAGE_NAME.test(entry)) {
+      throw new Error(
+        `Kit '${name}', ${file}: 'druckform.latex' entry '${entry}' is not a LaTeX package name (letters, digits and '-').`,
+      );
+    }
+  }
   return {
     name,
     permissions,
+    latex: latex as string[],
     ...(typeof version === "string" ? { version } : {}),
     ...(typeof description === "string" ? { description } : {}),
     ...(versions !== undefined ? { versions: versions as string[] } : {}),

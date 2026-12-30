@@ -26,16 +26,17 @@ export function newTemplate(opts: { name: string; extends?: string; cwd?: string
   fs.mkdirSync(path.join(dir, "components"), { recursive: true });
   const file = path.join(dir, "template.yaml");
   if (fs.existsSync(file)) throw new Error(`Template already exists: ${file}`);
-  const ext = `extends: ${opts.extends ?? "base"}\n`;
-  fs.writeFileSync(
-    file,
-    `name: ${opts.name}\ndescription: "TODO: describe ${opts.name}"\n${ext}components: {}\n`,
-    "utf8",
-  );
+  fs.writeFileSync(file, templateYamlText(opts.name, opts.extends ?? "base"), "utf8");
   return { dir, file };
 }
 
-function tsTemplate(name: string, acceptsChildren: boolean): string {
+/** The text of a new `template.yaml`. */
+export function templateYamlText(name: string, extendsName: string): string {
+  return `name: ${name}\ndescription: "TODO: describe ${name}"\nextends: ${extendsName}\ncomponents: {}\n`;
+}
+
+/** The text of a new TypeScript component. */
+export function tsComponentText(name: string, acceptsChildren: boolean): string {
   const childrenLine = acceptsChildren ? "body\\n" : "";
   const renderBody = acceptsChildren ? "children" : '""';
   return `import type { BlockElement, RenderCtx } from "@druckform/core";
@@ -136,7 +137,7 @@ export function newComponent(opts: {
   fs.writeFileSync(
     file,
     opts.kind === "ts"
-      ? tsTemplate(opts.name, opts.acceptsChildren)
+      ? tsComponentText(opts.name, opts.acceptsChildren)
       : yamlTemplate(opts.name, opts.acceptsChildren),
     "utf8",
   );

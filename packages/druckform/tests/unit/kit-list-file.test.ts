@@ -72,4 +72,12 @@ describe("readUserKits", () => {
     fs.writeFileSync(path.join(dir, "kits.yaml"), 'kits:\n  "@a/b-kit": "^1.0.0"\n');
     expect(readUserKits().kits.map((k) => k.name)).toEqual(["@a/b-kit"]);
   });
+  test("rejects a 'user' reference", () => {
+    process.env.DRUCKFORM_HOME = dir;
+    const list = path.join(dir, "kits.yaml");
+    fs.writeFileSync(list, 'kits:\n  "@acme/x-kit": user\n');
+    expect(() => readUserKits()).toThrow(
+      `${list}: kit '@acme/x-kit': 'user' is only allowed in a project's druckform.yaml.`,
+    );
+  });
 });

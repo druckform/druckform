@@ -16,6 +16,8 @@ export interface Catalog {
   project?: Project;
   /** The user's templates folder (`DRUCKFORM_TEMPLATES_DIR`), when one is set. */
   userTemplatesDir?: string;
+  /** With `noteMissingUserKits`: the user-wide kits the project uses that are not installed. */
+  notes?: string[];
 }
 
 // Source and tests run from src/template/, the bundled CLI from dist/.
@@ -38,10 +40,16 @@ export function isBaseComponent(name: string): boolean {
  * Loads the bundled templates and kits, plus the user's templates and, with
  * `projectFrom`, those of the project around that folder (they win). Adds the kits the
  * project lists (or the user-wide list outside a project) from the cache; an installed kit
- * replaces a bundled one of the same name.
+ * replaces a bundled one of the same name. With `noteMissingUserKits`, a user-wide kit the
+ * project uses that is not installed is left out and named in `notes` instead of stopping.
  */
 export function loadCatalog(
-  opts: { userTemplatesDir?: string; kitDirs?: string[]; projectFrom?: string } = {},
+  opts: {
+    userTemplatesDir?: string;
+    kitDirs?: string[];
+    projectFrom?: string;
+    noteMissingUserKits?: boolean;
+  } = {},
 ): Catalog {
   const projectFile =
     opts.projectFrom === undefined ? undefined : findProjectFile(opts.projectFrom);
@@ -53,7 +61,10 @@ export function loadCatalog(
     project && projectFolder(project, "templates"),
   );
   const kits = loadAllKits(opts.kitDirs ?? [BUNDLED_KITS_DIR]);
-  for (const kit of installedKits(project).kits) {
+  const installed = installedKits(project, {
+    noteMissingUserKits: opts.noteMissingUserKits === true,
+  });
+  for (const kit of installed.kits) {
     // Code below druckform's own folders would be trusted.
     if (
       [BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR].some((d) =>
@@ -95,5 +106,6 @@ export function loadCatalog(
     kits,
     ...(project ? { project } : {}),
     ...(userTemplatesDir ? { userTemplatesDir } : {}),
+    ...(installed.notes.length > 0 ? { notes: installed.notes } : {}),
   };
 }

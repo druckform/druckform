@@ -19,14 +19,21 @@ export function readUserKits(): { file: string; kits: KitDeclaration[] } {
   if (typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error(`${file} must contain the key 'kits'.`);
   }
-  return { file, kits: parseKitDeclarations((raw as Record<string, unknown>).kits, file) };
+  const kits = parseKitDeclarations((raw as Record<string, unknown>).kits, file);
+  const reference = kits.find((k) => k.source.kind === "user");
+  if (reference !== undefined) {
+    throw new Error(
+      `${file}: kit '${reference.name}': 'user' is only allowed in a project's druckform.yaml.`,
+    );
+  }
+  return { file, kits };
 }
 
 function entryLine(kit: KitDeclaration): string {
+  // A reference to the user-wide list is written bare: `user`.
+  const spec = kit.source.kind === "user" ? "user" : JSON.stringify(kit.spec);
   const value =
-    kit.alias === undefined
-      ? JSON.stringify(kit.spec)
-      : `{ source: ${JSON.stringify(kit.spec)}, alias: ${JSON.stringify(kit.alias)} }`;
+    kit.alias === undefined ? spec : `{ source: ${spec}, alias: ${JSON.stringify(kit.alias)} }`;
   return `  ${JSON.stringify(kit.name)}: ${value}`;
 }
 

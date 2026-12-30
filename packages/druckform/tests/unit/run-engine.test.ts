@@ -408,3 +408,63 @@ export const render = () => "TOK";
     expect(spawn).toHaveBeenCalledOnce();
   });
 });
+
+describe("runWithEngine with the prepared LaTeX image", () => {
+  const NOTE =
+    "The LaTeX packages of your kits are not prepared for Docker; this render downloads them. Run druck kit install to prepare them.\n";
+  const ok = { status: 0, stdout: "sha256:base\n", stderr: "" };
+
+  /** A project whose kit lists `latex` (a kit without code needs no approval). */
+  async function relay(latex: string[], derivedExists: boolean) {
+    const proj = path.join(root, "proj");
+    fs.mkdirSync(proj, { recursive: true });
+    installedKitProject(root, proj).installTgz("@acme/plain-kit", {}, { latex });
+    fs.writeFileSync(path.join(proj, "doc.md"), "---\ntitle: T\n---\n");
+    const spawn = vi.fn((..._: unknown[]) => ({ status: 0 }) as never);
+    const run = vi.fn((_cmd: string, args: string[]) => {
+      const derived = args.at(-1)?.startsWith("druckform-latex:") === true;
+      return derived && !derivedExists ? { ...ok, status: 1 } : ok;
+    });
+    const stderr = vi.fn();
+    await runWithEngine({
+      engineFlag: "docker",
+      rawArgs: ["render", "--in", "doc.md"],
+      paths: { in: "doc.md" },
+      local: vi.fn(async () => {}),
+      deps: {
+        spawn,
+        run,
+        exit: () => {},
+        stderr,
+        cwd: proj,
+        env: { DRUCK_DOCKER_IMAGE: "image" },
+        home: path.join(root, "home"),
+      },
+    });
+    const args = (spawn.mock.calls[0]?.[1] ?? []) as string[];
+    return { args, run, stderr };
+  }
+
+  it("runs the prepared image instead of the base image", async () => {
+    const { args, run, stderr } = await relay(["tikz-cd"], true);
+    const image = args.find((a) => a.startsWith("druckform-latex:"));
+    expect(image).toMatch(/^druckform-latex:[0-9a-f]{16}$/);
+    expect(args).not.toContain("image");
+    expect(run).toHaveBeenCalled();
+    expect(stderr).not.toHaveBeenCalled();
+  });
+
+  it("runs the base image and notes once when the prepared image is missing", async () => {
+    const { args, stderr } = await relay(["tikz-cd"], false);
+    expect(args).toContain("image");
+    expect(args.some((a) => a.startsWith("druckform-latex:"))).toBe(false);
+    expect(stderr.mock.calls.filter(([s]) => s === NOTE)).toHaveLength(1);
+  });
+
+  it("makes no Docker call and prints no note without LaTeX packages", async () => {
+    const { args, run, stderr } = await relay([], false);
+    expect(args).toContain("image");
+    expect(run).not.toHaveBeenCalled();
+    expect(stderr).not.toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ENGINE_CORE } from "../../src/latex/composer.js";
 import { engineCore, LANGS } from "../../src/latex/document-settings.js";
+import { PREWARMED_PACKAGES } from "../../src/latex/prewarmed.js";
 import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
@@ -60,6 +61,11 @@ describe("component preamble ↔ prewarm sync", () => {
       missing,
       `Package(s) ${missing.join(", ")} are \\usepackage-d by a bundled component but absent from docker/tectonic-prewarm.tex — add them there (and exercise the feature they enable) or the offline Docker image cannot render documents that use this component.`,
     ).toEqual([]);
+  });
+
+  it("lists exactly the packages docker/tectonic-prewarm.tex warms", () => {
+    const prewarmTex = fs.readFileSync(PREWARM_TEX, "utf8");
+    expect(new Set(PREWARMED_PACKAGES)).toEqual(extractPackageNames(prewarmTex));
   });
 
   it("loads babel with every supported language option, english last", () => {

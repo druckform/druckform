@@ -13,7 +13,12 @@ import { newComponent, newTemplate } from "./commands/scaffold.js";
 import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
+import { kitCheckCommand } from "./kit/author/check.js";
+import { kitNew } from "./kit/author/new.js";
+import { kitPackCommand } from "./kit/author/pack.js";
 import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
+import { kitOutdated, kitUpdate } from "./kit/install/update.js";
+import { kitPruneCommand } from "./kit/prune.js";
 
 /** `--use` for commands without a document. Given more than once, the lists are joined. */
 const USE_OPTION = {
@@ -73,7 +78,8 @@ yargs(hideBin(process.argv))
             .positional("spec", {
               type: "string",
               demandOption: true,
-              describe: "npm name[@range], git+<url>#<tag>, a .tgz file or a folder",
+              describe:
+                "npm name[@range], git+<url>#<tag>, a .tgz file, a folder, or user:<name> for a kit of your user-wide list",
             })
             .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL })
             .option("alias", { type: "string", describe: "A short name for use: and template:" }),
@@ -108,6 +114,105 @@ yargs(hideBin(process.argv))
           }),
         async (argv) => {
           process.exitCode = await kitInstall({ global: argv.global, cwd: process.cwd() });
+        },
+      )
+      .command(
+        "outdated",
+        "Show which kits have newer versions, tags or commits",
+        (outdated) =>
+          outdated
+            .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL })
+            .option("json", { type: "boolean", default: false }),
+        async (argv) => {
+          process.exitCode = await kitOutdated({
+            global: argv.global,
+            cwd: process.cwd(),
+            json: argv.json,
+          });
+        },
+      )
+      .command(
+        "update [name]",
+        "Move kits to the newest version in their range, or a branch to its head",
+        (update) =>
+          update
+            .positional("name", { type: "string", describe: "Only this kit" })
+            .option("global", { alias: "g", type: "boolean", default: false, describe: GLOBAL }),
+        async (argv) => {
+          process.exitCode = await kitUpdate({
+            ...(argv.name !== undefined ? { name: argv.name } : {}),
+            global: argv.global,
+            cwd: process.cwd(),
+          });
+        },
+      )
+      .command(
+        "new <name>",
+        "Create a kit folder with a template, a component and an example",
+        (create) =>
+          create
+            .positional("name", { type: "string", demandOption: true, describe: "Package name" })
+            .option("dir", { type: "string", describe: "Folder to create" })
+            .option("skill", {
+              type: "boolean",
+              default: false,
+              describe: "Put the kit in kit/ and add skill/SKILL.md",
+            })
+            .option("json", { type: "boolean", default: false }),
+        (argv) => {
+          try {
+            const { created } = kitNew({
+              name: argv.name,
+              ...(argv.dir !== undefined ? { dir: argv.dir } : {}),
+              skill: argv.skill,
+              cwd: process.cwd(),
+            });
+            if (argv.json) process.stdout.write(`${JSON.stringify({ created })}\n`);
+            else for (const file of created) console.log(`✓ Created ${file}`);
+          } catch (err) {
+            console.error(err instanceof Error ? err.message : String(err));
+            process.exit(1);
+          }
+        },
+      )
+      .command(
+        "check [folder]",
+        "Check a kit folder before you publish it, and render its example",
+        (check) =>
+          check
+            .positional("folder", { type: "string", describe: "The kit folder (default: here)" })
+            .option("json", { type: "boolean", default: false }),
+        async (argv) => {
+          process.exitCode = await kitCheckCommand(argv.folder ?? process.cwd(), argv.json);
+        },
+      )
+      .command(
+        "pack [folder]",
+        "Pack a kit folder with its dependencies into a .tgz to publish or ship",
+        (pack) =>
+          pack
+            .positional("folder", { type: "string", describe: "The kit folder (default: here)" })
+            .option("out", { type: "string", describe: "The file to write" })
+            .option("skill", { type: "string", describe: "A skill folder: writes <dir>/kit.tgz" }),
+        async (argv) => {
+          process.exitCode = await kitPackCommand({
+            dir: argv.folder ?? process.cwd(),
+            ...(argv.out !== undefined ? { out: argv.out } : {}),
+            ...(argv.skill !== undefined ? { skill: argv.skill } : {}),
+          });
+        },
+      )
+      .command(
+        "prune",
+        "Remove cached kits and prepared LaTeX images no project needs any more",
+        (prune) =>
+          prune.option("dry-run", {
+            type: "boolean",
+            default: false,
+            describe: "Only show what would be removed",
+          }),
+        (argv) => {
+          process.exitCode = kitPruneCommand({ dryRun: argv.dryRun });
         },
       )
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),

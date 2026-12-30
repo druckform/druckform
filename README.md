@@ -156,6 +156,7 @@ druck kit add ./vendor/legal-kit-1.0.0.tgz             # a packed file
 druck kit add ../draft-kit --alias draft               # a folder, used in place
 druck kit remove @acme/druckform-kit
 druck kit install                                      # after a clone or pull
+druck kit add user:legal-kit                           # a kit from your own user-wide list
 ```
 
 `kit add` fetches and checks the kit, lists it under `kits:` in `druckform.yaml` and writes
@@ -173,6 +174,40 @@ makes your machine match it: it fetches what is missing into `~/.druckform/kits/
 kit whose checksum differs. A render never downloads anything; a kit that is listed but not
 installed is an error that names `druck kit install`. `kit remove` takes a kit out of the list
 and the lockfile; the copy in `~/.druckform/kits/` stays, as other projects may use it.
+
+**Updates.** `druck kit outdated [-g] [--json]` lists the kits that have something newer.
+`druck kit update [name] [-g]` brings them up to date and rewrites the lockfile in one go; if one
+kit cannot be reached, nothing is changed. npm kits move to the newest version inside their
+range. A git kit that follows a branch moves to the branch's head (`Updated 'letters' 3f2a9c1 →
+8b7d0e4.`). A git tag or raw commit, a `.tgz` file and a folder stay where they are, and the
+command says so. Adding a kit that is already installed prints `'<name>' <version> is already
+installed.`, or `Updated …` / `Replaced …` when the version changed.
+
+**Your own kits in a project.** A kit you installed user-wide can be named in a project without
+repeating its source: `"legal-kit": user` or `{ source: user, alias: legal }` under `kits:`, or
+`druck kit add user:legal-kit`. The lockfile records that the kit comes from your own list, and
+each person resolves it from their own `~/.druckform/kits.yaml`. A teammate who does not have the
+kit gets a message that says how to install it. `user` is not allowed in the user-wide list itself.
+
+**LaTeX packages.** A kit that needs LaTeX packages lists them in its `package.json`:
+`"druckform": { "latex": ["lipsum"] }` (letters, digits and `-`). `kit add`, `kit install` and
+`kit update` then prepare a local Docker image, `druckform-latex:<hash>`, on top of the druckform
+image, with those packages already loaded, and warm the local Tectonic cache. Docker renders use
+that image, so they do not download packages; if it is missing, the render still works, prints a
+note, and downloads them. Without Docker, `kit add` says so and carries on; run `druck kit install`
+once Docker runs. `druck doctor` notes a missing image.
+
+**Housekeeping.** `druck kit prune [--dry-run]` removes cached kit copies and prepared
+`druckform-latex` Docker images that no lockfile you have used needs any more, including leftover
+probe images and images built for another druckform base. druckform remembers those lockfiles in
+`~/.druckform/lockfiles.yaml`. `--dry-run` lists the folders and images without removing them.
+
+**Writing a kit.** `druck kit new <name> [--dir <folder>] [--skill]` creates a kit, `druck kit check`
+checks it and renders its `example.md`, and `druck kit pack` makes the file you publish or hand
+out. With `--skill` the kit sits in `kit/` and a `skill/SKILL.md` is added; `druck kit pack --skill
+<dir>` then writes `<dir>/kit.tgz`, so one skill folder carries the kit and installs it with
+`druck kit add -g file:<skill>/kit.tgz` before rendering. Details are in the
+[extending guide](docs/extending-druckform.md#publishing-a-kit).
 
 **Approval.** A kit's code components run in their own restricted process, like a project's,
 with the permissions the kit declares (see
@@ -211,10 +246,16 @@ druck templates [--json]
 druck components --template <name> [--use <kits>] [--json]
 druck kit list  [--json]
 druck kit add <spec> [-g] [--alias <name>]
-#   spec: npm name[@range], git+<url>#<tag>, a .tgz file or a folder; -g: the user-wide list
+#   spec: npm name[@range], git+<url>#<tag>, a .tgz file, a folder or user:<name>; -g: the user-wide list
 druck kit remove <name> [-g]
 druck kit install [-g]
 #   install what druckform.lock (or ~/.druckform/kits.lock) lists
+druck kit outdated [-g] [--json]
+druck kit update [name] [-g]
+druck kit prune [--dry-run]
+druck kit new <name> [--dir <folder>] [--skill] [--json]
+druck kit check [folder] [--json]
+druck kit pack [folder] [--out <file>] [--skill <dir>]
 druck lint     <document> [--template <name>] [--style <file>] [--json]
 druck doctor   --template <name> [--use <kits>] [--json]
 druck render            <document> [--template <name>] [--style <file>] [--assets <dir>] [--out <file>] [--json]

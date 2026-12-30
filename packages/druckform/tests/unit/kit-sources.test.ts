@@ -74,6 +74,29 @@ describe("parseKitDeclarations", () => {
     }));
 });
 
+describe("user references", () => {
+  test("'user' as text or source is a reference to the user-wide list", () => {
+    expect(parseKitSource("user", "/p")).toEqual({ kind: "user" });
+    expect(
+      parseKitDeclarations(
+        { "@acme/x-kit": "user", "@acme/y-kit": { source: "user", alias: "y" } },
+        "/p/druckform.yaml",
+      ),
+    ).toEqual([
+      { name: "@acme/x-kit", source: { kind: "user" }, spec: "user" },
+      { name: "@acme/y-kit", source: { kind: "user" }, spec: "user", alias: "y" },
+    ]);
+  });
+  test("add takes user:<name>", () => {
+    expect(parseAddSpec("user:@acme/x-kit", "/p")).toEqual({
+      name: "@acme/x-kit",
+      source: { kind: "user" },
+    });
+    expect(() => parseAddSpec("user:", "/p")).toThrow(/user:/);
+    expect(() => parseAddSpec("user:not a name", "/p")).toThrow(/user:/);
+  });
+});
+
 describe("parseAddSpec", () => {
   test("bare and scoped names are npm with a known name", () => {
     expect(parseAddSpec("@a/b-kit", "/p")).toEqual({

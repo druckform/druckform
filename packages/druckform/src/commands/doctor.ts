@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { DOCUMENT_SLOTS } from "../component/declarative.js";
+import { installedKits } from "../kit/install/installed.js";
+import { findLatexImage, type ProcRunner, realRunner } from "../kit/latex-image.js";
 import { legacyUses } from "../kit/legacy.js";
 import { findKit, type KitEntry } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
@@ -396,6 +398,9 @@ interface DoctorOptions {
   use?: string;
   kitDirs?: string[];
   cwd?: string;
+  /** Runs the Docker calls; for tests. */
+  run?: ProcRunner;
+  env?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -411,7 +416,7 @@ interface Context {
 /** Doctor needs no approval: the project's code runs without permissions. */
 function loadContext(opts: DoctorOptions): Context {
   const projectFrom = opts.cwd ?? process.cwd();
-  const catalog = loadCatalog({ ...opts, projectFrom });
+  const catalog = loadCatalog({ ...opts, projectFrom, noteMissingUserKits: true });
   const { style } = loadExternalStyle(undefined, catalog.project);
   const sandbox = Sandbox.fromCatalog(catalog, "none", projectFrom);
   return { catalog, ...(style ? { externalStyle: style } : {}), sandbox };
@@ -547,7 +552,46 @@ export async function doctorCommand(
     context.sandbox.close();
   }
   const approval = approvalFindings(context.catalog.project, [...context.catalog.kits.values()]);
-  report(template, json, [...findings, ...approval.problems], approval.notes);
+  // A user-wide kit the project uses but this user has not installed: each user installs it.
+  const missing = (context.catalog.notes ?? []).map(
+    (message): Finding => ({ severity: "warning", component: "kit", message }),
+  );
+  const image = latexImageNotes(context.catalog.project, opts);
+  report(
+    template,
+    json,
+    [...findings, ...approval.problems],
+    [...missing, ...approval.notes, ...image],
+  );
+}
+
+/**
+ * A note when the project's kits list LaTeX packages, Docker runs and the derived image for
+ * them is missing. Makes no Docker call without packages.
+ */
+function latexImageNotes(project: Project | undefined, opts: DoctorOptions): Finding[] {
+  if (!project) return [];
+  let kits: KitEntry[];
+  try {
+    kits = installedKits(project).kits.filter((k) => k.install !== undefined);
+  } catch {
+    return [];
+  }
+  const run = opts.run ?? realRunner;
+  const env = opts.env ?? process.env;
+  if (kits.every((k) => k.latex.length === 0)) return [];
+  const docker = run("docker", ["info"]);
+  if (docker.error !== undefined || docker.status !== 0) return [];
+  const { packages, image } = findLatexImage(kits, { env, run });
+  if (packages.length === 0 || image !== undefined) return [];
+  return [
+    {
+      severity: "warning",
+      component: "kit",
+      message:
+        "The LaTeX packages of your kits are not prepared for Docker; Docker renders download them. Run druck kit install to prepare them.",
+    },
+  ];
 }
 
 /**

@@ -1,0 +1,11 @@
+{
+  "name": "@e2e/latex-kit",
+  "version": "1.0.0",
+  "description": "A kit without code that lists one LaTeX package. in-container.sh sets druckform.versions.",
+  "druckform": {
+    "versions": [],
+    "latex": [
+      "lipsum"
+    ]
+  }
+}

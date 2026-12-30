@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { doctorCommand } from "../../src/commands/doctor.js";
+import type { ProcResult, ProcRunner } from "../../src/kit/latex-image.js";
 import type { Finding } from "../../src/sdk/types.js";
+import { installedKitProject, makeWritable } from "../helpers/installed-kit.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 const nodeMajor = Number(process.versions.node.split(".")[0]);
@@ -32,6 +34,30 @@ function capture(): { writes: string[]; exits: number[]; restore: () => void } {
 }
 
 describe("druck doctor", () => {
+  it("notes a user-wide kit the project uses that is not installed instead of failing", async () => {
+    const proj = fs.mkdtempSync(path.join(os.tmpdir(), "doctor-user-kit-"));
+    try {
+      fs.writeFileSync(path.join(proj, "druckform.yaml"), 'kits:\n  "@acme/x-kit": user\n');
+      const cap = capture();
+      try {
+        await doctorCommand("base", true, { cwd: proj });
+      } finally {
+        cap.restore();
+      }
+      expect(cap.exits).toEqual([]);
+      const out = JSON.parse(cap.writes.join("")) as { ok: boolean; findings: Finding[] };
+      expect(out.ok).toBe(true);
+      expect(out.findings).toContainEqual({
+        severity: "warning",
+        component: "kit",
+        message:
+          "The project uses '@acme/x-kit' from your own kits, but it is not installed. Install it with druck kit add -g @acme/x-kit, or through the skill that provides it.",
+      });
+    } finally {
+      fs.rmSync(proj, { recursive: true, force: true });
+    }
+  });
+
   it("reports ok for the bundled base template", async () => {
     const { writes, restore } = capture();
     await doctorCommand("base", true);
@@ -696,5 +722,65 @@ export const render = () => "x";
     const { findings } = await doctor();
     expect(findings).toHaveLength(1);
     expect(findings[0]?.message).toMatch(/'mine'.*'finding'.*null/);
+  });
+});
+
+describe("druck doctor: the prepared LaTeX image", () => {
+  const ok: ProcResult = { status: 0, stdout: "sha256:base\n", stderr: "" };
+  const fail: ProcResult = { status: 1, stdout: "", stderr: "" };
+
+  /** Doctor in a project whose kit lists `latex`; `docker` answers the fake Docker. */
+  async function doctorWith(latex: string[], docker: (args: string[]) => ProcResult) {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "doctor-latex-")));
+    try {
+      const proj = path.join(root, "proj");
+      fs.mkdirSync(proj, { recursive: true });
+      installedKitProject(root, proj).installTgz("@acme/plain-kit", {}, { latex });
+      const calls: string[][] = [];
+      const run: ProcRunner = (_cmd, args) => {
+        calls.push(args);
+        return docker(args);
+      };
+      const cap = capture();
+      try {
+        await doctorCommand("base", true, { cwd: proj, run, env: { DRUCK_DOCKER_IMAGE: "image" } });
+      } finally {
+        cap.restore();
+      }
+      const out = JSON.parse(cap.writes.join("")) as { ok: boolean; findings: Finding[] };
+      return { out, calls };
+    } finally {
+      makeWritable(root);
+      // The kit cache is read-only; the per-file test home must be removable.
+      makeWritable(process.env.DRUCKFORM_HOME ?? root);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  const note = (out: { findings: Finding[] }) =>
+    out.findings.filter((f) => f.message.includes("druck kit install"));
+
+  it("notes a missing prepared image when Docker runs", async () => {
+    const { out } = await doctorWith(["tikz-cd"], (a) =>
+      a[0] === "image" && a.at(-1)?.startsWith("druckform-latex:") ? fail : ok,
+    );
+    expect(out.ok).toBe(true);
+    expect(note(out)).toHaveLength(1);
+  });
+
+  it("makes no note when the prepared image exists", async () => {
+    const { out } = await doctorWith(["tikz-cd"], () => ok);
+    expect(note(out)).toEqual([]);
+  });
+
+  it("makes no note when Docker is not available", async () => {
+    const { out } = await doctorWith(["tikz-cd"], () => fail);
+    expect(note(out)).toEqual([]);
+  });
+
+  it("makes no Docker call without LaTeX packages", async () => {
+    const { out, calls } = await doctorWith([], () => ok);
+    expect(note(out)).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });
