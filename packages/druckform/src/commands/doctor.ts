@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { DOCUMENT_SLOTS } from "../component/declarative.js";
+import { installedKits } from "../kit/install/installed.js";
+import { findLatexImage, type ProcRunner, realRunner } from "../kit/latex-image.js";
 import { legacyUses } from "../kit/legacy.js";
 import { findKit, type KitEntry } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
@@ -396,6 +398,9 @@ interface DoctorOptions {
   use?: string;
   kitDirs?: string[];
   cwd?: string;
+  /** Runs the Docker calls; for tests. */
+  run?: ProcRunner;
+  env?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -551,7 +556,42 @@ export async function doctorCommand(
   const missing = (context.catalog.notes ?? []).map(
     (message): Finding => ({ severity: "warning", component: "kit", message }),
   );
-  report(template, json, [...findings, ...approval.problems], [...missing, ...approval.notes]);
+  const image = latexImageNotes(context.catalog.project, opts);
+  report(
+    template,
+    json,
+    [...findings, ...approval.problems],
+    [...missing, ...approval.notes, ...image],
+  );
+}
+
+/**
+ * A note when the project's kits list LaTeX packages, Docker runs and the derived image for
+ * them is missing. Makes no Docker call without packages.
+ */
+function latexImageNotes(project: Project | undefined, opts: DoctorOptions): Finding[] {
+  if (!project) return [];
+  let kits: KitEntry[];
+  try {
+    kits = installedKits(project).kits.filter((k) => k.install !== undefined);
+  } catch {
+    return [];
+  }
+  const run = opts.run ?? realRunner;
+  const env = opts.env ?? process.env;
+  if (kits.every((k) => k.latex.length === 0)) return [];
+  const docker = run("docker", ["info"]);
+  if (docker.error !== undefined || docker.status !== 0) return [];
+  const { packages, image } = findLatexImage(kits, { env, run });
+  if (packages.length === 0 || image !== undefined) return [];
+  return [
+    {
+      severity: "warning",
+      component: "kit",
+      message:
+        "The LaTeX packages of your kits are not prepared for Docker; Docker renders download them. Run druck kit install to prepare them.",
+    },
+  ];
 }
 
 /**

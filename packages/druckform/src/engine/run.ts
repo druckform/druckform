@@ -4,6 +4,7 @@ import path from "node:path";
 import { resolveErrorFinding } from "../commands/resolve-document.js";
 import { druckformHome } from "../home.js";
 import { installedKits } from "../kit/install/installed.js";
+import { baseImage, findLatexImage, type ProcRunner, realRunner } from "../kit/latex-image.js";
 import type { KitEntry } from "../kit/loader.js";
 import { findProjectFile, loadProject, type Project, ProjectError } from "../project/project.js";
 import {
@@ -16,7 +17,7 @@ import {
   terminalAsker,
 } from "../sandbox/approvals.js";
 import type { RenderContract } from "../sdk/types.js";
-import { collectMountDirs, defaultImage, relayToDocker, stripEngineFlag } from "./docker-relay.js";
+import { collectMountDirs, relayToDocker, stripEngineFlag } from "./docker-relay.js";
 import { glossaryFiles } from "./glossary-mounts.js";
 import { formatReport, probeTools, type ToolStatus } from "./probe-tools.js";
 import { projectMountDirs } from "./project-mounts.js";
@@ -35,6 +36,8 @@ export interface RunEngineOpts {
   deps?: {
     probe?: () => ToolStatus[];
     spawn?: typeof spawnSync;
+    /** Runs the `docker image inspect` calls that find the prepared LaTeX image. */
+    run?: ProcRunner;
     exit?: (code: number) => void;
     cwd?: string;
     env?: NodeJS.ProcessEnv;
@@ -135,7 +138,14 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
       extraDirs: projectMountDirs(document === undefined ? cwd : path.dirname(document)),
       ...(templatesDir ? { templatesDir } : {}),
     });
-    const image = env.DRUCK_DOCKER_IMAGE ?? defaultImage();
+    // The image with the kits' LaTeX packages when it is prepared; never built here.
+    const latex = findLatexImage(kits, { env, run: d.run ?? realRunner });
+    if (latex.packages.length > 0 && latex.image === undefined) {
+      stderr(
+        "The LaTeX packages of your kits are not prepared for Docker; this render downloads them. Run druck kit install to prepare them.\n",
+      );
+    }
+    const image = latex.image ?? baseImage(env);
     const platform = env.DRUCK_DOCKER_PLATFORM;
     const spec = {
       passthrough: stripEngineFlag(opts.rawArgs),
