@@ -621,6 +621,31 @@ describe("re-adding an installed kit", () => {
     expect(lockOf(proj).get(BOX)?.version).toBe("1.0.0");
   });
 
+  it("outside a project, every re-add line says it is for this user", async () => {
+    const elsewhere = path.join(root, "elsewhere");
+    fs.mkdirSync(elsewhere);
+    const tgz = path.join(elsewhere, "box.tgz");
+    packKit(tgz, BOX, BOX_FILES);
+    expect(await add("box.tgz", { cwd: elsewhere })).toBe(0);
+    out = "";
+    expect(await add("box.tgz", { cwd: elsewhere })).toBe(0);
+    expect(out).toContain(
+      `'${BOX}' 1.0.0 is already installed for this user (no druckform.yaml here).\n`,
+    );
+    packKit(tgz, BOX, BOX_FILES, { version: "1.1.0" });
+    out = "";
+    expect(await add("box.tgz", { cwd: elsewhere })).toBe(0);
+    expect(out).toContain(
+      `Updated '${BOX}' 1.0.0 → 1.1.0 for this user (no druckform.yaml here).\n`,
+    );
+    packKit(tgz, BOX, BOX_FILES);
+    out = "";
+    expect(await add("box.tgz", { cwd: elsewhere })).toBe(0);
+    expect(out).toContain(
+      `Replaced '${BOX}' 1.1.0 with 1.0.0 for this user (no druckform.yaml here).\n`,
+    );
+  });
+
   it("a different alias is not a re-add", async () => {
     boxTgz();
     expect(await add("vendor/box-1.0.0.tgz")).toBe(0);
@@ -707,6 +732,25 @@ describe("LaTeX packages on add and install", () => {
     docker.images.clear();
     expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
     expect(docker.builds()).toHaveLength(1);
+  });
+
+  it("a re-add warms the local Tectonic cache only when it built the image", async () => {
+    latexTgz();
+    const docker = fakeDocker();
+    const tectonic = () => docker.calls.filter((c) => c[0] === "tectonic");
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(tectonic()).toHaveLength(1);
+
+    docker.calls.length = 0;
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(out).toContain("is already installed.");
+    expect(tectonic()).toHaveLength(0);
+
+    docker.calls.length = 0;
+    docker.images.clear();
+    expect(await add("vendor/box-1.0.0.tgz", { run: docker.run })).toBe(0);
+    expect(docker.builds()).toHaveLength(1);
+    expect(tectonic()).toHaveLength(1);
   });
 
   it("without Docker add says so, naming the kit, and succeeds", async () => {

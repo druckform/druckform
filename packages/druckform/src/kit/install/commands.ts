@@ -341,6 +341,13 @@ export function changeLine(
     : `Replaced '${name}' ${previous.version} with ${next.version}.`;
 }
 
+/** How LaTeX preparation runs; `warmOnlyIfBuilt` for a `kit add` that changed nothing. */
+interface PrepareOptions {
+  run?: ProcRunner;
+  /** Warm the local Tectonic cache only when the Docker image was just built. */
+  warmOnlyIfBuilt?: boolean;
+}
+
 /**
  * Prepares the LaTeX packages `kits` list: the derived Docker image and the local Tectonic
  * cache. Prints what happened; never throws.
@@ -349,6 +356,7 @@ export function prepareAfterChange(
   kits: KitEntry[],
   env: NodeJS.ProcessEnv,
   run?: ProcRunner,
+  warmOnlyIfBuilt = false,
 ): void {
   const opts = { env, ...(run !== undefined ? { run } : {}) };
   const failedLine = (p: string): string => {
@@ -387,7 +395,9 @@ export function prepareAfterChange(
       default:
         break;
     }
-    for (const line of warmLocalTectonic(kits, opts)) console.error(line);
+    if (!warmOnlyIfBuilt || outcome.kind === "built") {
+      for (const line of warmLocalTectonic(kits, opts)) console.error(line);
+    }
   } catch (err) {
     console.error(
       `Could not prepare the LaTeX packages of your kits: ${err instanceof Error ? err.message : String(err)}`,
@@ -399,14 +409,18 @@ export function prepareAfterChange(
  * Prepares the LaTeX packages of the kits `declared` in `listFile`. A kit that does not load
  * leaves the set out; the approval step reports why.
  */
-function prepareList(listFile: string, declared: KitDeclaration[], run?: ProcRunner): void {
+function prepareList(
+  listFile: string,
+  declared: KitDeclaration[],
+  prep: PrepareOptions = {},
+): void {
   let kits: KitEntry[];
   try {
     kits = installedKitsOf(listFile, declared, { noteMissingUserKits: true }).kits;
   } catch {
     return;
   }
-  prepareAfterChange(kits, process.env, run);
+  prepareAfterChange(kits, process.env, prep.run, prep.warmOnlyIfBuilt);
 }
 
 /**
@@ -419,7 +433,9 @@ export function afterChange(
   declared: KitDeclaration[],
   affects: (d: KitDeclaration) => boolean,
   run?: ProcRunner,
+  opts: { warmOnlyIfBuilt?: boolean } = {},
 ): void {
+  const prep: PrepareOptions = { ...opts, ...(run !== undefined ? { run } : {}) };
   if (fs.existsSync(t.lockFile)) {
     try {
       recordLockfile(t.lockFile);
@@ -430,7 +446,7 @@ export function afterChange(
       );
     }
   }
-  prepareList(t.listFile, declared, run);
+  prepareList(t.listFile, declared, prep);
   if (!t.userWide || t.projectFile === undefined) return;
   let project: ReturnType<typeof loadProject>;
   try {
@@ -439,7 +455,7 @@ export function afterChange(
     return;
   }
   if (project.kits.some((d) => d.source.kind === "user" && affects(d))) {
-    prepareList(project.file, project.kits, run);
+    prepareList(project.file, project.kits, prep);
   }
 }
 
@@ -532,7 +548,7 @@ export async function kitAdd(arg: string, opts: KitAddOptions): Promise<number> 
     }
     const change = changeLine(a.name, previous, a.entry);
     if (change !== undefined) {
-      console.log(change);
+      console.log(userWideLine(change, t));
     } else if (t.noProject) {
       console.log(`Added '${a.name}' for this user (no druckform.yaml here).`);
     } else if (t.userWide) {
@@ -547,16 +563,25 @@ export async function kitAdd(arg: string, opts: KitAddOptions): Promise<number> 
   }
 }
 
-/** The end of every `kit add`: lockfile record, LaTeX preparation, approval. */
+/** Outside a project, says that a line of `kit add` is about the user-wide list. */
+function userWideLine(line: string, t: Target): string {
+  return t.noProject ? line.replace(/\.$/, " for this user (no druckform.yaml here).") : line;
+}
+
+/**
+ * The end of every `kit add`: lockfile record, LaTeX preparation, approval. When nothing
+ * changed, the local Tectonic cache is warmed only if the Docker image had to be built.
+ */
 async function finishAdd(
   name: string,
   t: Target,
   declared: KitDeclaration[],
   opts: KitAddOptions,
   asker: Asker,
+  unchanged = false,
 ): Promise<number> {
   const added = (d: KitDeclaration): boolean => d.name === name;
-  afterChange(t, declared, added, opts.run);
+  afterChange(t, declared, added, opts.run, { warmOnlyIfBuilt: unchanged });
   await approvalStep(t.listFile, declared.filter(added), asker);
   return 0;
 }
@@ -568,8 +593,8 @@ async function addUnchanged(
   opts: KitAddOptions,
   asker: Asker,
 ): Promise<number> {
-  console.log(`'${locked.name}' ${locked.version} is already installed.`);
-  return await finishAdd(locked.name, t, t.declared, opts, asker);
+  console.log(userWideLine(`'${locked.name}' ${locked.version} is already installed.`, t));
+  return await finishAdd(locked.name, t, t.declared, opts, asker, true);
 }
 
 /** The lockfile entry of a `user` reference: it pins nothing. */
