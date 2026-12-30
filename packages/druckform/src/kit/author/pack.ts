@@ -77,9 +77,9 @@ function neverPublished(rel: string): boolean {
 }
 
 /**
- * Copies the files npm would publish from `dir` to `stage`: those `files` lists (all but
- * what npm never publishes, when it lists none) plus README and LICENSE files. package.json
- * is written separately. `.npmignore` and `.gitignore` are not read.
+ * Copies the files npm would publish from `dir` to `stage`: those `files` lists plus README
+ * and LICENSE files. package.json is written separately. `.npmignore` and `.gitignore` are not
+ * read, so a `files` list is required and negated entries are refused.
  */
 function copyPublished(dir: string, stage: string, pkg: PackageJson, output: string): void {
   const skip = (rel: string): boolean =>
@@ -90,14 +90,7 @@ function copyPublished(dir: string, stage: string, pkg: PackageJson, output: str
       fs.copyFileSync(path.join(dir, name), path.join(stage, name));
     }
   }
-  if (pkg.files === undefined) {
-    copyTree(dir, stage, (rel) => skip(rel) || rel === "package.json" || /^[^/]*\.tgz$/i.test(rel));
-    return;
-  }
-  if (!Array.isArray(pkg.files) || !pkg.files.every((f) => typeof f === "string")) {
-    throw new Error(`${path.join(dir, "package.json")}: 'files' must be a list of paths.`);
-  }
-  for (const raw of pkg.files as string[]) {
+  for (const raw of publishedList(dir, pkg)) {
     const entry = raw.replace(/^\.\//, "").replace(/\/+$/, "");
     const matches = GLOB_CHARS.test(entry)
       ? fs.globSync(entry, { cwd: dir })
@@ -114,6 +107,62 @@ function copyPublished(dir: string, stage: string, pkg: PackageJson, output: str
       copyEntry(resolved, path.join(stage, ...rel.split("/")), skip, rel);
     }
   }
+}
+
+/** The `files` list of package.json; refuses a missing list and negated entries. */
+function publishedList(dir: string, pkg: PackageJson): string[] {
+  if (pkg.files === undefined) {
+    throw new Error('Add a "files" list to package.json so druck kit pack knows what to publish.');
+  }
+  if (!Array.isArray(pkg.files) || !pkg.files.every((f) => typeof f === "string")) {
+    throw new Error(`${path.join(dir, "package.json")}: 'files' must be a list of paths.`);
+  }
+  const negated = (pkg.files as string[]).find((f) => f.startsWith("!"));
+  if (negated !== undefined) {
+    throw new Error(
+      `druck kit pack does not support negated "files" entries ('${negated}'). List the files to publish instead.`,
+    );
+  }
+  return pkg.files as string[];
+}
+
+/** The package a path below `node_modules` belongs to: what follows its last `node_modules`. */
+function packageOf(rel: string): string {
+  const parts = rel.split("/");
+  const after = parts.slice(parts.lastIndexOf("node_modules") + 1);
+  return (after[0]?.startsWith("@") ? after.slice(0, 2) : after.slice(0, 1)).join("/");
+}
+
+/**
+ * Refuses a link in the kit's `node_modules` that leads outside the kit, as npm `file:`
+ * dependencies and pnpm workspaces make them. `node_modules/.bin` is skipped, as check does.
+ */
+function checkLinkedDependencies(dir: string): void {
+  const walk = (rel: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const entryRel = `${rel}/${entry.name}`;
+      if (entryRel === "node_modules/.bin") continue;
+      if (entry.isSymbolicLink()) {
+        const abs = path.join(dir, entryRel);
+        const target = fs.readlinkSync(abs);
+        if (!linkStaysInside(entryRel, target)) {
+          const resolved = path.resolve(path.dirname(abs), target);
+          throw new Error(
+            `Dependency '${packageOf(entryRel)}' is linked from outside the kit (${resolved}). druck kit pack cannot bundle linked or workspace dependencies; install it as a regular dependency.`,
+          );
+        }
+      } else if (entry.isDirectory()) {
+        walk(entryRel);
+      }
+    }
+  };
+  walk("node_modules");
 }
 
 function notInstalled(name: string, dir: string): Error {
@@ -237,7 +286,7 @@ async function validatePacked(file: string, name: string): Promise<void> {
 /**
  * Packs a kit folder into a `.tgz` laid out as npm lays out a tarball, with its production
  * dependencies under `node_modules` and listed in `bundleDependencies`. Checks the kit first and
- * the packed file afterwards; a packed file that fails is removed.
+ * the packed file afterwards; on any failure no new file is left behind.
  */
 export async function kitPack(opts: {
   dir: string;
@@ -248,6 +297,7 @@ export async function kitPack(opts: {
     throw new Error("Use --out or --skill, not both.");
   }
   const dir = path.resolve(opts.dir);
+  checkLinkedDependencies(dir);
   const report = await kitCheck({ dir, noRender: true });
   if (report.errors.length > 0) throw new Error(report.errors.join("\n"));
   // Packing bundles every production dependency, so those warnings do not apply.
@@ -256,6 +306,7 @@ export async function kitPack(opts: {
   }
 
   const pkg = readPackage(dir);
+  publishedList(dir, pkg);
   const name = pkg.name as string;
   if (typeof pkg.version !== "string" || pkg.version === "") {
     throw new Error(`Kit '${name}' has no "version" in its package.json.`);
@@ -287,22 +338,26 @@ export async function kitPack(opts: {
 
     const { names, files } = entryList(stage);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    createTar(
-      {
-        gzip: true,
-        file,
-        cwd: stage,
-        sync: true,
-        portable: true,
-        noDirRecurse: true,
-        mtime: FIXED_MTIME,
-      },
-      names,
-    );
+    // Written next to the output and renamed once it passes, so a failure leaves no half-written
+    // file and keeps a previous one (a skill's kit.tgz) as it was.
+    const partial = `${file}.${process.pid}.partial`;
     try {
-      await validatePacked(file, name);
+      createTar(
+        {
+          gzip: true,
+          file: partial,
+          cwd: stage,
+          sync: true,
+          portable: true,
+          noDirRecurse: true,
+          mtime: FIXED_MTIME,
+        },
+        names,
+      );
+      await validatePacked(partial, name);
+      fs.renameSync(partial, file);
     } catch (err) {
-      fs.rmSync(file, { force: true });
+      fs.rmSync(partial, { force: true });
       throw err;
     }
     return { file, size: fs.statSync(file).size, files };

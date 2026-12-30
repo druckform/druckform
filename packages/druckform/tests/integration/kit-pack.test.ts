@@ -11,6 +11,23 @@ import type { Asker } from "../../src/sandbox/approvals.js";
 import { makeWritable } from "../helpers/installed-kit.js";
 import { writeFiles } from "../helpers/temp-kit.js";
 
+// Lets a test make writing the archive fail halfway; otherwise the real tar.
+const failTar = vi.hoisted(() => ({ on: false }));
+vi.mock("tar", async (importOriginal) => {
+  const real = await importOriginal<typeof import("tar")>();
+  return {
+    ...real,
+    c: (...args: unknown[]) => {
+      const opts = args[0] as { file?: string };
+      if (failTar.on && opts.file !== undefined) {
+        fs.writeFileSync(opts.file, "half an archive");
+        throw new Error("No space left on device");
+      }
+      return (real.c as (...a: unknown[]) => unknown)(...args);
+    },
+  };
+});
+
 const NAME = "@acme/box-kit";
 const NOT_A_TERMINAL: Asker = {
   interactive: false,
@@ -27,6 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  failTar.on = false;
   vi.restoreAllMocks();
   Reflect.deleteProperty(process.env, "DRUCKFORM_HOME");
   makeWritable(root);
@@ -174,6 +192,78 @@ describe("kitPack", () => {
     await expect(kitPack({ dir, out: path.join(root, "a.tgz"), skill: root })).rejects.toThrow(
       "Use --out or --skill, not both.",
     );
+  });
+});
+
+describe("kitPack: what it refuses", () => {
+  const tgzIn = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith(".tgz"));
+
+  it("refuses a package.json without a files list", async () => {
+    const dir = newKit();
+    editPackage(dir, (pkg) => {
+      delete pkg.files;
+    });
+    await expect(kitPack({ dir })).rejects.toThrow(
+      'Add a "files" list to package.json so druck kit pack knows what to publish.',
+    );
+    expect(tgzIn(dir)).toEqual([]);
+  });
+
+  it("refuses a negated files entry", async () => {
+    const dir = newKit();
+    editPackage(dir, (pkg) => {
+      pkg.files = ["templates", "components", "kit.yaml", "!components/secret.ts"];
+    });
+    await expect(kitPack({ dir })).rejects.toThrow(
+      `druck kit pack does not support negated "files" entries ('!components/secret.ts'). List the files to publish instead.`,
+    );
+    expect(tgzIn(dir)).toEqual([]);
+  });
+
+  it("refuses a dependency linked from outside the kit, as npm file: links it", async () => {
+    const dir = newKit();
+    const outside = path.join(root, "left-pad-local");
+    writeFiles(outside, { "package.json": pkgJson("left-pad-local"), "index.js": "" });
+    editPackage(dir, (pkg) => {
+      pkg.dependencies = { "left-pad-local": "file:../left-pad-local" };
+    });
+    fs.mkdirSync(path.join(dir, "node_modules"));
+    fs.symlinkSync("../../left-pad-local", path.join(dir, "node_modules", "left-pad-local"));
+    await expect(kitPack({ dir })).rejects.toThrow(
+      `Dependency 'left-pad-local' is linked from outside the kit (${outside}). druck kit pack cannot bundle linked or workspace dependencies; install it as a regular dependency.`,
+    );
+    expect(tgzIn(dir)).toEqual([]);
+  });
+
+  it("names the scoped package of a workspace link inside the pnpm store", async () => {
+    const dir = newKit();
+    const outside = path.join(root, "shared");
+    writeFiles(outside, { "package.json": pkgJson("@acme/shared"), "index.js": "" });
+    const store = path.join(dir, "node_modules", ".pnpm", "x@1.0.0", "node_modules", "@acme");
+    fs.mkdirSync(store, { recursive: true });
+    fs.symlinkSync("../../../../../../shared", path.join(store, "shared"));
+    await expect(kitPack({ dir })).rejects.toThrow(
+      `Dependency '@acme/shared' is linked from outside the kit (${outside}).`,
+    );
+  });
+
+  it("leaves no file when writing the archive fails halfway", async () => {
+    const dir = newKit();
+    const out = path.join(root, "dist", "kit.tgz");
+    failTar.on = true;
+    await expect(kitPack({ dir, out })).rejects.toThrow("No space left on device");
+    expect(fs.readdirSync(path.dirname(out))).toEqual([]);
+  });
+
+  it("keeps the previous archive when packing fails", async () => {
+    const dir = newKit();
+    const skill = path.join(root, "skill");
+    const { file } = await kitPack({ dir, skill });
+    const before = fs.readFileSync(file);
+    failTar.on = true;
+    await expect(kitPack({ dir, skill })).rejects.toThrow("No space left on device");
+    expect(fs.readFileSync(file)).toEqual(before);
+    expect(fs.readdirSync(skill)).toEqual(["kit.tgz"]);
   });
 });
 
