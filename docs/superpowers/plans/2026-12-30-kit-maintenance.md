@@ -57,7 +57,7 @@ Builds on `2026-12-18-kit-install-design.md` (3b) and `2026-12-18-kit-restricted
 ### Task 1: Projects reference user-wide kits (`user` source)
 
 **Files:**
-- Modify: `src/kit/install/sources.ts`, `src/kit/install/lockfile.ts`, `src/kit/install/installed.ts`, `src/kit/install/kit-list-file.ts`, `src/kit/install/commands.ts`, `src/kit/loader.ts` (the `install.source` type accepts `"user"`), `src/cli.ts` (add positional description mentions `user:<name>`)
+- Modify: `src/commands/kit-list.ts`, `src/commands/doctor.ts` (note instead of failure for a missing user-wide kit), `src/kit/install/sources.ts`, `src/kit/install/lockfile.ts`, `src/kit/install/installed.ts`, `src/kit/install/kit-list-file.ts`, `src/kit/install/commands.ts`, `src/kit/loader.ts` (the `install.source` type accepts `"user"`), `src/cli.ts` (add positional description mentions `user:<name>`)
 - Test: `tests/unit/kit-sources.test.ts`, `tests/unit/kit-lockfile.test.ts`, `tests/integration/kit-installed.test.ts`, `tests/integration/kit-commands.test.ts`
 
 **Interfaces:**
@@ -69,6 +69,7 @@ Builds on `2026-12-18-kit-install-design.md` (3b) and `2026-12-18-kit-restricted
   - `kit-lockfile`: round-trip of a user entry writes exactly `resolved: user` under the name and reads back `{ resolved: "user", permissions: NO_PERMISSIONS }`.
   - `kit-installed`: user-wide list has `@acme/box-kit` from a `.tgz` (installed with `kitAdd(..., { global: true })`); a project lists `"@acme/box-kit": user`; `installedKits(project)` returns the kit with `install.source === "user"`, `install.origin === "file:<real tgz path>"`, `dir` = the user-wide cache folder, alias from the project. When the user-wide list lacks it, or lists it but its `kits.lock` is deleted: throws exactly the spec's not-installed text with `<source>` = the user-wide spec when known, else `<name>`.
   - `kit-commands`: in a project, `kitAdd("user:@acme/box-kit", { global: false, cwd: proj })` writes `"@acme/box-kit": user` to `druckform.yaml` and a `resolved: user` lock entry, returns 0, fetches nothing; when the user-wide list lacks the kit it returns 1 with the not-installed text; with `global: true` it returns 1 with `'user:' adds a reference to a project; it cannot be used with -g.`; `kitInstall` in that project prints `  @acme/box-kit: from your own kits` and fetches nothing.
+  - `kit-list` / `doctor` (in `tests/integration/kit-list.test.ts`, `tests/integration/doctor.test.ts`): a project referencing a user-wide kit that is not installed → `druck kit list` and `druck doctor` exit normally and show the not-installed text as a note for that kit, instead of failing.
 
 - [ ] **Step 2: Run them, verify they fail** — `env -u DRUCKFORM_TEMPLATES_DIR pnpm vitest run tests/unit/kit-sources.test.ts tests/unit/kit-lockfile.test.ts tests/integration/kit-installed.test.ts tests/integration/kit-commands.test.ts` → FAIL on the new cases.
 
