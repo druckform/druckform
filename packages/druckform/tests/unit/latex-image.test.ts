@@ -113,10 +113,19 @@ describe("latexImageName", () => {
 });
 
 describe("warmTex", () => {
-  it("loads each package in an empty document", () => {
+  it("loads each package in a one-line document", () => {
     expect(warmTex(["tikz"])).toBe(
-      "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\\end{document}\n",
+      "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n.\n\\end{document}\n",
     );
+  });
+
+  it("has a non-empty body, so Tectonic produces output", () => {
+    const tex = warmTex(["tikz", "siunitx"]);
+    const body = tex.slice(
+      tex.indexOf("\\begin{document}") + "\\begin{document}".length,
+      tex.indexOf("\\end{document}"),
+    );
+    expect(body.trim()).not.toBe("");
   });
 });
 

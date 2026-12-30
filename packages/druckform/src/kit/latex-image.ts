@@ -55,10 +55,16 @@ export function latexImageName(baseId: string, packages: string[]): string {
   return `druckform-latex:${hex}`;
 }
 
-/** An empty document that loads each package, so Tectonic downloads what they need. */
+/**
+ * A one-line document that loads each package, so Tectonic downloads what they need. The body
+ * must not be empty: Tectonic produces no output for an empty page and then fails.
+ *
+ * The image name hashes only the base image ID and the packages, so a change to this text does
+ * not rebuild images that already exist.
+ */
 export function warmTex(packages: string[]): string {
   const uses = packages.map((p) => `\\usepackage{${p}}\n`).join("");
-  return `\\documentclass{article}\n${uses}\\begin{document}\n\\end{document}\n`;
+  return `\\documentclass{article}\n${uses}\\begin{document}\n.\n\\end{document}\n`;
 }
 
 export type PrepareOutcome =

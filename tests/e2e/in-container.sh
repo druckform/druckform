@@ -665,10 +665,9 @@ unset DRUCKFORM_HOME
 # --- 7d. LaTeX packages of a kit ---------------------------------------------
 
 # A kit that lists a LaTeX package outside the image's prewarmed set. The harness runs a
-# nested Docker daemon and DRUCK_DOCKER_IMAGE names the loaded image, so `kit add` builds the
-# derived image `druckform-latex:<hash>` and prints "Prepared LaTeX packages ...". The build
-# downloads the package, so if the harness has no network the build fails and `kit add` says
-# the package "could not be loaded" instead. Either way it exits 0.
+# nested Docker daemon and DRUCK_DOCKER_IMAGE names the loaded image, so `kit add` must build
+# the derived image `druckform-latex:<hash>` and print "Prepared LaTeX packages ...". A render
+# through Docker then runs in that image and does not warn that the packages are unprepared.
 banner "A kit's LaTeX packages are prepared for Docker renders"
 export DRUCKFORM_HOME=/opt/druckform-latex-home
 LATEXKIT=/opt/druckform-latex-kit
@@ -684,15 +683,15 @@ node -e '
 echo "template: base" > "$LATEXPROJ/druckform.yaml"
 (cd "$LATEXPROJ" && druck kit add "$LATEXKIT") > "$OUT/kit-latex-add.log" 2>&1 \
   || { cat "$OUT/kit-latex-add.log" >&2; fail "druck kit add of a kit with LaTeX packages failed"; }
-if grep -qF "Prepared LaTeX packages for Docker renders (" "$OUT/kit-latex-add.log"; then
-  echo "  ok  the derived image was built"
-  docker image ls --format '{{.Repository}}' | grep -qx "druckform-latex" \
-    || fail "no druckform-latex image after the build line"
-  echo "  ok  a druckform-latex image exists"
-else
-  assert_contains "kit-latex-add log" "$OUT/kit-latex-add.log" \
-    "LaTeX package 'lipsum' could not be loaded"
-fi
+assert_contains "kit-latex-add log" "$OUT/kit-latex-add.log" \
+  "Prepared LaTeX packages for Docker renders ("
+docker image ls --format '{{.Repository}}' | grep -qx "druckform-latex" \
+  || { cat "$OUT/kit-latex-add.log" >&2; fail "no druckform-latex image after the build line"; }
+echo "  ok  a druckform-latex image exists"
+printf -- '---\ntitle: LaTeX kit\n---\n\nText.\n' > "$LATEXPROJ/latex.md"
+(cd "$LATEXPROJ" && druck render --engine docker latex.md) > "$OUT/render-latex-kit.log" 2>&1 \
+  || { cat "$OUT/render-latex-kit.log" >&2; fail "render in the LaTeX kit project failed"; }
+assert_absent "render-latex-kit log" "$OUT/render-latex-kit.log" "are not prepared for Docker"
 unset DRUCKFORM_HOME
 
 # --- 8. failure paths survive the relay -------------------------------------
