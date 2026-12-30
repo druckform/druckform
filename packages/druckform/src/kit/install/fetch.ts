@@ -72,7 +72,7 @@ const NPM_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /** Throws unless `name` is a valid npm package name. */
-function checkNpmName(name: string): void {
+export function checkNpmName(name: string): void {
   if (name.length > 214 || name.startsWith("-") || !NPM_NAME.test(name)) {
     throw new FetchError(`'${name}' is not a valid npm package name.`);
   }

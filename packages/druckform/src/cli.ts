@@ -13,6 +13,7 @@ import { newComponent, newTemplate } from "./commands/scaffold.js";
 import { templatesCommand } from "./commands/templates.js";
 import { resolveVersion } from "./engine/docker-relay.js";
 import { runWithEngine } from "./engine/run.js";
+import { kitNew } from "./kit/author/new.js";
 import { kitAdd, kitInstall, kitRemove } from "./kit/install/commands.js";
 import { kitOutdated, kitUpdate } from "./kit/install/update.js";
 
@@ -140,6 +141,35 @@ yargs(hideBin(process.argv))
             global: argv.global,
             cwd: process.cwd(),
           });
+        },
+      )
+      .command(
+        "new <name>",
+        "Create a kit folder with a template, a component and an example",
+        (create) =>
+          create
+            .positional("name", { type: "string", demandOption: true, describe: "Package name" })
+            .option("dir", { type: "string", describe: "Folder to create" })
+            .option("skill", {
+              type: "boolean",
+              default: false,
+              describe: "Put the kit in kit/ and add skill/SKILL.md",
+            })
+            .option("json", { type: "boolean", default: false }),
+        (argv) => {
+          try {
+            const { created } = kitNew({
+              name: argv.name,
+              ...(argv.dir !== undefined ? { dir: argv.dir } : {}),
+              skill: argv.skill,
+              cwd: process.cwd(),
+            });
+            if (argv.json) process.stdout.write(`${JSON.stringify({ created })}\n`);
+            else for (const file of created) console.log(`✓ Created ${file}`);
+          } catch (err) {
+            console.error(err instanceof Error ? err.message : String(err));
+            process.exit(1);
+          }
         },
       )
       .demandCommand(1, "Specify a kit subcommand, e.g. druck kit list."),
