@@ -6,6 +6,7 @@
  * `basecopy`, which extends `base` and redraws every component of it with the copied files;
  * the copied templates extend `basecopy`.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -108,6 +109,10 @@ function unify(tex: string): string {
     .replaceAll(path.join(kitsDir, "consulting"), BUNDLED_KIT);
 }
 
+/** The acme template draws its SVG logo with rsvg-convert, which CI runners lack. */
+const hasRsvg = spawnSync("rsvg-convert", ["--version"]).status === 0;
+const needsRsvg = (file: string) => /^template:\s*acme\b/m.test(fs.readFileSync(file, "utf8"));
+
 const usesKit = (file: string) => /^use:/m.test(fs.readFileSync(file, "utf8"));
 
 async function compare(file: string): Promise<void> {
@@ -151,9 +156,18 @@ describe("restricted components give the same LaTeX as in-process ones", () => {
     .filter((f) => f.endsWith(".md") && f !== "invalid-document.md")
     .map((f) => path.join(E2E, f));
 
-  it.each(fixtures)("%s", async (file) => {
+  const runnable = fixtures.filter((file) => hasRsvg || !needsRsvg(file));
+  const withoutRsvg = fixtures.filter((file) => !runnable.includes(file));
+
+  it.each(runnable)("%s", async (file) => {
     await compare(file);
   });
+
+  if (withoutRsvg.length > 0) {
+    it.skip.each(withoutRsvg)("%s (needs rsvg-convert)", async (file) => {
+      await compare(file);
+    });
+  }
 
   it("the example of every component", async () => {
     await compare(await examplesDocument());
