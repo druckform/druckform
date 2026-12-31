@@ -115,6 +115,22 @@ fixed by a later step and need a quick look first.
   stops `prune` until the record is edited.
 - Bundled kits' `druckform.latex` never reaches the prepared image.
 
+## Rendering in claude.ai chat
+
+Probed on 2026-12-31 with an uploaded skill. In the chat sandbox (Linux x86_64, root, Node 22, no
+Tectonic, Docker client without daemon) druckform installs from a bundled tarball, kits can be added,
+Node 26 installs from npm (`node@26`) and the Tectonic binary downloads from its GitHub release. Rendering
+fails because the sandbox's proxy blocks `relay.fullyjustified.net`, `data1.fullyjustified.net` and
+`drop-sh.fullyjustified.net`, where Tectonic gets its LaTeX packages (`nodejs.org` is blocked too, but not
+needed). Until then the docs scope claude.ai chat as "write and lint the Markdown; render elsewhere".
+
+- Option: publish the LaTeX packages druckform's templates need (the set the Docker image prewarms) on npm
+  or as a GitHub release asset, have the skill unpack it into Tectonic's cache and render offline
+  (`--only-cached`). Kits with extra LaTeX packages would need theirs bundled too.
+- Cheaper check first: allow the three hosts in claude.ai Settings > Capabilities and re-run the probe to
+  confirm the rest works end to end.
+- Also: when no Docker daemon is running, render errors should not suggest `--engine docker`.
+
 ## Older features (on `main`)
 
 - Code highlighting: inline code in link text is coloured; `::code{}` without `src` dumps the zod
