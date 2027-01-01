@@ -87,8 +87,6 @@ function text(): string[] {
     // No paragraph gaps between the entries of a table of contents or another generated list.
     "\\let\\druckformStartToc\\@starttoc",
     "\\renewcommand{\\@starttoc}[1]{{\\parskip\\z@skip\\vskip3mm\\druckformStartToc{#1}}}",
-    // Callouts put their title, line and text into paragraphs of their own.
-    "\\AddToHook{env/callout/begin}{\\setlength{\\parskip}{1mm}}",
     "\\setlength{\\medskipamount}{3mm}",
     // The caption of a table belongs closer to it than to the text above.
     "\\AtBeginDocument{\\patchcmd{\\LT@makecaption}{\\vskip\\baselineskip}{\\vskip2mm}{}{}}",
@@ -101,6 +99,64 @@ function text(): string[] {
     "\\makeatother",
   ];
 }
+
+/**
+ * \begin{druckformBox}{frame width}{colour command}: the frame of findings and callouts. The
+ * content is collected in a box and framed at the end. What doesn't fit on the page moves to the
+ * next one as a whole. Only a very tall box is split, with a frame on each page.
+ */
+const BOX = String.raw`\makeatletter
+\newsavebox{\druckformBoxContent}
+% One frame: 4 mm padding above and below, 5 mm at the sides. The depth of a text line makes the
+% space below it the same as below text.
+\newcommand{\druckformFrame}[1]{{%
+  \setlength{\parskip}{0pt}\nointerlineskip\noindent
+  \setlength{\fboxrule}{\druckformBoxRule}\setlength{\fboxsep}{0pt}\druckformBoxColor
+  \raisebox{\dimexpr\depth-\dp\strutbox}[\dimexpr\totalheight-\dp\strutbox][\dp\strutbox]{%
+    \fbox{\vtop{\kern4mm\hbox{\kern5mm\normalcolor#1\kern5mm}\kern4mm}}}\par}}
+\newcommand{\druckformFrames}{%
+  \ifdim\dimexpr\ht\druckformBoxContent+8mm+\druckformBoxRule*2>0.8\textheight
+    % The penalty makes TeX add the space above the box to \pagetotal.
+    \nobreak
+    \dimen@\ifdim\pagegoal=\maxdimen\textheight\else\dimexpr\pagegoal-\pagetotal\relax\fi
+    % Too tall for what is left of this page, so the first frame moves on, with its heading.
+    \ifdim\dimen@<50mm\dimen@0.8\textheight\fi
+    \druckformSplit
+  \else
+    \druckformFrame{\box\druckformBoxContent}%
+  \fi}
+\newcommand{\druckformSplit}{%
+  \ifdim\dimexpr\ht\druckformBoxContent+8mm+\druckformBoxRule*2>\dimen@
+    \vbadness\@M\setbox\tw@\vsplit\druckformBoxContent to\dimexpr\dimen@-8mm-\druckformBoxRule*2\relax
+    \druckformFrame{\vbox{\unvbox\tw@}}\break
+    \dimen@\textheight
+    \expandafter\druckformSplit
+  \else
+    \druckformFrame{\box\druckformBoxContent}%
+  \fi}
+\newenvironment{druckformBox}[2]{%
+  \par\if@nobreak\vskip5mm\else\addvspace{7.5mm}\fi
+  \def\druckformBoxRule{#1}\def\druckformBoxColor{#2}%
+  \setbox\druckformBoxContent\vbox\bgroup
+    \hsize\dimexpr\linewidth-10mm-\druckformBoxRule*2\relax
+    \columnwidth\hsize\textwidth\hsize\@parboxrestore\raggedright
+    % Footnotes go to the end of the frame and figures stay where they are, as a box can't
+    % hand them to the page.
+    \def\@mpfn{mpfootnote}\def\thempfn{\thempfootnote}\c@mpfootnote\z@
+    \let\@footnotetext\@mpfootnotetext
+    \renewenvironment{figure}[1][]{\par\def\@captype{figure}\centering}{\par}%
+    \setlength{\parskip}{0pt}%
+}{%
+    % The last line gets the depth of a text line. A table is deeper, and its depth counts as height.
+    \par\ifdim\prevdepth>-\@m\p@
+      \kern\ifdim\prevdepth<\dp\strutbox\dimexpr\dp\strutbox-\prevdepth\relax\else\z@\fi
+    \fi
+    \ifvoid\@mpfootins\else\vskip\skip\@mpfootins\footnoterule\unvbox\@mpfootins\fi
+  \egroup
+  \@nobreakfalse\everypar{}%
+  \druckformFrames
+  \addvspace{3.5mm}}
+\makeatother`;
 
 /**
  * A heading command with `above` and `after` mm of space. LaTeX adds the paragraph gap to both
@@ -193,6 +249,7 @@ export function render(
     ...fonts(ctx),
     ...text(),
     ...headings(),
+    BOX,
     ...footer(fm),
     ...watermark(fm, ctx),
     element.componentPreamble,

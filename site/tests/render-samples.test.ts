@@ -4,12 +4,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderSamples } from "../scripts/render-samples.ts";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { druckCommand, renderSamples } from "../scripts/render-samples.ts";
 import type { Sample } from "../src/samples.ts";
 
 /** A PDF with empty A4 pages. */
@@ -35,7 +36,7 @@ function pdf(pages: number): string {
 
 /**
  * Logs each call. `lint` prints `<slug>.lint.json` if the test wrote one and fails on an error in
- * it, as druck does. `render` copies `<slug>.fixture.pdf`.
+ * it, as druck does. `render` copies `<slug>.fixture.pdf` and fails if there is none.
  */
 const FAKE_DRUCK = `
 import { appendFileSync, copyFileSync, existsSync, readFileSync } from "node:fs";
@@ -50,6 +51,10 @@ if (args[0] === "lint") {
   process.exit(ok ? 0 : 1);
 }
 if (args[0] === "render") {
+  if (!existsSync(args[1].replace(/\\.md$/, ".fixture.pdf"))) {
+    console.log(JSON.stringify({ status: "error", findings: [{ message: "LaTeX failed" }] }));
+    process.exit(1);
+  }
   copyFileSync(args[1].replace(/\\.md$/, ".fixture.pdf"), args[args.indexOf("--out") + 1]);
   console.log(JSON.stringify({ status: "ok" }));
 }
@@ -70,6 +75,11 @@ describe("renderSamples", () => {
     manifestPath = join(site, "src/generated/samples.json");
     mkdirSync(projectDir);
     writeFileSync(join(site, "druck.mjs"), FAKE_DRUCK);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(site, { recursive: true, force: true });
   });
 
   function write(slug: string, pages: number, findings?: object[]): void {
@@ -135,7 +145,6 @@ describe("renderSamples", () => {
     vi.stubEnv("DRUCKFORM_HOME", "/real-home");
     write("a", 1);
     await run(["a"], "druckform:test");
-    vi.unstubAllEnvs();
 
     expect(calls().map((c) => c.args.slice(0, 2).join(" "))).toEqual([
       "kit install",
@@ -161,8 +170,37 @@ describe("renderSamples", () => {
     expect(existsSync(manifestPath)).toBe(false);
   });
 
+  it("keeps the earlier output and renders nothing when lint fails", async () => {
+    write("a", 1);
+    const manifest = await run(["a"]);
+    rmSync(join(projectDir, "calls.jsonl"));
+    write("b", 1, [{ severity: "error", component: "link", message: "broken" }]);
+    await expect(run(["a", "b"])).rejects.toThrow(/sample b/);
+
+    expect(calls().map((c) => c.args[0])).toEqual(["kit", "lint", "lint"]);
+    expect(existsSync(join(publicDir, "samples/a/page-1.webp"))).toBe(true);
+    expect(JSON.parse(readFileSync(manifestPath, "utf8"))).toEqual(manifest);
+  });
+
+  it("stops when a render fails and names the sample", async () => {
+    write("a", 1);
+    rmSync(join(projectDir, "a.fixture.pdf"));
+    await expect(run(["a"])).rejects.toThrow(/sample a: druck render failed[\s\S]*LaTeX failed/);
+    expect(existsSync(manifestPath)).toBe(false);
+  });
+
   it("stops when a listed sample has no Markdown file", async () => {
     write("a", 1);
     await expect(run(["a", "gone"])).rejects.toThrow(/gone\.md/);
+  });
+});
+
+describe("druckCommand", () => {
+  it("resolves a relative path against the current folder", () => {
+    expect(druckCommand("../bin/druck")).toEqual([resolve("../bin/druck")]);
+  });
+
+  it("leaves a bare name to PATH", () => {
+    expect(druckCommand("druck")).toEqual(["druck"]);
   });
 });

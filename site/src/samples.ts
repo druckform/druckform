@@ -6,6 +6,8 @@ export interface Sample {
   summary: string;
   /** Command that installs the kit the sample needs. */
   kitInstall?: string;
+  /** The page shown in overviews, 1 if absent. */
+  previewPage?: number;
 }
 
 export interface PageImage {
@@ -22,13 +24,14 @@ export const samples: Sample[] = [
   {
     slug: "security-audit",
     name: "Security audit",
-    summary: "Nine findings with severity, evidence and a schedule for the fixes.",
+    summary: "Nine findings with severity and recommendation, and a schedule for the fixes.",
     kitInstall: "druck kit add @druckform/consulting-kit",
   },
   {
     slug: "quarterly-report",
     name: "Quarterly report",
     summary: "A cover page, charts and tables with a company's quarterly figures.",
+    previewPage: 2, // The cover is almost empty.
   },
   {
     slug: "technical-manual",

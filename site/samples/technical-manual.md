@@ -35,18 +35,19 @@ an empty database, then run:
 ```bash
 sudo dpkg -i larchpost_2.4.0_amd64.deb
 sudo nano /etc/larchpost/config.yaml
+sudo nano /etc/larchpost/env
 sudo larchpost migrate
 sudo systemctl enable --now larchpost
 ```
 
-The second command opens the configuration, which the next section describes, and the third creates
-the tables. Check that the service is ready:
+The next section describes the configuration and the keys that belong in the file `env`. The fourth
+command creates the tables. Check that the service is ready:
 
 ```bash
 curl http://localhost:8480/health
 ```
 
-The answer is `{"status":"ok","waiting":0}`. The number shows how many events wait for delivery.
+The answer is `{"status":"ok","waiting":0}`. No event is waiting for delivery yet.
 
 # Configuration
 
@@ -69,9 +70,8 @@ receivers:
     secret: ${ACCOUNTING_SECRET}
 ```
 
-Larchpost reads values such as `${WAREHOUSE_SECRET}` from environment variables, so that no
-:term[secret]{key=Secret} is in this file. Set them in `/etc/larchpost/env` and restart the service after
-each change.
+The API key and each :term[secret]{key=Secret} come from `/etc/larchpost/env`, with one `NAME=value` per
+line. Restart the service after each change.
 
 | Setting | Default | Meaning |
 |---|---|---|

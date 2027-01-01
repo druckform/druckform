@@ -1,19 +1,23 @@
 ---
 title: Platform security audit
 subtitle: Executive summary
+author: Tarnbeck Security
+date: 18 December 2026
 confidentiality: Confidential
 use: [consulting]
 lang: en
 ---
 
-Two of nine findings need action before the March release. Both concern session handling; the
-remaining seven are hardening measures that can follow by the end of June.
+We tested the booking platform of Norrvale Ferries. Two of nine findings need action before the
+March release. Both concern session handling; the remaining seven are hardening measures that can
+follow by the end of June.
 
 :::finding{severity="high" id="F-01" title="Session tokens never expire"}
 Issued tokens stay valid until the user logs out. A stolen token grants access indefinitely.
 
 :::evidence
-On 3 December 2026 the API accepted a test token issued on 27 October 2025.
+On 3 December 2026 the API accepted a test token issued on 27 October 2025, which we had
+kept from our previous audit.
 :::
 
 :::recommendation
@@ -24,17 +28,9 @@ refresh with the client ID.
 
 # Recommendations
 
-Fix F-01 and F-02 together, because both need changes in the same session service. We can repeat our
-tests in the week of 15 February 2027, three weeks before the release on 9 March.
-
-| Deadline | Findings | Severity | Effort in days |
-|---|---|---|---:|
-| Before the March release | F-01, F-02 | High | 5 |
-| 30 April 2027 | F-03 to F-06 | Medium | 8 |
-| 30 June 2027 | F-07 to F-09 | Low | 5 |
-| **Total** | **9 findings** | | **18** |
-
-{widths="3,2,1.5,2"}
+Fix F-01 and F-02 together, because both need changes in the same session service. We estimate five
+days for these two and thirteen days for the other seven. We can repeat our tests in the week of
+15 February 2027, three weeks before the release on 9 March.
 
 ::findings-summary
 
@@ -53,9 +49,9 @@ We rate a finding by what an attacker gains and by what the attack requires.
 
 | Severity | Meaning |
 |---|---|
-| High | An attacker on the internet can take over an account or read other customers' data. |
-| Medium | The same damage is possible, but only together with a second weakness or a stolen password. |
-| Low | The weakness gives away information or removes a layer of protection. |
+| High | An attacker who gets into an account once can stay in it without a time limit. |
+| Medium | An attacker can get access or customer data, but first needs a leaked password, a stolen key or a second weakness. |
+| Low | The weakness reveals details or removes a protection, but gives no access. |
 
 {widths="1,6"}
 
@@ -80,9 +76,11 @@ to the account page that logs the customer out on all devices.
 :::
 :::
 
+::pagebreak
+
 # Hardening measures
 
-None of these seven findings is enough for a break-in. Each makes another attack easier or its
+None of these seven findings gives an attacker access by itself. Each makes another attack easier or its
 damage greater.
 
 :::finding{severity="medium" id="F-03" title="Login accepts unlimited attempts"}
@@ -95,8 +93,8 @@ Slow down logins after five failed attempts per account and after 50 per IP addr
 :::
 
 :::finding{severity="medium" id="F-04" title="Admin console needs only a password"}
-The service desk can see and change every booking. One stolen password is enough to do the same from
-any network.
+The service desk can see and change every booking. Anyone in the office network who has a stolen
+password can do the same.
 
 :::recommendation
 Require a second factor for all 34 service desk accounts, preferably a passkey.
@@ -115,7 +113,7 @@ Encrypt the backups before the upload and keep the key in the secrets manager. D
 
 :::finding{severity="medium" id="F-06" title="Two libraries have known vulnerabilities"}
 The web shop uses an image library and an XML parser with published security advisories. We found no
-way to reach the vulnerable functions from outside.
+way to reach the vulnerable functions, but a second weakness could open one.
 
 :::recommendation
 Update both libraries and let the build fail when a dependency has an open advisory.

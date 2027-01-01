@@ -6,3 +6,4 @@ frontmatter:
 overrides:
   consulting:
     finding: { source: components/finding.ts }
+    findings-summary: { source: components/findings-summary.component.yaml }

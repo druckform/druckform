@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { type Manifest, type PageImage, type Sample, samples } from "../src/samples.ts";
@@ -150,6 +150,14 @@ export async function renderSamples(o: {
   return manifest;
 }
 
+/**
+ * The command for `DRUCK_BIN`. druck runs in the samples project, so a relative path is resolved
+ * here. A bare name is looked up in `PATH`.
+ */
+export function druckCommand(bin: string): string[] {
+  return [/[\\/]/.test(bin) ? resolve(bin) : bin];
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const site = fileURLToPath(new URL("..", import.meta.url));
   const cli = join(site, "../packages/druckform/dist/cli.js");
@@ -159,7 +167,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       projectDir: join(site, "samples"),
       publicDir: join(site, "public"),
       manifestPath: join(site, "src/generated/samples.json"),
-      druck: process.env.DRUCK_BIN ? [process.env.DRUCK_BIN] : [process.execPath, cli],
+      druck: process.env.DRUCK_BIN ? druckCommand(process.env.DRUCK_BIN) : [process.execPath, cli],
       image: process.env.DRUCK_DOCKER_IMAGE,
     });
     for (const [slug, { pages }] of Object.entries(manifest)) {
