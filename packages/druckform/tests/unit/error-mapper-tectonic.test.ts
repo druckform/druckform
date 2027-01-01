@@ -51,6 +51,25 @@ describe.each(VERSIONS)("errors of Tectonic %s", (version) => {
   });
 
   it.each([
+    ["a component", { componentName: "note", sourceLine: 3 }],
+    ["the layout", LAYOUT],
+  ])("reports a stray end in a raw block there when %s begins the environment", (_, begin) => {
+    const name = "mismatched-environment";
+    const sourceMap: SourceMap = new Map([
+      [4, begin],
+      [8, { componentName: "raw", sourceLine: 6 }],
+    ]);
+    const findings = mapErrors(
+      read(version, name, "output"),
+      sourceMap,
+      undefined,
+      read(version, name, "document-log"),
+    );
+    expect(findings).toMatchObject([{ component: "raw", line: 6 }]);
+    expect(findings).toHaveLength(1);
+  });
+
+  it.each([
     [
       "umlauts",
       'für: Die Zeile "Größe ändern in der Königsstraße" ist zu breit für das Feld, please',
@@ -96,4 +115,17 @@ describe("without document.log", () => {
   it("reports the damaged text once with Tectonic 0.15", () => {
     expect(map("0.15.0")).toEqual([expect.stringMatching(/^f\uFFFD\uFFFDr: .* please$/)]);
   });
+});
+
+it("prints a replacement character that is part of the message as written, once", () => {
+  const message = "für: A\uFFFDB";
+  const log = [
+    "error: document.tex:4: f\uFFFD\uFFFDr: A\uFFFD\uFFFD\uFFFDB",
+    `! ${message}.`,
+    "l.4 \\errmessage{...}",
+  ].join("\n");
+  const expected = [{ severity: "error", component: "document", message }];
+  const map: SourceMap = new Map([[4, LAYOUT]]);
+  expect(mapErrors(log, map, undefined, `! ${message}.\nl.4 x\n`)).toEqual(expected);
+  expect(mapErrors(log, map)).toEqual(expected);
 });

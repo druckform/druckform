@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Finding, SourceMap } from "../sdk/types.js";
+import type { Finding, SourceMap, SourceMapEntry } from "../sdk/types.js";
 
 // Tectonic log line patterns for errors
 const ERROR_LINE_RE = /^(?:error|!).*?(?:line|l\.)\s*(\d+)/im;
@@ -11,15 +11,17 @@ const TECTONIC_RE = /^error:\s*[^:\n]*\.tex:(\d+):\s*(.*)$/i;
 const BANG_RE = /^!\s*(.*)$/;
 const CONTEXT_RE = /^l\.(\d+)\s?(.*)$/;
 const LOOKAHEAD = 12;
-// LaTeX finds this where the other environment ends; the mistake is where this one begins.
+// LaTeX finds this where the other environment ends; the mistake is usually where this one begins.
 const ENVIRONMENT_RE = /\\begin\{[^}]*\} on input line (\d+) ended by/;
 
-/**
- * `text` as Tectonic prints it: each byte of a character outside ASCII becomes U+FFFD. Text
- * that is damaged already stays as it is.
- */
+/** Whether the author of the document wrote the LaTeX: in a raw block, or inline in the text. */
+function isWritten(entry: SourceMapEntry | undefined): boolean {
+  return entry?.componentName === "raw" || entry?.componentName === "text";
+}
+
+/** `text` as Tectonic prints it: each byte of a character outside ASCII becomes U+FFFD. */
 function damaged(text: string): string {
-  return text.replace(/[^\p{ASCII}\uFFFD]/gu, (c) => "\uFFFD".repeat(Buffer.byteLength(c)));
+  return text.replace(/\P{ASCII}/gu, (c) => "\uFFFD".repeat(Buffer.byteLength(c)));
 }
 
 /**
@@ -62,9 +64,18 @@ export function mapErrors(
   const findings: Finding[] = [];
   const lines = log.split("\n");
 
+  const placeOf = (errorLine: number, text: string): SourceMapEntry | undefined => {
+    const end = sourceMap.get(errorLine);
+    const beginLine = ENVIRONMENT_RE.exec(text)?.[1];
+    if (beginLine === undefined) return end;
+    const begin = sourceMap.get(Number.parseInt(beginLine, 10));
+    // A component or the layout closes what it begins, so here the raw block has an end too many.
+    const isStrayEnd = end?.componentName === "raw" && !isWritten(begin);
+    return isStrayEnd ? end : begin;
+  };
+
   const add = (errorLine: number, text: string, undefCmd?: string): void => {
-    const begin = ENVIRONMENT_RE.exec(text)?.[1];
-    const entry = sourceMap.get(begin === undefined ? errorLine : Number.parseInt(begin, 10));
+    const entry = placeOf(errorLine, text);
     const isUndef = /undefined control sequence/i.test(text);
     const message = isUndef && undefCmd ? `Undefined LaTeX command: \\${undefCmd}` : text.trim();
     findings.push({
@@ -83,7 +94,7 @@ export function mapErrors(
   // Tectonic also prints TeX's own output, where the error has a full stop and may be cut off.
   const repeats = (texLine: number, text: string): boolean =>
     reported.some(
-      (r) => r.texLine === texLine && damaged(r.text).startsWith(damaged(text.replace(/\.$/, ""))),
+      (r) => r.texLine === texLine && r.text.startsWith(damaged(text.replace(/\.$/, ""))),
     );
 
   // Finds the `l.<N> <source>` context line that follows an error at index `from`.

@@ -29,11 +29,13 @@ import type {
   ResolvedComponentEntry,
   ResolvedTemplate,
   SourceMap,
+  SourceMapEntry,
   StyleConfig,
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
 import { missingRefType } from "../template/ref-type.js";
+import { copiesOf } from "./child-lines.js";
 import {
   documentSettings,
   engineCore,
@@ -261,8 +263,40 @@ export function composeDocument(
     }
   }
 
+  /**
+   * Tracks the lines of a component. `children` is what it got as content, already tracked
+   * from the line after `before` on: these entries move to where the component printed it.
+   */
+  function trackComponent(
+    latex: string,
+    children: string,
+    before: number,
+    block: ComponentBlock,
+  ): void {
+    const first = before + PREAMBLE_LINES + 1;
+    const inside: Array<{ offset: number; entry: SourceMapEntry }> = [];
+    for (let offset = 0; offset < lineCounter - before; offset++) {
+      const entry = sourceMap.get(first + offset);
+      if (entry) inside.push({ offset, entry });
+      sourceMap.delete(first + offset);
+    }
+    lineCounter = before;
+    trackLines(latex, block.name, block.sourceLine, block.sourceFile);
+    for (const line of copiesOf(latex, children)) {
+      for (const { offset, entry } of inside) sourceMap.set(first + line + offset, entry);
+    }
+  }
+
   function renderNodes(nodes: ASTNode[]): string {
-    return nodes.map(renderNode).join("\n");
+    return nodes
+      .map((node) => {
+        const before = lineCounter;
+        const latex = renderNode(node);
+        // Also counts the empty line of a node that prints nothing and tracks no line.
+        lineCounter = before + latex.split("\n").length;
+        return latex;
+      })
+      .join("\n");
   }
 
   function renderNode(node: ASTNode): string {
@@ -353,6 +387,7 @@ export function composeDocument(
       return renderNodes(block.children);
     }
     if (block.name === "draft") {
+      const before = lineCounter;
       const children = renderNodes(block.children);
       const note = block.params.note?.trim();
       const todo = template.components.todo;
@@ -362,7 +397,9 @@ export function composeDocument(
           escapeTeX(note),
           ctxFor(todo, block.sourceFile),
         );
-        return `${marker}\n\n${children}`;
+        const latex = `${marker}\n\n${children}`;
+        trackComponent(latex, children, before, block);
+        return latex;
       }
       return children;
     }
@@ -390,10 +427,8 @@ export function composeDocument(
       entry.def.meta.chartData === true &&
       isTodoDirective(block.name, template.components, "chart");
 
-    // Render children first (children track their own lines)
-    const preChildCounter = lineCounter;
+    const before = lineCounter;
     const childLatex = isChart ? "" : renderNodes(block.children);
-    const childLineCount = lineCounter - preChildCounter;
 
     // Merge defaults with explicit params; engine attributes (from either) never reach components.
     const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
@@ -418,19 +453,7 @@ export function composeDocument(
           isChart ? chartData(block, mergedParams, entry, blockFile) : undefined,
         );
 
-    // Track only the lines added by this component's own template wrapper
-    // (total lines minus the embedded child lines to avoid double-counting)
-    const totalLatexLines = latex.split("\n").length;
-    const componentOwnLines = Math.max(0, totalLatexLines - childLineCount);
-    for (let i = 0; i < componentOwnLines; i++) {
-      lineCounter++;
-      sourceMap.set(lineCounter + PREAMBLE_LINES, {
-        componentName: block.name,
-        sourceLine: block.sourceLine,
-        ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
-      });
-    }
-
+    trackComponent(latex, childLatex, before, block);
     return latex;
   }
 

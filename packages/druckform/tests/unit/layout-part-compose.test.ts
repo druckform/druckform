@@ -404,13 +404,15 @@ describe("a LaTeX error outside the text", () => {
     const markdown = `One\n\n${raw}\n\nTwo\n\n:::note{title=T}\n${raw}\n:::\n\nLast`;
     const { tex: out, sourceMap } = compose(await resolve("acme"), markdown);
     const lines = out.split("\n");
-    const at = (text: string, from = 0) => sourceMap.get(lines.indexOf(text, from) + 1);
-    const first = lines.indexOf("\\begin{itemize}");
-    expect(at("\\begin{itemize}")).toMatchObject({ componentName: "raw", sourceLine: 3 });
-    expect(at("\\item a")).toMatchObject({ componentName: "raw", sourceLine: 3 });
-    expect(at("Two")).toMatchObject({ componentName: "text", sourceLine: 8 });
-    expect(lines.indexOf("\\begin{itemize}", first + 1)).toBeGreaterThan(first);
-    expect(at("Last")).toMatchObject({ componentName: "text" });
+    /** The places of every line that is `text`. */
+    const at = (text: string) =>
+      lines.flatMap((l, i) => (l === text ? [sourceMap.get(i + 1)] : []));
+    const place = (componentName: string, sourceLine: number) =>
+      expect.objectContaining({ componentName, sourceLine });
+    expect(at("\\begin{itemize}")).toEqual([place("raw", 3), place("raw", 11)]);
+    expect(at("\\item a")).toEqual([place("raw", 3), place("raw", 11)]);
+    expect(at("Two")).toEqual([place("text", 8)]);
+    expect(at("Last")).toEqual([place("text", 17)]);
   });
 
   it("is still reported with its line in the text", async () => {
