@@ -89,8 +89,10 @@ Errors and checks:
 | A part redrawn with another `form` | error in `doctor`, as for other components |
 | `druck preview-component` with a part | the same kind of refusal as for `document` today |
 
-`doctor` renders the layout once to check it. For this it now applies the default values of the
-template and puts sample text into required keys, as a real document would have them.
+`doctor` renders the layout to check it. For this it applies the default values of the template and
+puts sample text into required keys, as a real document would have them. A layout that rejects the
+sample text, for example because it expects a date, is rendered with the default values only. If that
+fails too, `doctor` reports its error. A part that the template doesn't have is reported in both cases.
 
 Templates without parts behave as before. The docs pages on page layout, components and the command
 reference, and the skill `druckform-authoring`, describe parts. This is a minor version, 0.9.

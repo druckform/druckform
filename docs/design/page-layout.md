@@ -171,7 +171,14 @@ Put the font files into a folder `fonts` in the template and load them in `docum
 
 If several templates share a page layout, one of them often needs another letterhead or footer. Make the letterhead a part: a component that only the page layout can place. Another template can then redraw it and keep the rest of the layout.
 
-This example has two templates. `house` holds the layout and a plain letterhead. `catering` builds on it and has a letterhead of its own.
+This example has two templates. `house` holds the layout and a plain letterhead. `catering` builds on it and has a letterhead of its own. Both go into a [project](projects.md), a folder with a file named `druckform.yaml`, which can be empty:
+
+```bash
+mkdir letters
+cd letters
+touch druckform.yaml
+mkdir -p templates/house/components templates/catering/components
+```
 
 `templates/house/template.yaml`:
 
@@ -234,13 +241,23 @@ emits: |
   \noindent\rule{\linewidth}{1pt}\par}
 ```
 
-Check both templates and render a document with each:
+Write a document, `letter.md`:
+
+```markdown
+---
+title: Your order for the spring fair
+---
+
+Thank you for your order. We deliver on 1 May at 7:00.
+```
+
+Check both templates and render the document with each:
 
 ```bash
 druck doctor --template house
 druck doctor --template catering
-druck render offer.md --template house --out house.pdf
-druck render offer.md --template catering --out catering.pdf
+druck render letter.md --template house --out house.pdf
+druck render letter.md --template catering --out catering.pdf
 ```
 
 Both PDFs have the same layout, and only the letterhead differs.
@@ -249,7 +266,7 @@ A part has no options and no content. It can use the keys from the start of the 
 
 In TypeScript, a part has `form: "part" as const` in `meta`, `acceptsChildren: false` and `schema = z.object({})`. A layout in TypeScript finds the LaTeX code of the part in `element.parts.letterhead`.
 
-Place every part in all cases, also if it may print nothing. Let the part decide that. If a layout places a part only under a condition, for example if a key is set, `druck doctor` may report that the part isn't placed. It renders the layout once, with the default values of the template and a sample text for each required key.
+Place every part in all cases, also if it may print nothing. Let the part decide that. If a layout places a part only under a condition, for example if a key is set, `druck doctor` may report that the part isn't placed. It renders the layout with the default values of the template and a sample text for each required key, or with the default values only if the layout rejects the sample text.
 
 ## Common changes
 

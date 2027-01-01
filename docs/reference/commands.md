@@ -163,7 +163,7 @@ It finds:
 - a page layout that uses a [part](../design/page-layout.md#parts-that-other-templates-can-change) the template doesn't have
 - a part that this template adds or redraws and the page layout doesn't place
 
-To check the page layout, it renders it once with the default values of the template and a sample text for each required key. If a layout places a part only under a condition that these values don't meet, `doctor` reports the part although it can appear in a document.
+To check the page layout, `doctor` renders it with the default values of the template and a sample text for each required key. If the layout rejects the sample text, for example because it expects a date, `doctor` uses only the default values. If a layout places a part only under a condition that these values don't meet, `doctor` reports the part although it can appear in a document.
 
 In a project, it also checks the project's components and style. Every finding gives the exit code 1, except for these notes: permissions that aren't approved, a kit of the user's own list that isn't installed, and a missing image with LaTeX packages.
 

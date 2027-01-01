@@ -274,11 +274,12 @@ emits: |
   {\raggedleft\textbf{Acme}\par {{fm.date}}\par}
 ```
 
+- Give `date` a default in `template.yaml` (`frontmatter: { date: { default: "" } }`). Without one, a YAML part prints `fm.date` when the document has no date.
 - TypeScript: `form: "part" as const`, `acceptsChildren: false`, `schema = z.object({})`. `render` returns a string, `""` to print nothing.
 - No params, no content, no `defaults` in `template.yaml`. It can use the frontmatter, the style, `ctx.asset` and `preamble`.
 - Every part is rendered once, before the shell. A YAML shell writes `{{part.letterhead}}`; a TS shell reads `element.parts.letterhead`, which is raw LaTeX, so don't escape it. A name the template doesn't have is an error.
 - Parts belong to templates, also to those in a kit. A project's or kit's own `components/` can't have one, and a document that writes `::letterhead` is an error.
-- Place every part in all cases and let the part decide whether it prints something. `doctor` renders the shell once, with the frontmatter defaults and sample text for required keys, and reports each part the checked template adds or redraws that the shell doesn't place. A part placed only under a condition can be reported wrongly.
+- Place every part in all cases and let the part decide whether it prints something. `doctor` renders the shell with the frontmatter defaults and sample text for required keys, or with the defaults alone if the shell rejects the sample text, and reports each part the checked template adds or redraws that the shell doesn't place. A part placed only under a condition can be reported wrongly.
 
 Worked example: https://github.com/druckform/druckform/blob/main/docs/design/page-layout.md#parts-that-other-templates-can-change
 
