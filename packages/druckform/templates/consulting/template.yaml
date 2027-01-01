@@ -1,7 +1,0 @@
-name: consulting
-description: "Deprecated: use another template with `use: [consulting]`. Consulting deliverables — findings with severity, evidence and recommendations."
-extends: base
-# Activates the kit that has this template's former components. Works only in
-# bundled templates.
-legacyUse: [consulting]
-components: {}

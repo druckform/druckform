@@ -7,7 +7,7 @@ import { PREWARMED_PACKAGES } from "../../latex/prewarmed.js";
 import { storeKitApproval } from "../../sandbox/approvals.js";
 import { isInside, realPath } from "../../sandbox/owners.js";
 import { Sandbox } from "../../sandbox/sandbox.js";
-import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR } from "../../template/catalog.js";
+import { BUNDLED_TEMPLATES_DIR } from "../../template/catalog.js";
 import { loadAllTemplates } from "../../template/loader.js";
 import { resolveTemplate } from "../../template/resolver.js";
 import { checkKit, type KitCheckResult } from "../install/check.js";
@@ -88,7 +88,7 @@ async function latexWarnings(
   for (const [address, entry] of kit.templates) templates.set(address, entry);
   const use = [{ kit: kit.name }];
   const sandbox = new Sandbox({
-    bundledDirs: [BUNDLED_TEMPLATES_DIR, BUNDLED_KITS_DIR],
+    bundledDirs: [BUNDLED_TEMPLATES_DIR],
     kits: [kit],
     projectDir: dir,
     mode: "none",

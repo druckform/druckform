@@ -4,7 +4,6 @@ import { compareDefs } from "../component/compat.js";
 import { DOCUMENT_SLOTS } from "../component/declarative.js";
 import { installedKits } from "../kit/install/installed.js";
 import { findLatexImage, type ProcRunner, realRunner } from "../kit/latex-image.js";
-import { legacyUses } from "../kit/legacy.js";
 import { findKit, type KitEntry } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
@@ -361,9 +360,9 @@ function aliasedKits(
 }
 
 /**
- * The kits to check the template with: those a bundled template in the chain activates,
- * and the available ones named in `overrides` or in `extends: <kit>.<component>`. Warns
- * about `overrides` for other kits; an alias of one is an error when the template is resolved.
+ * The kits to check the template with: the available ones named in `overrides` or in
+ * `extends: <kit>.<component>`. Warns about `overrides` for other kits; an alias of one is an
+ * error when the template is resolved.
  */
 function kitsToCheck(
   template: string,
@@ -375,10 +374,7 @@ function kitsToCheck(
     const entry = templates.get(name);
     return entry ? readOverrides(entry.config, kits).map(({ kit }) => kit) : [];
   });
-  const available = new Set(
-    legacyUses(chain, templates, [], kits).map(({ kit }) => findKit(kit, kits)?.name ?? kit),
-  );
-  for (const kit of aliasedKits(chain, templates, kits)) available.add(kit);
+  const available = new Set(aliasedKits(chain, templates, kits));
   for (const name of new Set(written)) {
     const kit = findKit(name, kits);
     if (kit) {
@@ -396,6 +392,7 @@ function kitsToCheck(
 
 interface DoctorOptions {
   use?: string;
+  /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
   kitDirs?: string[];
   cwd?: string;
   /** Runs the Docker calls; for tests. */

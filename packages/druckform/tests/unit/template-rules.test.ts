@@ -120,8 +120,8 @@ describe("user templates cannot be named base", () => {
 
 describe("druck new template", () => {
   it("writes extends: base by default", () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = userDir;
-    const { file } = newTemplate({ name: "x" });
+    fs.writeFileSync(path.join(userDir, "druckform.yaml"), "");
+    const { file } = newTemplate({ name: "x", cwd: userDir });
     expect(fs.readFileSync(file, "utf8")).toContain("extends: base");
   });
 });

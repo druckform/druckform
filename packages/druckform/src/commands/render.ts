@@ -206,7 +206,12 @@ export async function renderCommand(
   assetsDir: string,
   outPdf: string,
   json: boolean,
-  options: { profile?: string; includeDrafts?: boolean; kitDirs?: string[] } = {},
+  options: {
+    profile?: string;
+    includeDrafts?: boolean;
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+  } = {},
 ): Promise<void> {
   const projectFrom = path.dirname(path.resolve(inFile));
   // Looked up before anything can fail, so every contract names the project.

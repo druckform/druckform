@@ -49,6 +49,7 @@ import {
   parseAddSpec,
   parseKitDeclarations,
 } from "./sources.js";
+import { keepTarball } from "./tarballs.js";
 import { unpackKit } from "./unpack.js";
 
 export interface KitAddOptions {
@@ -196,7 +197,8 @@ function makeWritable(p: string): void {
 
 /**
  * Stores a fetched archive in the cache for the origin the lockfile entry gives, so the kit
- * loads from what is written. Returns the folder and whether this call made it.
+ * loads from what is written; a `.tgz` is also kept under its checksum. Returns the folder and
+ * whether this call made it.
  */
 export function store(
   a: Acquired,
@@ -210,6 +212,7 @@ export function store(
   const dir = cacheDir(a.name, version, integrity, origin);
   const existed = verifyCached(dir, origin);
   storeInCache(tgz, a.name, version, integrity, npmLayout, origin);
+  if (a.fetched.kind === "tgz") keepTarball(tgz, integrity);
   return { dir, created: !existed };
 }
 
@@ -309,22 +312,38 @@ function installedAs(
   }
 }
 
-/** For a `.tgz`: the listed kit this file already is, found without unpacking it. */
+/**
+ * For a `.tgz`: the listed `.tgz` kit locked with this file's checksum, wherever the file lies,
+ * found without unpacking it. The list keeps its own source, so its origin, cache folder and
+ * approval stay. Keeps a copy of the file when there is none yet.
+ */
 function installedTgz(
   source: Extract<KitSource, { kind: "tgz" }>,
   t: Target,
   alias: string | undefined,
 ): LockedKit | undefined {
-  const spec = specFor(source, undefined, t);
-  const decl = t.declared.find((d) => d.source.kind === "tgz" && d.spec === spec);
-  if (decl === undefined) return undefined;
   let integrity: string;
   try {
     integrity = integrityOf(source.path);
   } catch {
     return undefined;
   }
-  return installedAs(t, decl.name, spec, integrity, alias);
+  const locked = readLockfile(t.lockFile);
+  const decl = t.declared.find(
+    (d) => d.source.kind === "tgz" && locked.get(d.name)?.integrity === integrity,
+  );
+  if (decl === undefined) return undefined;
+  const same = installedAs(t, decl.name, decl.spec, integrity, alias);
+  if (same !== undefined) {
+    // The kit is installed; a copy that cannot be kept (read-only home, full disk) is no failure.
+    try {
+      keepTarball(source.path, integrity);
+    } catch (err) {
+      const text = err instanceof Error ? err.message : String(err);
+      console.error(`Could not keep a copy of ${source.path}: ${text}`);
+    }
+  }
+  return same;
 }
 
 /** What kit add prints after replacing an entry; undefined for a first add or the same version. */
@@ -465,7 +484,9 @@ const NODE_MAJOR = Number(process.versions.node.split(".")[0]);
 export function reportWarnings(name: string, check: KitCheckResult): void {
   for (const w of check.warnings) console.error(w);
   if (check.hasCode && NODE_MAJOR < 26) {
-    console.error(`Kit '${name}' has code components; they run only on Node 26 or later.`);
+    console.error(
+      `Kit '${name}' has code components; they run only on Node 26 or later. Upgrade to Node 26, or render with --engine docker.`,
+    );
   }
 }
 

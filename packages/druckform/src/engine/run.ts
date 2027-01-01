@@ -130,13 +130,11 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
     const kitEnv = kits.filter((k) => k.install?.hasCode).flatMap((k) => k.permissions.env);
     const envNames = [...new Set([...projectEnv, ...kitEnv])];
     const home = d.home !== undefined ? path.join(d.home, ".druckform") : druckformHome();
-    const templatesDir = env.DRUCKFORM_TEMPLATES_DIR;
     const mountDirs = collectMountDirs({
       cwd,
       ...opts.paths,
       ...(opts.paths.in ? { extraFiles: glossaryFiles(opts.paths.in, cwd) } : {}),
       extraDirs: projectMountDirs(document === undefined ? cwd : path.dirname(document)),
-      ...(templatesDir ? { templatesDir } : {}),
     });
     // The image with the kits' LaTeX packages when it is prepared; never built here.
     const latex = findLatexImage(kits, { env, run: d.run ?? realRunner });
@@ -151,7 +149,6 @@ export async function runWithEngine(opts: RunEngineOpts): Promise<void> {
       passthrough: stripEngineFlag(opts.rawArgs),
       cwd,
       mountDirs,
-      ...(templatesDir ? { templatesDir } : {}),
       image,
       ...(platform ? { platform } : {}),
       druckformHome: home,

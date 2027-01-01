@@ -1,8 +1,8 @@
 /**
  * The spec's anti-goal: running code components in a restricted process changes no output.
- * The bundled `base`, `examples`, `report` and the `consulting` kit are copied to temp folders,
- * where they count as a user's templates and an installed kit, so every code component runs
- * restricted. `base` itself cannot be replaced by a user's template, so its copy is the template
+ * The bundled `base`, `examples` and `report` are copied to a temp folder, where they count as
+ * a user's templates, so every code component runs restricted. The consulting kit is added
+ * for this user, so its code runs restricted in both setups. `base` itself cannot be replaced by a user's template, so its copy is the template
  * `basecopy`, which extends `base` and redraws every component of it with the copied files;
  * the copied templates extend `basecopy`.
  */
@@ -18,16 +18,18 @@ import { Sandbox } from "../../src/sandbox/sandbox.js";
 import { mergeStyle } from "../../src/style/merge.js";
 import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
+import {
+  addConsultingKit,
+  CONSULTING_NEEDS_NODE_26,
+  RUNS_KIT_CODE,
+} from "../helpers/consulting-kit.js";
 
-const nodeMajor = Number(process.versions.node.split(".")[0]);
 const PACKAGE = path.resolve(import.meta.dirname, "../..");
-const BUNDLED_KIT = path.join(PACKAGE, "kits", "consulting");
 const E2E = path.resolve(PACKAGE, "../../tests/e2e/fixtures");
 const E2E_TEMPLATES = path.join(E2E, "templates");
 
 let root: string;
 let userDir: string;
-let kitsDir: string;
 let workDir: string;
 const sandboxes: Sandbox[] = [];
 
@@ -43,10 +45,9 @@ const copy = (from: string, to: string, edit?: (yaml: string) => string) => {
 };
 const toBaseCopy = (yaml: string) => yaml.replace(/^extends: base$/m, "extends: basecopy");
 
-beforeAll(() => {
+beforeAll(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-equiv-")));
   userDir = path.join(root, "templates");
-  kitsDir = path.join(root, "kits");
   workDir = path.join(root, "work");
   fs.mkdirSync(workDir);
   copy(path.join(BUNDLED_TEMPLATES_DIR, "base"), path.join(userDir, "basecopy"), (yaml) =>
@@ -57,7 +58,7 @@ beforeAll(() => {
   }
   // acme extends report, so it stays as it is.
   copy(path.join(E2E_TEMPLATES, "acme"), path.join(userDir, "acme"));
-  copy(BUNDLED_KIT, path.join(kitsDir, "consulting"));
+  await addConsultingKit({ global: true, cwd: root });
 });
 afterAll(() => {
   for (const s of sandboxes.splice(0)) s.close();
@@ -71,7 +72,7 @@ async function latex(file: string, setup: Setup): Promise<string> {
   const catalog =
     setup === "bundled"
       ? loadCatalog({ userTemplatesDir: E2E_TEMPLATES })
-      : loadCatalog({ userTemplatesDir: userDir, kitDirs: [kitsDir] });
+      : loadCatalog({ userTemplatesDir: userDir });
   const sandbox = Sandbox.fromCatalog(catalog, "granted");
   sandboxes.push(sandbox);
   const doc = parseDocument(file);
@@ -84,10 +85,10 @@ async function latex(file: string, setup: Setup): Promise<string> {
       sandbox,
     });
     if (setup === "copies") {
-      // Every code component is a copy, so none of them runs in this process.
+      // Every code component is a copy or the kit's, so none of them runs in this process.
       const code = Object.values(resolved.components).filter((c) => c.sourcePath.endsWith(".ts"));
       expect(code.length).toBeGreaterThan(0);
-      for (const c of code) expect(c.sourcePath.startsWith(root)).toBe(true);
+      for (const c of code) expect(c.sourcePath.startsWith(BUNDLED_TEMPLATES_DIR)).toBe(false);
     }
     const style = mergeStyle(resolved.style, undefined);
     if (!style) throw new Error("no style");
@@ -105,8 +106,7 @@ function unify(tex: string): string {
     .replaceAll(path.join(userDir, "basecopy"), path.join(BUNDLED_TEMPLATES_DIR, "base"))
     .replaceAll(path.join(userDir, "examples"), path.join(BUNDLED_TEMPLATES_DIR, "examples"))
     .replaceAll(path.join(userDir, "report"), path.join(BUNDLED_TEMPLATES_DIR, "report"))
-    .replaceAll(path.join(userDir, "acme"), path.join(E2E_TEMPLATES, "acme"))
-    .replaceAll(path.join(kitsDir, "consulting"), BUNDLED_KIT);
+    .replaceAll(path.join(userDir, "acme"), path.join(E2E_TEMPLATES, "acme"));
 }
 
 /** The acme template draws its SVG logo with rsvg-convert, which CI runners lack. */
@@ -118,20 +118,24 @@ const usesKit = (file: string) => /^use:/m.test(fs.readFileSync(file, "utf8"));
 async function compare(file: string): Promise<void> {
   const bundled = await latex(file, "bundled");
   const copies = await latex(file, "copies");
-  expect(bundled).not.toMatch(/^ERROR/);
-  if (usesKit(file) && nodeMajor < 26) {
-    expect(copies).toContain("needs Node 26 or later");
+  if (usesKit(file) && !RUNS_KIT_CODE) {
+    for (const tex of [bundled, copies]) expect(tex).toBe(`ERROR: ${CONSULTING_NEEDS_NODE_26}`);
     return;
   }
+  expect(bundled).not.toMatch(/^ERROR/);
   expect(unify(copies)).toBe(bundled);
 }
 
-/** A document with the example of every component of `examples` and the consulting kit. */
+/**
+ * A document with the example of every component of `examples` and, on Node 26 or later,
+ * of the consulting kit.
+ */
 async function examplesDocument(): Promise<string> {
+  const use = RUNS_KIT_CODE ? ["consulting"] : [];
   const catalog = loadCatalog({ userTemplatesDir: E2E_TEMPLATES });
   const resolved = await resolveTemplate("examples", catalog.templates, {
     kits: catalog.kits,
-    use: parseUse(["consulting"]),
+    use: parseUse(use),
   });
   const examples = Object.values(resolved.components).flatMap(({ example, def }) => {
     const text = example ?? def.meta.example;
@@ -145,7 +149,7 @@ async function examplesDocument(): Promise<string> {
   fs.writeFileSync(path.join(root, "deploy", "nginx.conf"), `${lines.join("\n")}\n`);
   fs.writeFileSync(
     file,
-    `---\ntemplate: examples\nuse: [consulting]\ntitle: Every example\n---\n\n${examples.join("\n\n")}\n`,
+    `---\ntemplate: examples\n${use.length > 0 ? `use: [${use}]\n` : ""}title: Every example\n---\n\n${examples.join("\n\n")}\n`,
   );
   return file;
 }

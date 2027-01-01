@@ -617,11 +617,7 @@ describe("commands without a document", () => {
       const watched = () => watchDirs(loadCatalog({ kitDirs: [kits], projectFrom: at("p/2026") }));
       expect(watched()).toEqual([BUNDLED_TEMPLATES_DIR, at("p/templates"), at("p/components")]);
       fs.rmSync(at("p/components"), { recursive: true });
-      process.env.DRUCKFORM_TEMPLATES_DIR = at("missing");
-      expect(watched()).toEqual([at("p/templates")]);
-      process.env.DRUCKFORM_TEMPLATES_DIR = at("p/templates");
-      expect(watched()).toEqual([at("p/templates")]);
-      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+      expect(watched()).toEqual([BUNDLED_TEMPLATES_DIR, at("p/templates")]);
     });
 
     it("watches the same folders as before outside a project", () => {

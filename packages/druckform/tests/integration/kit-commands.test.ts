@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { c as createTar } from "tar";
+import { createSync as createTar } from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kitListCommand } from "../../src/commands/kit-list.js";
 import { cacheDir, integrityOf, verifyCached } from "../../src/kit/install/cache.js";
@@ -15,6 +15,7 @@ import {
 } from "../../src/kit/install/commands.js";
 import { knownLockfiles } from "../../src/kit/install/known-lockfiles.js";
 import { readLockfile, resolvedFileSource } from "../../src/kit/install/lockfile.js";
+import { keptTarball, tarballPath } from "../../src/kit/install/tarballs.js";
 import type { ProcResult, ProcRunner } from "../../src/kit/latex-image.js";
 import type { KitEntry } from "../../src/kit/loader.js";
 import { type Asker, isKitApproved, storeKitApproval } from "../../src/sandbox/approvals.js";
@@ -96,7 +97,7 @@ function packKit(
     ...files,
   });
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  createTar({ gzip: true, file, cwd: stage, sync: true, portable: true }, ["package"]);
+  createTar({ gzip: true, file, cwd: stage, portable: true }, ["package"]);
   return file;
 }
 
@@ -204,7 +205,7 @@ describe("druck kit add", () => {
     expect(out).toContain(
       `Kit '${NET_KIT}' wants to: use the network. Run druck approve to allow it.`,
     );
-    const warning = `Kit '${NET_KIT}' has code components; they run only on Node 26 or later.`;
+    const warning = `Kit '${NET_KIT}' has code components; they run only on Node 26 or later. Upgrade to Node 26, or render with --engine docker.`;
     if (nodeMajor < 26) expect(err).toContain(warning);
     else expect(err).not.toContain(warning);
   });
@@ -584,8 +585,7 @@ describe("druck kit list", () => {
     expect(box?.cachedAt).toMatch(new RegExp(`^${path.join(home(), "kits")}`));
     const net = listed.kits.find((k) => k.name === NET_KIT);
     expect(net).toMatchObject({ approved: false, permissions: { network: true } });
-    const bundled = listed.kits.find((k) => k.name === "@druckform/consulting-kit");
-    expect(bundled).toMatchObject({ source: "bundled", cachedAt: null, approved: true });
+    expect(listed.kits.map((k) => k.name).sort()).toEqual([BOX, NET_KIT].sort());
   });
 });
 
@@ -666,6 +666,177 @@ describe("re-adding an installed kit", () => {
     expect(await addNpm()).toBe(0);
     expect(out).toContain(`'${BOX}' 1.0.0 is already installed.\n`);
     expect(snapshot()).toEqual(before);
+  });
+});
+
+describe("kept .tgz copies", () => {
+  const userList = () => fs.readFileSync(path.join(home(), "kits.yaml"), "utf8");
+  const userLockText = () => fs.readFileSync(path.join(home(), "kits.lock"), "utf8");
+  /** An asker in a terminal that approves and counts its questions. */
+  const counting = () => {
+    const questions: string[] = [];
+    const asker: Asker = {
+      interactive: true,
+      ask: (q) => {
+        questions.push(q);
+        return Promise.resolve(true);
+      },
+    };
+    return { asker, questions };
+  };
+  let elsewhere: string;
+  beforeEach(() => {
+    elsewhere = path.join(root, "elsewhere");
+    fs.mkdirSync(elsewhere);
+  });
+  const netTgz = (file: string, files: Record<string, string> = NET_FILES) =>
+    packKit(file, NET_KIT, files, { permissions: { network: true } });
+  const addAt = (file: string, asker: Asker, o: { global?: boolean; cwd?: string } = {}) =>
+    kitAdd(`file:${file}`, { global: o.global ?? true, cwd: o.cwd ?? elsewhere, asker });
+
+  it("add keeps a copy of the .tgz under its checksum", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    expect(await addAt(a, counting().asker)).toBe(0);
+    expect(keptTarball(integrityOf(a))).toBe(tarballPath(integrityOf(a)));
+  });
+
+  it("content no-op from another path", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const listBefore = userList();
+    const lockBefore = userLockText();
+    const b = path.join(root, "b", "kit.tgz");
+    fs.mkdirSync(path.dirname(b));
+    fs.copyFileSync(a, b);
+    const { asker, questions } = counting();
+    out = "";
+    expect(await addAt(b, asker)).toBe(0);
+    expect(out).toContain(
+      `'${NET_KIT}' 1.0.0 is already installed for this user (no druckform.yaml here).\n`,
+    );
+    expect(userList()).toBe(listBefore);
+    expect(userList()).toContain(`file:${a}`);
+    expect(userLockText()).toBe(lockBefore);
+    expect(questions).toEqual([]);
+  });
+
+  it("writes the kept copy on a content no-op when it is missing", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const kept = tarballPath(integrityOf(a));
+    fs.chmodSync(kept, 0o644);
+    fs.rmSync(kept);
+    expect(await addAt(a, counting().asker)).toBe(0);
+    expect(keptTarball(integrityOf(a))).toBe(kept);
+  });
+
+  it("warns and succeeds on a content no-op when the kept copy cannot be written", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const kept = tarballPath(integrityOf(a));
+    fs.chmodSync(kept, 0o644);
+    fs.rmSync(kept);
+    const tarballs = path.dirname(kept);
+    fs.chmodSync(tarballs, 0o555);
+    try {
+      err = "";
+      out = "";
+      expect(await addAt(a, counting().asker)).toBe(0);
+    } finally {
+      fs.chmodSync(tarballs, 0o755);
+    }
+    expect(out).toContain(`'${NET_KIT}' 1.0.0 is already installed`);
+    const lines = err.trim().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Could not keep a copy of .*kit\.tgz: /);
+    expect(keptTarball(integrityOf(a))).toBeUndefined();
+  });
+
+  it("keeps the relative spec on a content no-op", async () => {
+    const tgz = boxTgz();
+    expect(await add("file:./vendor/box-1.0.0.tgz")).toBe(0);
+    const yaml = projectYaml();
+    const lock = fs.readFileSync(path.join(proj, "druckform.lock"), "utf8");
+    const copy = path.join(root, "copy", "box.tgz");
+    fs.mkdirSync(path.dirname(copy));
+    fs.copyFileSync(tgz, copy);
+    out = "";
+    expect(await add(`file:${copy}`)).toBe(0);
+    expect(out).toContain(`'${BOX}' 1.0.0 is already installed.\n`);
+    expect(projectYaml()).toBe(yaml);
+    expect(yaml).toContain(`"${BOX}": "file:./vendor/box-1.0.0.tgz"`);
+    expect(fs.readFileSync(path.join(proj, "druckform.lock"), "utf8")).toBe(lock);
+  });
+
+  it("install from the kept copy asks nothing", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    const integrity = integrityOf(a);
+    const origin = `file:${a}`;
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const lockBefore = userLockText();
+    const dir = cacheDir(NET_KIT, "1.0.0", integrity, origin);
+    expect(verifyCached(dir, origin)).toBe(true);
+    fs.rmSync(a);
+    makeWritable(dir);
+    fs.rmSync(dir, { recursive: true });
+    const { asker, questions } = counting();
+    expect(await kitInstall({ global: true, cwd: elsewhere, asker })).toBe(0);
+    expect(questions).toEqual([]);
+    expect(verifyCached(dir, origin)).toBe(true);
+    expect(userLockText()).toBe(lockBefore);
+  });
+
+  it("install from the kept copy works when the source path went through a symlink", async () => {
+    const realFolder = path.join(root, "real-folder");
+    fs.mkdirSync(realFolder);
+    const linked = path.join(root, "linked-folder");
+    fs.symlinkSync(realFolder, linked);
+    const a = netTgz(path.join(linked, "kit.tgz"));
+    const integrity = integrityOf(a);
+    const origin = `file:${path.join(realFolder, "kit.tgz")}`;
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const lockBefore = userLockText();
+    const dir = cacheDir(NET_KIT, "1.0.0", integrity, origin);
+    expect(verifyCached(dir, origin)).toBe(true);
+    fs.rmSync(path.join(realFolder, "kit.tgz"));
+    makeWritable(dir);
+    fs.rmSync(dir, { recursive: true });
+    const { asker, questions } = counting();
+    expect(await kitInstall({ global: true, cwd: elsewhere, asker })).toBe(0);
+    expect(questions).toEqual([]);
+    expect(verifyCached(dir, origin)).toBe(true);
+    expect(userLockText()).toBe(lockBefore);
+  });
+
+  it("install without the source and without a kept copy fails naming the file", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const kept = tarballPath(integrityOf(a));
+    fs.chmodSync(kept, 0o644);
+    fs.rmSync(kept);
+    fs.rmSync(a);
+    process.env.DRUCKFORM_HOME = path.join(root, "home2");
+    fs.mkdirSync(home());
+    fs.copyFileSync(path.join(root, "home", "kits.yaml"), path.join(home(), "kits.yaml"));
+    fs.copyFileSync(path.join(root, "home", "kits.lock"), path.join(home(), "kits.lock"));
+    expect(await kitInstall({ global: true, cwd: elsewhere, asker: NOT_A_TERMINAL })).toBe(1);
+    expect(err).toContain("does not exist");
+  });
+
+  it("changed content at a new path still replaces and asks", async () => {
+    const a = netTgz(path.join(root, "a", "kit.tgz"));
+    expect(await addAt(a, counting().asker)).toBe(0);
+    const b = netTgz(path.join(root, "b", "kit.tgz"), {
+      ...NET_FILES,
+      "components/extra.component.yaml": componentYaml("extra"),
+    });
+    const { asker, questions } = counting();
+    out = "";
+    expect(await addAt(b, asker)).toBe(0);
+    expect(out).not.toContain("is already installed");
+    expect(userList()).toContain(`file:${b}`);
+    expect(questions).toHaveLength(1);
+    expect(keptTarball(integrityOf(b))).toBeDefined();
   });
 });
 

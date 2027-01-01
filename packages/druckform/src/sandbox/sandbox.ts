@@ -7,7 +7,7 @@ import path from "node:path";
 import { loadDeclarativeComponent } from "../component/declarative.js";
 import { componentKind, loadComponent } from "../component/loader.js";
 import type { ComponentDef } from "../sdk/types.js";
-import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR, type Catalog } from "../template/catalog.js";
+import { BUNDLED_TEMPLATES_DIR, type Catalog } from "../template/catalog.js";
 import { isApproved, isKitApproved, kitsNotApprovedError, notApprovedError } from "./approvals.js";
 import { bundleRestricted } from "./bundle.js";
 import {
@@ -47,7 +47,7 @@ export class Sandbox {
    */
   static fromCatalog(catalog: Catalog, mode: SandboxMode, folder?: string): Sandbox {
     return new Sandbox({
-      bundledDirs: [BUNDLED_TEMPLATES_DIR, BUNDLED_KITS_DIR],
+      bundledDirs: [BUNDLED_TEMPLATES_DIR],
       kits: [...catalog.kits.values()],
       ...(catalog.project ? { project: catalog.project } : {}),
       ...(catalog.userTemplatesDir !== undefined
@@ -87,7 +87,7 @@ export class Sandbox {
           throw notApprovedError(project);
         }
       }
-      // An installed kit's approval is tied to its name and origin; bundled kits need none.
+      // An installed kit's approval is tied to its name and origin; kits that tests load in place need none.
       if (owner.kind === "kit" && this.#mode === "granted") {
         const { kit } = owner;
         if (

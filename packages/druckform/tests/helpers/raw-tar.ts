@@ -18,10 +18,10 @@ function octal(header: Buffer, offset: number, length: number, value: number): v
 }
 
 /**
- * Writes a gzipped ustar archive with exactly the given entries, unchecked: node-tar's `c`
+ * The bytes of an uncompressed ustar archive with exactly the given entries, unchecked: node-tar
  * refuses hard links to nowhere, fifos and absolute paths, which the tests need.
  */
-export function writeRawTgz(file: string, entries: RawEntry[]): void {
+export function rawTar(entries: RawEntry[]): Buffer {
   const blocks: Buffer[] = [];
   for (const e of entries) {
     const type = e.type ?? "0";
@@ -44,5 +44,10 @@ export function writeRawTgz(file: string, entries: RawEntry[]): void {
     blocks.push(header, body, Buffer.alloc((512 - (body.length % 512)) % 512));
   }
   blocks.push(Buffer.alloc(1024));
-  fs.writeFileSync(file, zlib.gzipSync(Buffer.concat(blocks)));
+  return Buffer.concat(blocks);
+}
+
+/** Writes `rawTar(entries)` gzipped. */
+export function writeRawTgz(file: string, entries: RawEntry[]): void {
+  fs.writeFileSync(file, zlib.gzipSync(rawTar(entries)));
 }

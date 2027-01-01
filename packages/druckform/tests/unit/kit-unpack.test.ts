@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { linkStaysInside, UnpackError, unpackKit } from "../../src/kit/install/unpack.js";
-import { type RawEntry, writeRawTgz } from "../helpers/raw-tar.js";
+import { type RawEntry, rawTar, writeRawTgz } from "../helpers/raw-tar.js";
 
 let dir: string;
 let tgz: string;
@@ -200,11 +201,76 @@ describe("unpackKit", () => {
     rejects([...BASE, { path: "other/a.js", body: "x" }], /other\/a\.js/);
   });
 
+  it("unpacks a plain, uncompressed tar", () => {
+    fs.writeFileSync(tgz, rawTar(BASE));
+    unpackKit(tgz, target, { npmLayout: true });
+    expect(fs.readFileSync(path.join(target, "package.json"), "utf8")).toBe('{"name":"k"}');
+  });
+
+  it("refuses a zstd-compressed tar, writing nothing", () => {
+    fs.writeFileSync(tgz, zlib.zstdCompressSync(rawTar(BASE)));
+    expect(() => unpackKit(tgz, target, { npmLayout: true })).toThrow(
+      /is not a kit archive: expected a gzip-compressed tar/,
+    );
+    expect(fs.readdirSync(target)).toEqual([]);
+  });
+
+  it("refuses a gzip whose content is not a tar, writing nothing", () => {
+    fs.writeFileSync(tgz, zlib.gzipSync(zlib.zstdCompressSync(rawTar(BASE))));
+    expect(() => unpackKit(tgz, target, { npmLayout: true })).toThrow(UnpackError);
+    expect(fs.readdirSync(target)).toEqual([]);
+  });
+
+  it("refuses a file that is a harmless tar and a zstd stream of another tar, writing nothing", () => {
+    fs.writeFileSync(tgz, zstdPolyglot());
+    expect(() => unpackKit(tgz, target, { npmLayout: true })).toThrow(/is not a kit archive/);
+    expect(fs.readdirSync(target)).toEqual([]);
+  });
+
   it("rejects a corrupt archive", () => {
     fs.writeFileSync(tgz, "not a tarball");
     expect(() => unpackKit(tgz, target, { npmLayout: true })).toThrow(UnpackError);
   });
 });
+
+/**
+ * Bytes that read as a plain tar with one harmless file, and as a zstd stream that holds another
+ * tar (a file twice, in two cases, which the check refuses). The first tar header begins with an
+ * empty zstd frame and a skippable frame that covers the rest of the harmless tar.
+ */
+function zstdPolyglot(): Buffer {
+  const other = zlib.zstdCompressSync(
+    rawTar([
+      ...BASE.slice(0, 1),
+      { path: "package/package.json", body: '{"name":"other"}' },
+      { path: "package/X.txt", body: "first" },
+      { path: "package/x.txt", body: "second" },
+    ]),
+  );
+  const body = Buffer.from('{"name":"k"}');
+  const first = Buffer.alloc(512);
+  Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0x20, 0x00, 0x01, 0x00, 0x00]).copy(first, 0);
+  first.write("0000644\0", 100);
+  first.write("0000000\0", 108);
+  first.write("0000000\0", 116);
+  first.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
+  first.write("00000000000\0", 136);
+  first.write("0", 156);
+  first.write("ustar\0", 257);
+  first.write("00", 263);
+  first.write("package", 345);
+  const rest = Buffer.concat([body, Buffer.alloc(512 - body.length), Buffer.alloc(1024)]);
+  first.writeUInt32LE(0x184d2a50, 9);
+  first.writeUInt32LE(512 + rest.length - 17, 13);
+  first.write("        ", 148);
+  let sum = 0;
+  for (const byte of first) sum += byte;
+  first.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+  const poly = Buffer.concat([first, rest, other]);
+  // The premise: zstd reads the other tar.
+  expect(zlib.zstdDecompressSync(poly).subarray(0, 8).toString()).toBe("package/");
+  return poly;
+}
 
 describe("linkStaysInside", () => {
   it("resolves the target from the link's folder", () => {

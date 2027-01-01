@@ -40,13 +40,11 @@ describe("collectMountDirs", () => {
       out: "out/x.pdf", // → parent /work/proj/out
       style: "/etc/styles/s.yaml", // → parent /etc/styles
       assets: "assets", // dir → /work/proj/assets
-      templatesDir: "/opt/tpl", // dir → /opt/tpl
     });
     expect(dirs).toContain("/work/proj");
     expect(dirs).toContain("/work/proj/out");
     expect(dirs).toContain("/etc/styles");
     expect(dirs).toContain("/work/proj/assets");
-    expect(dirs).toContain("/opt/tpl");
     expect(new Set(dirs).size).toBe(dirs.length); // deduped
   });
 
@@ -71,7 +69,6 @@ describe("buildDockerArgs", () => {
       passthrough: ["render", "--in", "doc.md", "--out", "o.pdf"],
       cwd: "/work/proj",
       mountDirs: ["/work/proj", "/etc/styles"],
-      templatesDir: "/opt/tpl",
       image: "ghcr.io/druckform/druckform:0.1.0",
     });
     expect(args.slice(0, 4)).toEqual(["run", "--rm", "-w", "/work/proj"]);
@@ -79,12 +76,11 @@ describe("buildDockerArgs", () => {
     expect(args).toContain("-v");
     expect(args.join(" ")).toContain("/work/proj:/work/proj");
     expect(args.join(" ")).toContain("/etc/styles:/etc/styles");
-    expect(args.join(" ")).toContain("-e DRUCKFORM_TEMPLATES_DIR=/opt/tpl");
     const imgIdx = args.indexOf("ghcr.io/druckform/druckform:0.1.0");
     expect(imgIdx).toBeGreaterThan(0);
     expect(args.slice(imgIdx + 1)).toEqual(["render", "--in", "doc.md", "--out", "o.pdf"]);
   });
-  it("omits the -e flag when no templatesDir", () => {
+  it("passes no templates folder", () => {
     const args = buildDockerArgs({
       passthrough: ["render"],
       cwd: "/w",
@@ -92,8 +88,7 @@ describe("buildDockerArgs", () => {
       image: "img",
     });
     expect(args.join(" ")).not.toContain("DRUCKFORM_TEMPLATES_DIR");
-    // The engine pin is unconditional — it prevents a recursive relay, which has
-    // nothing to do with whether a templates dir was supplied.
+    // The engine pin is unconditional — it prevents a recursive relay.
     expect(args.join(" ")).toContain("-e DRUCK_ENGINE=local");
   });
   it("inserts --platform right after run when platform is set", () => {

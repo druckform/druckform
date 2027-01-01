@@ -8,34 +8,40 @@ import { renderComponent } from "../helpers/render-component.js";
 let root: string;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "df-scaffold-"));
-  process.env.DRUCKFORM_TEMPLATES_DIR = root;
 });
 afterEach(() => {
-  Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   fs.rmSync(root, { recursive: true, force: true });
 });
 
 describe("scaffolding", () => {
+  // A project of its own, so `root` stays a folder outside every project.
+  let cwd: string;
+  beforeEach(() => {
+    cwd = path.join(root, "p");
+    fs.mkdirSync(cwd);
+    fs.writeFileSync(path.join(cwd, "druckform.yaml"), "");
+  });
+
   it("new template creates template.yaml + components dir", () => {
-    const { dir, file } = newTemplate({ name: "acme", extends: "base" });
+    const { dir, file } = newTemplate({ name: "acme", extends: "base", cwd });
     expect(fs.existsSync(file)).toBe(true);
     expect(fs.existsSync(path.join(dir, "components"))).toBe(true);
     expect(fs.readFileSync(file, "utf8")).toContain("extends: base");
   });
 
   it("new template rejects the name of the built-in template before writing anything", () => {
-    const templates = path.join(root, "templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = templates;
-    expect(() => newTemplate({ name: "base" })).toThrow(
+    const templates = path.join(cwd, "templates");
+    expect(() => newTemplate({ name: "base", cwd })).toThrow(
       `Template name 'base' in ${path.join(templates, "base")}: 'base' is the built-in template; choose another name.`,
     );
     expect(fs.existsSync(templates)).toBe(false);
   });
 
   it("new component (ts) emits a loadable, renderable component", async () => {
-    newTemplate({ name: "acme", extends: "base" });
+    newTemplate({ name: "acme", extends: "base", cwd });
     const { file } = newComponent({
       template: "acme",
+      cwd,
       name: "banner",
       kind: "ts",
       acceptsChildren: true,
@@ -47,9 +53,10 @@ describe("scaffolding", () => {
   });
 
   it("new component (yaml) emits a parseable declarative component", async () => {
-    newTemplate({ name: "acme" });
+    newTemplate({ name: "acme", cwd });
     const { file } = newComponent({
       template: "acme",
+      cwd,
       name: "note",
       kind: "yaml",
       acceptsChildren: true,
@@ -63,7 +70,6 @@ describe("scaffolding in a project", () => {
   let project: string;
   let cwd: string;
   beforeEach(() => {
-    // The folder in DRUCKFORM_TEMPLATES_DIR is `root`, so it is never the right place here.
     project = path.join(root, "project");
     cwd = path.join(project, "2026/q1");
     fs.mkdirSync(cwd, { recursive: true });
@@ -128,10 +134,15 @@ describe("scaffolding in a project", () => {
     );
   });
 
-  it("new template writes to ./templates outside a project", () => {
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
-    expect(newTemplate({ name: "acme", cwd: root }).file).toBe(
-      path.join(root, "templates/acme/template.yaml"),
-    );
+  it("new template fails outside a project and points to a kit", () => {
+    expect(() => newTemplate({ name: "acme", cwd: root })).toThrow("druck kit new <name>");
+    expect(fs.existsSync(path.join(root, "templates"))).toBe(false);
+  });
+
+  it("new component writes to ./templates outside a project, as in a kit's folder", () => {
+    fs.mkdirSync(path.join(root, "templates/acme"), { recursive: true });
+    fs.writeFileSync(path.join(root, "templates/acme/template.yaml"), "name: acme\n");
+    const { file } = newComponent({ ...signature, template: "acme", kind: "ts", cwd: root });
+    expect(file).toBe(path.join(root, "templates/acme/components/signature.ts"));
   });
 });

@@ -10,19 +10,23 @@ import { ProjectError } from "../../src/project/project.js";
 import type { ResolvedTemplate, StyleConfig } from "../../src/sdk/types.js";
 import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
+import {
+  addConsultingKit,
+  CONSULTING_NEEDS_NODE_26,
+  RUNS_KIT_CODE,
+} from "../helpers/consulting-kit.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 const CONSULTING: KitUse = { kit: "consulting" };
 const X: KitUse = { kit: "@x/kit" };
-const BUNDLED_KITS = path.resolve(import.meta.dirname, "../../kits");
 
 let root: string;
 let project: string;
-beforeEach(() => {
-  Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+beforeEach(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "druckform-components-")));
   project = path.join(root, "project");
   writeFiles(project, { "druckform.yaml": "" });
+  await addConsultingKit({ global: false, cwd: project });
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -30,7 +34,7 @@ afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 function resolve(template = "base", use: KitUse[] = []): Promise<ResolvedTemplate> {
   const catalog = loadCatalog({
     userTemplatesDir: path.join(root, "env"),
-    kitDirs: [BUNDLED_KITS, path.join(root, "kits")],
+    kitDirs: [path.join(root, "kits")],
     projectFrom: project,
   });
   if (!catalog.project) throw new Error("no project");
@@ -71,7 +75,7 @@ describe("the components of a project", () => {
   it.each([
     ["base", "base", undefined],
     ["a project template", "acme", "project/templates"],
-    ["a template from DRUCKFORM_TEMPLATES_DIR", "acme", "env"],
+    ["a template from another templates folder", "acme", "env"],
   ])("are active with %s", async (_, template, dir) => {
     const file = writeComponent("signature");
     if (dir) writeTemplate("", {}, dir);
@@ -80,7 +84,11 @@ describe("the components of a project", () => {
     expect(entry).not.toHaveProperty("kit");
   });
 
-  it("come after base and the kits and before the template's", async () => {
+  it.skipIf(RUNS_KIT_CODE)("cannot use the consulting kit's code below Node 26", async () => {
+    expect((await failure("base", [CONSULTING])).message).toBe(CONSULTING_NEEDS_NODE_26);
+  });
+
+  it.runIf(RUNS_KIT_CODE)("come after base and the kits and before the template's", async () => {
     writeComponent("signature");
     writeTemplate("", { "components/own.component.yaml": componentYaml("own") });
     const names = Object.keys((await resolve("acme", [CONSULTING])).components);
@@ -178,12 +186,15 @@ describe("the name of a project component", () => {
     await expect(resolve()).resolves.toBeDefined();
   });
 
-  it("can be that of a kit's component when the kit has a prefix", async () => {
-    writeComponent("finding");
-    const { components } = await resolve("base", [{ ...CONSULTING, prefix: "c" }]);
-    expect(components.finding).not.toHaveProperty("kit");
-    expect(components["c-finding"]?.kit).toBe("@druckform/consulting-kit");
-  });
+  it.runIf(RUNS_KIT_CODE)(
+    "can be that of a kit's component when the kit has a prefix",
+    async () => {
+      writeComponent("finding");
+      const { components } = await resolve("base", [{ ...CONSULTING, prefix: "c" }]);
+      expect(components.finding).not.toHaveProperty("kit");
+      expect(components["c-finding"]?.kit).toBe("@druckform/consulting-kit");
+    },
+  );
 
   it("cannot be that of a kit's component with its prefix", async () => {
     writeComponent("c-finding");
@@ -240,7 +251,7 @@ describe("the reference type of a project component", () => {
     expect(error).not.toBeInstanceOf(ProjectClashError);
   });
 
-  it("cannot be that of a kit without a prefix", async () => {
+  it.runIf(RUNS_KIT_CODE)("cannot be that of a kit without a prefix", async () => {
     const file = writeComponent("clause", "ref: finding\n");
     const error = await failure("base", [CONSULTING]);
     expect(error.message).toBe(

@@ -5,7 +5,11 @@ import { resolveErrorFinding } from "./resolve-document.js";
 
 export function templatesCommand(
   json: boolean,
-  options: { kitDirs?: string[]; cwd?: string } = {},
+  options: {
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+    cwd?: string;
+  } = {},
 ): void {
   let catalog: Catalog;
   try {

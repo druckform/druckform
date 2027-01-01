@@ -1,5 +1,5 @@
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 // We can't run tectonic in tests, so mock it
 vi.mock("../../src/latex/tectonic.js", () => ({
@@ -15,8 +15,14 @@ import os from "node:os";
 import { renderCommand } from "../../src/commands/render.js";
 import { renderMermaid } from "../../src/diagram/mermaid.js";
 import { runTectonic } from "../../src/latex/tectonic.js";
+import { templateProject } from "../helpers/template-project.js";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
+// The fixture templates, with the fixture documents next to them.
+const PROJECT = templateProject(path.join(FIXTURES, "templates"), [
+  path.join(FIXTURES, "documents"),
+]);
+afterAll(() => fs.rmSync(PROJECT, { recursive: true, force: true }));
 const STYLES = path.resolve(import.meta.dirname, "../../styles/example/style.yaml");
 
 describe("render integration", () => {
@@ -55,10 +61,6 @@ describe("render integration", () => {
     const os = await import("node:os");
     const emptyStyle = path.join(os.tmpdir(), "empty-style.yaml");
     fs.writeFileSync(emptyStyle, "$schema: style-v1\ntokens: {}", "utf8");
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.resolve(
-      import.meta.dirname,
-      "../fixtures/templates",
-    );
 
     const writes: string[] = [];
     vi.spyOn(process.stdout, "write").mockImplementation((s) => {
@@ -75,7 +77,7 @@ describe("render integration", () => {
       renderCommand(
         "tokengap",
         emptyStyle,
-        path.join(FIXTURES, "documents/valid.md"),
+        path.join(PROJECT, "valid.md"),
         FIXTURES,
         "/tmp/out.pdf",
         true,
@@ -86,6 +88,7 @@ describe("render integration", () => {
     expect(out.schemaVersion).toBe("1");
     expect(out.status).toBe("error");
     expect(exits[0]).toBe(1);
+    expect(JSON.stringify(out.error)).toContain("brand-highlight");
 
     vi.restoreAllMocks();
     Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
@@ -416,7 +419,6 @@ describe("render integration", () => {
 
   describe("residual leak paths", () => {
     async function render(template: string, file: string) {
-      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
       vi.mocked(runTectonic).mockClear();
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
       const writes: string[] = [];
@@ -432,14 +434,13 @@ describe("render integration", () => {
       await renderCommand(
         template,
         STYLES,
-        path.join(FIXTURES, "documents", file),
+        path.join(PROJECT, file),
         FIXTURES,
         path.join(import.meta.dirname, "../../dist/test-residual.pdf"),
         true,
         { profile: "client" },
       ).catch(() => {});
       vi.restoreAllMocks();
-      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       return { out: JSON.parse(writes.join("")), exits };
     }
 
@@ -483,7 +484,6 @@ describe("render integration", () => {
 
   describe("visibility warnings", () => {
     it("keeps every todo form, alias-defaulted audience and fenced ::: out of the client tex", async () => {
-      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
       let tex = "";
       vi.mocked(runTectonic).mockImplementation((texPath: string) => {
         tex = fs.readFileSync(texPath, "utf8");
@@ -497,7 +497,7 @@ describe("render integration", () => {
       await renderCommand(
         "aliasvis",
         STYLES,
-        path.join(FIXTURES, "documents/todo-forms.md"),
+        path.join(PROJECT, "todo-forms.md"),
         FIXTURES,
         path.join(import.meta.dirname, "../../dist/test-todo-forms.pdf"),
         true,
@@ -505,7 +505,6 @@ describe("render integration", () => {
       );
       vi.restoreAllMocks();
       vi.mocked(runTectonic).mockReturnValue({ ok: true, log: "" });
-      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       const out = JSON.parse(writes.join(""));
       expect(out.status).toBe("ok");
       expect(tex).toContain("Public outro");

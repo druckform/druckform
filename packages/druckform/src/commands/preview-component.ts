@@ -65,7 +65,7 @@ function emit(contract: RenderContract, json: boolean): void {
  */
 export function watchDirs({ kits, project }: Catalog): string[] {
   const dirs = [
-    process.env.DRUCKFORM_TEMPLATES_DIR ?? BUNDLED_TEMPLATES_DIR,
+    BUNDLED_TEMPLATES_DIR,
     ...[...kits.values()].map((kit) => kit.dir),
     ...(project ? [path.join(project.dir, "templates"), path.join(project.dir, "components")] : []),
   ];
@@ -81,7 +81,12 @@ export async function previewComponentCommand(
   outPdf: string,
   json: boolean,
   watch: boolean,
-  options: { use?: string; kitDirs?: string[]; cwd?: string } = {},
+  options: {
+    use?: string;
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+    cwd?: string;
+  } = {},
 ): Promise<void> {
   const failure = (summary: string, findings: Finding[] = []): RenderContract => ({
     schemaVersion: "1",
@@ -187,7 +192,7 @@ export async function previewComponentCommand(
     return;
   }
 
-  // --watch: re-render when files of the user's templates (or the bundled ones), of a kit
+  // --watch: re-render when files of the bundled templates, of a kit
   // or of the project change. Everything is loaded anew, because the component itself may
   // have changed, and runs in a new sandbox: a changed druckform.yaml may ask again.
   // (recursive fs.watch is supported on macOS/Windows; on Linux it may be shallow.)

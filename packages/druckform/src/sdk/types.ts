@@ -47,11 +47,11 @@ export interface KitsContract {
     components: string[];
     /** Addresses a document's `template:` takes. */
     templates: string[];
-    /** `bundled`, or the source the kit list gives (such as `^1.2.0` or `file:./kit.tgz`). */
+    /** The source the kit list gives (such as `^1.2.0` or `file:./kit.tgz`). */
     source: string;
     /** The version in the kit's package.json; null when it has none. */
     version: string | null;
-    /** The cache folder of an installed kit; null for bundled and folder kits. */
+    /** The cache folder of an installed kit; null for folder kits. */
     cachedAt: string | null;
     /** What the kit's code components ask to be allowed. */
     permissions: Permissions;
@@ -461,11 +461,6 @@ export interface TemplateConfig {
    * and/or `defaults`. Has no effect while the kit is not active.
    */
   overrides?: Record<string, Record<string, ComponentOverrideSpec>>;
-  /**
-   * Internal: kits that a bundled template activates because its components moved there.
-   * Ignored in all other templates.
-   */
-  legacyUse?: string[];
 }
 
 export interface ResolvedComponentEntry {

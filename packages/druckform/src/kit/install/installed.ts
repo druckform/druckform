@@ -8,17 +8,10 @@ import { cacheDir, quickCheckCached } from "./cache.js";
 import { checkSymlinks, codeComponents, DRUCKFORM_VERSION, nameMismatch } from "./check.js";
 import { readUserKits } from "./kit-list-file.js";
 import { type LockedKit, lockfileOf, lockMatches, readLockfile } from "./lockfile.js";
+import { realPathOf } from "./real-path.js";
 import { gitOrigin, type KitDeclaration, type KitSource } from "./sources.js";
 
 const DEFAULT_REGISTRY = "https://registry.npmjs.org/";
-
-function realOr(p: string): string {
-  try {
-    return fs.realpathSync(p);
-  } catch {
-    return path.resolve(p);
-  }
-}
 
 function isDirectory(p: string): boolean {
   try {
@@ -41,7 +34,7 @@ export function lockedOrigin(decl: KitDeclaration, locked: LockedKit, lockDir: s
     case "git":
       return gitOrigin(decl.source.url, decl.source.ref);
     default:
-      return `file:${realOr(path.resolve(lockDir, locked.resolved.slice("file:".length)))}`;
+      return `file:${realPathOf(path.resolve(lockDir, locked.resolved.slice("file:".length)))}`;
   }
 }
 
@@ -53,7 +46,7 @@ function installedDir(
 ): string | undefined {
   if (locked === undefined || !lockMatches(decl, locked, lockDir)) return undefined;
   if (decl.source.kind === "folder") {
-    const dir = realOr(path.resolve(lockDir, locked.resolved.slice("file:".length)));
+    const dir = realPathOf(path.resolve(lockDir, locked.resolved.slice("file:".length)));
     return isDirectory(dir) ? dir : undefined;
   }
   if (locked.version === undefined || locked.integrity === undefined) return undefined;

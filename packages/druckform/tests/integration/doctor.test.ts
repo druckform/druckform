@@ -1,12 +1,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { doctorCommand } from "../../src/commands/doctor.js";
 import type { ProcResult, ProcRunner } from "../../src/kit/latex-image.js";
 import type { Finding } from "../../src/sdk/types.js";
+import { addConsultingKit } from "../helpers/consulting-kit.js";
 import { installedKitProject, makeWritable } from "../helpers/installed-kit.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
+import { templateProject } from "../helpers/template-project.js";
+
+// A project whose templates/ folder holds the fixture templates.
+const FIXTURE_PROJECT = templateProject(path.resolve(import.meta.dirname, "../fixtures/templates"));
+afterAll(() => fs.rmSync(FIXTURE_PROJECT, { recursive: true, force: true }));
 
 const nodeMajor = Number(process.versions.node.split(".")[0]);
 /** For tests with `@fixture/beta-kit`: a kit's code needs Node 26 (on older Node it is refused). */
@@ -69,10 +75,8 @@ describe("druck doctor", () => {
   });
 
   it("flags a declarative emits slot that matches no param", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("badslot", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("badslot", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     expect(out.ok).toBe(false);
     expect(
@@ -80,65 +84,50 @@ describe("druck doctor", () => {
         /unknown slot '\{\{titel\}\}'/i.test(f.message),
       ),
     ).toBe(true);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("warns when a block:heading override never reads element.id", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await doctorCommand("headingdrift", true).catch(() => undefined);
+    await doctorCommand("headingdrift", true, { cwd: FIXTURE_PROJECT }).catch(() => undefined);
     const out = JSON.parse(writes.join(""));
     const hits = out.findings.filter(
       (f: { component: string; message: string }) =>
         f.component === "block:heading" && /\\label/.test(f.message),
     );
     expect(hits).toHaveLength(1);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("does not warn when a block:heading override reads el.id", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.resolve(
-      import.meta.dirname,
-      "../fixtures/templates",
-    );
     const { writes, restore } = capture();
-    await doctorCommand("headingok", true).catch(() => undefined);
+    await doctorCommand("headingok", true, { cwd: FIXTURE_PROJECT }).catch(() => undefined);
     const out = JSON.parse(writes.join(""));
     expect(out.findings.filter((f: { message: string }) => /\\label/.test(f.message))).toEqual([]);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("warns that a declarative block:heading override cannot emit a label", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.resolve(
-      import.meta.dirname,
-      "../fixtures/templates",
-    );
     const { writes, restore } = capture();
-    await doctorCommand("headingdecl", true).catch(() => undefined);
+    await doctorCommand("headingdecl", true, { cwd: FIXTURE_PROJECT }).catch(() => undefined);
     const out = JSON.parse(writes.join(""));
     const hits = out.findings.filter(
       (f: { component: string; message: string }) =>
         f.component === "block:heading" && /declarative/.test(f.message),
     );
     expect(hits).toHaveLength(1);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("warns when a TS component uses a token it does not declare", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("tokendrift", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("tokendrift", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     expect(out.findings.some((f: { message: string }) => /token 'warning'/.test(f.message))).toBe(
       true,
     );
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
@@ -147,60 +136,50 @@ describe("druck doctor", () => {
   // false positive cost real debugging time and pushed authors into wording
   // their comments around the linter.
   it("ignores token calls that appear only in comments", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await doctorCommand("tokencomment", true);
+    await doctorCommand("tokencomment", true, { cwd: FIXTURE_PROJECT });
     const out = JSON.parse(writes.join(""));
     expect(out.ok).toBe(true);
     expect(out.findings).toEqual([]);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("counts ctx.color as a declared token use", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await doctorCommand("colorref", true);
+    await doctorCommand("colorref", true, { cwd: FIXTURE_PROJECT });
     const out = JSON.parse(writes.join(""));
     expect(out.ok).toBe(true);
     expect(out.findings).toEqual([]);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("warns when ctx.color names a token the component does not declare", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("colordrift", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("colordrift", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     expect(out.findings.some((f: { message: string }) => /token 'warning'/.test(f.message))).toBe(
       true,
     );
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("errors when a document override omits the body marker", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("nomarker", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("nomarker", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     expect(
       out.findings.some((f: { message: string }) => /body marker|DRUCKFORM_BODY/.test(f.message)),
     ).toBe(true);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 
   it("converts a throwing document-shell probe into a finding instead of crashing", async () => {
-    const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, exits, restore } = capture();
-    await expect(doctorCommand("throwingdoc", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("throwingdoc", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     expect(out.ok).toBe(false);
     expect(exits[0]).toBe(1);
@@ -212,21 +191,16 @@ describe("druck doctor", () => {
           /threw during probe/i.test(f.message),
       ),
     ).toBe(true);
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     restore();
   });
 });
 
 describe("druck doctor: geometry option clash", () => {
-  const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-
   it("flags a document shell that loads geometry with options", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("geoclash", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("geoclash", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow("exit");
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
 
     expect(out.ok).toBe(false);
     const finding = out.findings.find((f: { message: string }) => /geometry/.test(f.message));
@@ -236,27 +210,23 @@ describe("druck doctor: geometry option clash", () => {
   });
 
   it("does not flag a shell that uses \\geometry{...}", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await doctorCommand("customdoc", true);
+    await doctorCommand("customdoc", true, { cwd: FIXTURE_PROJECT });
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
 
     expect(out.findings.some((f: { message: string }) => /geometry/.test(f.message))).toBe(false);
   });
 });
 
 describe("druck doctor: reserved directive names", () => {
-  const USER = path.resolve(import.meta.dirname, "../fixtures/templates");
-
   it("flags a component named after a reserved directive", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("reservedinclude", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("reservedinclude", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; message: string }) =>
@@ -266,12 +236,12 @@ describe("druck doctor: reserved directive names", () => {
   });
 
   it("flags a component named after the reserved directive 'draft'", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("reserveddraft", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("reserveddraft", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; message: string }) =>
@@ -281,12 +251,12 @@ describe("druck doctor: reserved directive names", () => {
   });
 
   it("flags an invalid audience in a component registration's defaults", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("aliasaudiencebad", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("aliasaudiencebad", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; component: string; message: string }) =>
@@ -298,24 +268,22 @@ describe("druck doctor: reserved directive names", () => {
   });
 
   it("accepts engine attributes in alias defaults", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await doctorCommand("aliasvis", true).catch(() => undefined);
+    await doctorCommand("aliasvis", true, { cwd: FIXTURE_PROJECT }).catch(() => undefined);
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.filter((f: { message: string }) => /audience|draft/.test(f.message)),
     ).toEqual([]);
   });
 
   it("flags a component declaring a param named after an engine attribute", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = USER;
     const { writes, restore } = capture();
-    await expect(doctorCommand("audiencedrift", true)).rejects.toThrow("exit");
+    await expect(doctorCommand("audiencedrift", true, { cwd: FIXTURE_PROJECT })).rejects.toThrow(
+      "exit",
+    );
     const out = JSON.parse(writes.join(""));
     restore();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     expect(
       out.findings.some(
         (f: { severity: string; component: string; message: string }) =>
@@ -327,7 +295,6 @@ describe("druck doctor: reserved directive names", () => {
 
 describe("druck doctor: overrides", () => {
   const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
-  const BUNDLED_KITS = path.resolve(import.meta.dirname, "../../kits");
   const PARAMS =
     "params: { id: { type: string, required: true }, title: { type: string, required: true } }\n";
   const finding = (params: string) =>
@@ -335,11 +302,11 @@ describe("druck doctor: overrides", () => {
 
   let root: string;
   beforeEach(() => {
+    // A project: its templates/ folder holds the template under test.
     root = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-doctor-"));
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+    fs.writeFileSync(path.join(root, "druckform.yaml"), "");
   });
   afterEach(() => {
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -357,6 +324,7 @@ describe("druck doctor: overrides", () => {
     const { writes, exits, restore } = capture();
     try {
       await doctorCommand("mine", true, {
+        cwd: root,
         kitDirs,
         ...(use !== undefined ? { use } : {}),
       });
@@ -476,8 +444,9 @@ describe("druck doctor: overrides", () => {
       writeTemplate(
         "components: { exec-summary: { extends: consulting.exec-summary, defaults: { title: S } } }\n",
       );
+      await addConsultingKit({ global: false, cwd: root });
       for (const use of [undefined, "consulting"]) {
-        const { findings } = await doctor(use, [BUNDLED_KITS]);
+        const { findings } = await doctor(use, []);
         expect(findings.map((f) => f.message)).toEqual([
           expect.stringMatching(/overrides.*@druckform\/consulting-kit.*exec-summary/s),
         ]);

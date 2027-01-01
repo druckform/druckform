@@ -149,7 +149,7 @@ describe("loadCatalog with a project", () => {
     });
   });
 
-  it("lets the project win over DRUCKFORM_TEMPLATES_DIR for equal names", () => {
+  it("lets the project win over another templates folder for equal names", () => {
     writeFiles(root, {
       "project/druckform.yaml": "",
       "project/templates/acme/template.yaml": template("acme"),

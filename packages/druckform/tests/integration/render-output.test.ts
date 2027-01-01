@@ -295,6 +295,7 @@ describe("druck new", () => {
   });
 
   it("reports an existing template the same way", () => {
+    writeFiles(root, { "druckform.yaml": "" });
     expect(druck("new", "template", "--name", "t1").status).toBe(0);
     const { status, stdout, stderr } = druck("new", "template", "--name", "t1");
     expect(status).toBe(1);

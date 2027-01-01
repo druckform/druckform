@@ -9,4 +9,5 @@ docs/
 .idea/
 *.md
 !README.md
+!claude-plugin/skills/druckform/SKILL.md
 tests/e2e/.staging/

@@ -16,6 +16,8 @@ RUN pnpm install --frozen-lockfile
 
 # Copy source and build
 COPY packages/ ./packages/
+# The build copies druckform's own skill into the package (for `druck kit new --plugin --standalone`).
+COPY claude-plugin/skills/druckform/ ./claude-plugin/skills/druckform/
 COPY turbo.json biome.json ./
 
 RUN pnpm turbo build
@@ -85,11 +87,10 @@ RUN npm install -g --no-fund --no-audit @mermaid-js/mermaid-cli@11.16.0 \
 
 COPY --from=builder /build/plantuml.jar /usr/local/lib/plantuml.jar
 
-# Layer 4: Bundled templates, kits, styles, and schemas (change occasionally)
+# Layer 4: Bundled templates, styles, and schemas (change occasionally)
 # Placed at /app/packages/druckform/templates/ so the CLI's path probe
-# (../templates relative to dist/cli.js) resolves correctly; it looks for kits/ next to it.
+# (../templates relative to dist/cli.js) resolves correctly.
 COPY packages/druckform/templates/ /app/packages/druckform/templates/
-COPY packages/druckform/kits/      /app/packages/druckform/kits/
 COPY packages/druckform/styles/    /app/packages/druckform/styles/
 COPY packages/druckform/schemas/   /app/packages/druckform/schemas/
 
@@ -113,7 +114,6 @@ ENV PLANTUML_JAR=/usr/local/lib/plantuml.jar
 # Tectonic runs under Landlock (setpriv from util-linux): it reads only the system
 # folders and the files a render uses, and writes only to its work folder and cache.
 ENV DRUCKFORM_LATEX_CONTAINMENT=landlock
-ENV DRUCKFORM_TEMPLATES_DIR=/work/templates
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Working directory for user mounts

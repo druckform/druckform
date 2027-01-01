@@ -1,5 +1,4 @@
 import path from "node:path";
-import { legacyUses } from "../kit/legacy.js";
 import type { KitEntry } from "../kit/loader.js";
 import {
   assertNotKitComponent,
@@ -27,7 +26,7 @@ import type {
   StyleConfig,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
-import { BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR } from "./catalog.js";
+import { BUNDLED_TEMPLATES_DIR } from "./catalog.js";
 import { discoverComponents } from "./discover.js";
 import type { TemplateEntry } from "./loader.js";
 import type { AliasEntry, ConcreteEntry, MergedEntry } from "./merged-entry.js";
@@ -172,9 +171,8 @@ function redraw(
 }
 
 /**
- * Resolves a template: `base`, then the kits named by `opts.use` in that order
- * (after those that a bundled template still activates itself), then the components of
- * `opts.project`, then the rest of the `extends` chain. `opts.externalStyle` (from the
+ * Resolves a template: `base`, then the kits named by `opts.use` in that order, then the
+ * components of `opts.project`, then the rest of the `extends` chain. `opts.externalStyle` (from the
  * project and `--style`) is not merged; it only settles kits' token clashes, as a
  * template's style does. Components are loaded through `opts.sandbox`; without one, through a
  * sandbox that grants no permissions, which is left open until druckform exits.
@@ -241,7 +239,7 @@ export async function resolveTemplate(
   const baseComponentNames = new Set<string>();
 
   const kits = opts.kits ?? new Map<string, KitEntry>();
-  const use = [...legacyUses(chain, allTemplates, opts.use ?? [], kits), ...(opts.use ?? [])];
+  const use = opts.use ?? [];
   // Set once `base` is processed, which is always first.
   let kitLayer: KitLayer | undefined;
   // `base` and the kits, before the rest of the chain changes anything.
@@ -437,12 +435,9 @@ export async function resolveTemplate(
   const sandbox =
     opts.sandbox ??
     new Sandbox({
-      bundledDirs: [BUNDLED_TEMPLATES_DIR, BUNDLED_KITS_DIR],
+      bundledDirs: [BUNDLED_TEMPLATES_DIR],
       kits: [...kits.values()],
       ...(opts.project ? { project: opts.project } : {}),
-      ...(process.env.DRUCKFORM_TEMPLATES_DIR
-        ? { userTemplatesDir: process.env.DRUCKFORM_TEMPLATES_DIR }
-        : {}),
       mode: "none",
     });
 

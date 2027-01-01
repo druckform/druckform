@@ -35,15 +35,25 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
+/** Spawning the CLI is slow when the whole suite runs in parallel. */
+const CLI_BUDGET = 120_000;
+
 function druck(...args: string[]) {
   const env = { ...process.env };
   Reflect.deleteProperty(env, "DRUCKFORM_TEMPLATES_DIR");
   Reflect.deleteProperty(env, "DRUCK_ENGINE");
-  return spawnSync("node", [CLI, ...args], { cwd: root, env, encoding: "utf8" });
+  return spawnSync("node", [CLI, ...args], {
+    cwd: root,
+    env,
+    encoding: "utf8",
+    timeout: CLI_BUDGET - 10_000,
+  });
 }
 
 describe("a component that writes to the console", () => {
-  it("leaves the JSON of lint alone, also when the document does not use it", () => {
+  it("leaves the JSON of lint alone, also when the document does not use it", {
+    timeout: CLI_BUDGET,
+  }, () => {
     const { status, stdout, stderr } = druck("lint", "--in", "plain.md", "--json");
     expect(JSON.parse(stdout)).toMatchObject({ ok: true });
     expect(status).toBe(0);
@@ -59,10 +69,10 @@ describe("a component that writes to the console", () => {
       expect(status).toBe(0);
       for (const line of [...ON_LOAD, "log on render"]) expect(stderr).toContain(line);
     },
-    120_000,
+    CLI_BUDGET,
   );
 
-  it("writes to stderr also without --json", () => {
+  it("writes to stderr also without --json", { timeout: CLI_BUDGET }, () => {
     const { stdout, stderr } = druck("lint", "--in", "plain.md");
     for (const line of ON_LOAD) {
       expect(stderr).toContain(line);

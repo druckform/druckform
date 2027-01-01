@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { c as createTar } from "tar";
+import { createSync as createTar } from "tar";
 import { integrityOf, storeInCache } from "../../src/kit/install/cache.js";
 import { DRUCKFORM_VERSION } from "../../src/kit/install/check.js";
 import {
@@ -73,7 +73,7 @@ export function installedKitProject(root: string, proj: string, extra = "") {
     });
     const tgz = path.join(proj, "vendor", `${name.replace(/[@/]/g, "_")}-${version}.tgz`);
     fs.mkdirSync(path.dirname(tgz), { recursive: true });
-    createTar({ gzip: true, file: tgz, cwd: stage, sync: true, portable: true }, ["package"]);
+    createTar({ gzip: true, file: tgz, cwd: stage, portable: true }, ["package"]);
     const integrity = integrityOf(tgz);
     const dir = storeInCache(tgz, name, version, integrity, true, `file:${fs.realpathSync(tgz)}`);
     const spec = `file:./vendor/${path.basename(tgz)}`;

@@ -15,7 +15,12 @@ import { resolveErrorFinding } from "./resolve-document.js";
 export async function componentsCommand(
   template: string,
   json: boolean,
-  options: { use?: string; kitDirs?: string[]; cwd?: string } = {},
+  options: {
+    use?: string;
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+    cwd?: string;
+  } = {},
 ): Promise<void> {
   let sandbox: Sandbox | undefined;
   try {

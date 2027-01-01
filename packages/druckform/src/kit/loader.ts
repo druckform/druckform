@@ -33,7 +33,7 @@ export interface KitEntry {
   config: KitConfig;
   /** The kit's templates, by the address a document uses. */
   templates: Map<string, TemplateEntry>;
-  /** Set for a kit installed from a project's or the user-wide list; absent for bundled kits. */
+  /** Set for a kit installed from a project's or the user-wide list; absent for kits that tests load in place. */
   install?: {
     /**
      * What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`; for a

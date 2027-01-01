@@ -231,7 +231,7 @@ export class RestrictedProcess {
     if (this.#owner.kind === "kit" && NODE_MAJOR < 26) {
       const label = this.#owner.label;
       throw new SandboxError(
-        `${label.charAt(0).toUpperCase()}${label.slice(1)} contains code and needs Node 26 or later; this is Node ${process.versions.node}.`,
+        `${label.charAt(0).toUpperCase()}${label.slice(1)} contains code and needs Node 26 or later; this is Node ${process.versions.node}. Upgrade to Node 26, or render with --engine docker.`,
       );
     }
     this.#start();

@@ -499,6 +499,7 @@ fs.writeSync(5, frame({ id: 1, call: m.id, name: "process.exit", args: [] }));`)
   });
 
   describe("kits", () => {
+    const SUFFIX = " Upgrade to Node 26, or render with --engine docker.";
     const kitOwner = () =>
       owner({}, { kind: "kit", label: "kit '@acme/x'", declaredIn: "/k/package.json" });
 
@@ -509,7 +510,7 @@ fs.writeSync(5, frame({ id: 1, call: m.id, name: "process.exit", args: [] }));`)
       const err = errorOf(() => proc.load(src, bundle));
       expect(err).toBeInstanceOf(SandboxError);
       expect(err.message).toBe(
-        `Kit '@acme/x' contains code and needs Node 26 or later; this is Node ${process.versions.node}.`,
+        `Kit '@acme/x' contains code and needs Node 26 or later; this is Node ${process.versions.node}.${SUFFIX}`,
       );
       expect(proc.pid).toBeUndefined();
     });

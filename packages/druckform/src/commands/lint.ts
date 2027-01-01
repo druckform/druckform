@@ -175,6 +175,7 @@ export async function lintCommand(
     profile?: string;
     includeDrafts?: boolean;
     allowTodos?: boolean;
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
     kitDirs?: string[];
   } = {},
 ): Promise<void> {

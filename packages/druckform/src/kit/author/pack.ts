@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { c as createTar } from "tar";
+import { createSync } from "tar";
 import { checkKit } from "../install/check.js";
 import { linkStaysInside, unpackKit } from "../install/unpack.js";
 import { kitCheck } from "./check.js";
+import { checkBundledSkill, dependsOnDruckform, readPluginJson, syncPlugin } from "./plugin.js";
 
 /** What npm never publishes, wherever it is. */
 const NEVER_PUBLISHED = new Set([
@@ -286,15 +287,29 @@ async function validatePacked(file: string, name: string): Promise<void> {
 /**
  * Packs a kit folder into a `.tgz` laid out as npm lays out a tarball, with its production
  * dependencies under `node_modules` and listed in `bundleDependencies`. Checks the kit first and
- * the packed file afterwards; on any failure no new file is left behind.
+ * the packed file afterwards; on any failure no new file is left behind. With `plugin`, packs
+ * `<plugin>/kit` (instead of `dir`) to `<plugin>/kit.tgz` and then brings the plugin's version
+ * (and a standalone plugin's copy of druckform's skill) up to date.
  */
 export async function kitPack(opts: {
   dir: string;
   out?: string;
   skill?: string;
+  plugin?: string;
 }): Promise<{ file: string; size: number; files: number }> {
   if (opts.out !== undefined && opts.skill !== undefined) {
     throw new Error("Use --out or --skill, not both.");
+  }
+  if (opts.plugin !== undefined) {
+    if (opts.out !== undefined || opts.skill !== undefined) {
+      throw new Error("Use --plugin without --out or --skill.");
+    }
+    const plugin = path.resolve(opts.plugin);
+    // A standalone plugin gets a fresh copy of druckform's skill: refuse before packing anything.
+    if (!dependsOnDruckform(readPluginJson(plugin))) checkBundledSkill();
+    const result = await kitPack({ dir: path.join(plugin, "kit"), skill: plugin });
+    syncPlugin(plugin, readPackage(path.join(plugin, "kit")).version as string);
+    return result;
   }
   const dir = path.resolve(opts.dir);
   checkLinkedDependencies(dir);
@@ -342,12 +357,11 @@ export async function kitPack(opts: {
     // file and keeps a previous one (a skill's kit.tgz) as it was.
     const partial = `${file}.${process.pid}.partial`;
     try {
-      createTar(
+      createSync(
         {
           gzip: true,
           file: partial,
           cwd: stage,
-          sync: true,
           portable: true,
           noDirRecurse: true,
           mtime: FIXED_MTIME,
@@ -371,6 +385,7 @@ export async function kitPackCommand(opts: {
   dir: string;
   out?: string;
   skill?: string;
+  plugin?: string;
 }): Promise<number> {
   try {
     const { file, size, files } = await kitPack(opts);

@@ -6,6 +6,7 @@
 # Inputs (mounted read-only by run-e2e.sh):
 #   /in/*.tgz        packed @druckform/core tarball
 #   /in/image.tar    `docker save` of the druckform image under test
+#   /in/consulting-kit  the consulting kit at the version the tests pin
 #   /fixtures        tests/e2e/fixtures
 # Output:
 #   /out             PDFs + captured logs, copied back to the host
@@ -15,11 +16,11 @@ IMAGE="${DRUCK_E2E_IMAGE:-druckform:e2e}"
 WORK=/work/e2e
 OUT=/out
 # Deliberately OUTSIDE $WORK. collectMountDirs mounts the cwd plus the parents of
-# --in/--out/--style plus the assets and templates dirs; anything already under
-# the cwd is covered by the cwd mount alone, so keeping these inside $WORK would
-# make the templates-dir and --out mounts untestable — dropping them from
-# collectMountDirs would not fail a single assertion.
-TEMPLATES_OUTSIDE=/opt/druckform-templates
+# --in/--out/--style plus the assets dir and the folders of the document's
+# project; anything already under the cwd is covered by the cwd mount alone, so
+# keeping these inside $WORK would make the project and --out mounts untestable
+# — dropping them from collectMountDirs would not fail a single assertion.
+ACME_PROJECT=/opt/druckform-acme
 OUT_OUTSIDE=/opt/druckform-out
 
 banner() { printf '\n=== %s ===\n' "$*"; }
@@ -166,26 +167,34 @@ druck components --template report --json > "$OUT/components-report.json"
 assert_json "report components" "$OUT/components-report.json" \
   "d.components.some(c => c.name === 'infobox') && d.components.some(c => c.name === 'callout')"
 
-# The kits reach a user through the same `files` allowlist.
+# druckform ships no kit; the consulting kit is added for this user, as a user does.
+# It asks for no permissions, so there is nothing to approve.
+druck kit list --json > "$OUT/kits-none.json"
+assert_json "no bundled kit" "$OUT/kits-none.json" \
+  "d.schemaVersion === '1' && d.kits.length === 0"
+banner "The consulting kit is added with druck kit add -g"
+druck kit add -g file:/in/consulting-kit > "$OUT/kit-add-consulting.log" 2>&1 \
+  || { cat "$OUT/kit-add-consulting.log" >&2; fail "druck kit add of the consulting kit failed"; }
 druck kit list --json > "$OUT/kits.json"
-assert_json "bundled kit" "$OUT/kits.json" \
-  "d.schemaVersion === '1' && d.kits.some(k => k.shortName === 'consulting' && k.components.includes('finding'))"
+assert_json "installed consulting kit" "$OUT/kits.json" \
+  "d.kits.some(k => k.shortName === 'consulting' && k.components.includes('finding') && k.source === 'file:/in/consulting-kit' && k.approved === true)"
 
 # --- 2. set up the render workspace -----------------------------------------
 
 # Copied (not bind-mounted) so the render workdir is a plain directory in the
 # harness filesystem — the same situation a user's project directory is in.
 banner "Stage the fixture corpus into $WORK"
-mkdir -p "$WORK/out" "$TEMPLATES_OUTSIDE" "$OUT_OUTSIDE"
+mkdir -p "$WORK/out" "$ACME_PROJECT/templates" "$OUT_OUTSIDE"
 cp -r /fixtures/. "$WORK/"
-# Relocate the custom templates outside the project dir — the realistic layout
-# (templates in ~/.druckform/templates, work in a project dir) and the only one
-# that actually exercises the templates-dir mount.
-cp -r /fixtures/templates/. "$TEMPLATES_OUTSIDE/"
+# The custom template lives in a project of its own outside the cwd, with the
+# document that uses it: only the project mount brings it into the container.
+cp -r /fixtures/templates/. "$ACME_PROJECT/templates/"
+printf 'template: acme\n' > "$ACME_PROJECT/druckform.yaml"
+mv "$WORK/custom-document.md" "$ACME_PROJECT/"
 rm -rf "$WORK/templates"
 cd "$WORK"
-echo "  ok  staged $(find "$WORK" "$TEMPLATES_OUTSIDE" -type f | wc -l) files"
-echo "  ok  templates relocated to $TEMPLATES_OUTSIDE (outside the cwd)"
+echo "  ok  staged $(find "$WORK" "$ACME_PROJECT" -type f | wc -l) files"
+echo "  ok  acme template in the project $ACME_PROJECT (outside the cwd)"
 
 # defaultImage() resolves to ghcr.io/druckform/druckform:<installed version>,
 # which does not exist for an unreleased version — point the relay at the image
@@ -282,30 +291,28 @@ docker run --rm --network none \
 assert_json "offline render contract" "$OUT/render-offline.json" \
   "d.status === 'ok'"
 
-# --- 5. render: custom template through DRUCKFORM_TEMPLATES_DIR --------------
+# --- 5. render: custom template from a project's templates/ -----------------
 
 # The template only reaches the container because collectMountDirs adds the
-# templates dir to the identity mounts and buildDockerArgs re-emits
-# DRUCKFORM_TEMPLATES_DIR pointing at the same absolute path.
-banner "Custom template is discovered through DRUCKFORM_TEMPLATES_DIR"
-export DRUCKFORM_TEMPLATES_DIR="$TEMPLATES_OUTSIDE"
-druck templates --json > "$OUT/templates-user.json"
-assert_json "user template discovered" "$OUT/templates-user.json" \
+# folders of the document's project to the identity mounts.
+banner "Custom template is discovered in the project's templates/"
+(cd "$ACME_PROJECT" && druck templates --json) > "$OUT/templates-user.json"
+assert_json "project template discovered" "$OUT/templates-user.json" \
   "d.templates.some(t => t.name === 'acme' && t.origin === 'user' && t.extends === 'report')"
-druck components --template acme --json > "$OUT/components-acme.json"
+(cd "$ACME_PROJECT" && druck components --template acme --json) > "$OUT/components-acme.json"
 assert_json "auto-discovered components" "$OUT/components-acme.json" \
   "['acme-panel','acme-stamp','acme-badge','acme-logo'].every(n => d.components.some(c => c.name === n))"
 assert_json "a component of base cannot be removed, so callout stays" "$OUT/components-acme.json" \
   "d.components.some(c => c.name === 'callout')"
 
 banner "druck doctor validates the custom template"
-druck doctor --template acme --json > "$OUT/doctor-acme.json"
+(cd "$ACME_PROJECT" && druck doctor --template acme --json) > "$OUT/doctor-acme.json"
 assert_json "doctor clean" "$OUT/doctor-acme.json" "d.ok === true && d.findings.length === 0"
 
 banner "Render the custom template through the relay"
 # --out points outside the cwd too, so this render depends on both the
-# templates-dir mount and the --out parent mount.
-druck render --template acme --in custom-document.md --style style.yaml \
+# project mount and the --out parent mount.
+druck render --template acme --in "$ACME_PROJECT/custom-document.md" --style style.yaml \
   --assets assets --out "$OUT_OUTSIDE/acme.pdf" --json \
   > "$OUT/render-acme.json" 2> "$OUT/render-acme.stderr" \
   || { cat "$OUT/render-acme.stderr" >&2; cat "$OUT/render-acme.json" >&2; fail "acme render failed"; }
@@ -381,8 +388,8 @@ assert_contains "consulting.pdf index (page 1)" "$INDEX_TXT" \
 assert_contains "consulting.pdf text" "$OUT/consulting.txt" \
   "Remediation for F_01 is tracked separately"
 
-# The old way, without `use:`, still works and tells the author what to write instead.
-banner "The deprecated template 'consulting' still works, with a warning"
+# The template 'consulting' is gone; the kit's components come with `use:`. Naming it fails.
+banner "The removed template 'consulting' is an unknown template"
 cat > "$WORK/consulting-old.md" <<'EOF'
 ---
 title: Old template name
@@ -392,20 +399,20 @@ title: Old template name
 Body
 :::
 EOF
-druck render --template consulting --in consulting-old.md \
+if druck render --template consulting --in consulting-old.md \
   --out "$WORK/out/consulting-old.pdf" --json \
-  > "$OUT/render-consulting-old.json" 2> "$OUT/render-consulting-old.stderr" \
-  || { cat "$OUT/render-consulting-old.stderr" >&2; cat "$OUT/render-consulting-old.json" >&2; \
-       fail "render with the deprecated template failed"; }
-assert_json "deprecated template contract" "$OUT/render-consulting-old.json" \
-  "d.status === 'ok' && d.warnings.length === 1 && d.warnings[0].message.includes('use: [consulting]')"
+  > "$OUT/render-consulting-old.json" 2> "$OUT/render-consulting-old.stderr"; then
+  cat "$OUT/render-consulting-old.json" >&2
+  fail "render with the removed template 'consulting' succeeded"
+fi
+assert_json "removed template contract" "$OUT/render-consulting-old.json" \
+  "d.status === 'error' && d.pdf === null && d.error.summary === \"Template not found: 'consulting'\""
 
 # --- 6. render: a project, with only the document named ----------------------
 
 # Outside $WORK, so nothing but the project mount brings druckform.yaml and the
 # folders next to it into the container when the current folder is elsewhere.
 banner "A project renders with only the document named"
-unset DRUCKFORM_TEMPLATES_DIR
 PROJECT=/opt/druckform-project
 cp -r /fixtures/project "$PROJECT"
 
@@ -697,7 +704,6 @@ unset DRUCKFORM_HOME
 # --- 8. failure paths survive the relay -------------------------------------
 
 banner "Invalid document is rejected through the relay"
-unset DRUCKFORM_TEMPLATES_DIR
 set +e
 druck render --template base --in invalid-document.md --style style.yaml \
   --assets assets --out "$WORK/out/invalid.pdf" --json \
@@ -714,8 +720,7 @@ banner "Lint through the relay path agrees with render"
 druck lint --template base --in invalid-document.md --style style.yaml --json \
   > "$OUT/lint-invalid.json" || true
 assert_json "lint rejects" "$OUT/lint-invalid.json" "d.ok === false && d.findings.length > 0"
-export DRUCKFORM_TEMPLATES_DIR="$TEMPLATES_OUTSIDE"
-druck lint --in custom-document.md --style style.yaml --json > "$OUT/lint-acme.json"
+druck lint --in "$ACME_PROJECT/custom-document.md" --style style.yaml --json > "$OUT/lint-acme.json"
 assert_json "lint accepts the custom template document" "$OUT/lint-acme.json" \
   "d.ok === true && d.findings.length === 0"
 

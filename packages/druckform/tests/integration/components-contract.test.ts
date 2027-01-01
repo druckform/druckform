@@ -1,8 +1,11 @@
+import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { componentsCommand } from "../../src/commands/components.js";
+import { templateProject } from "../helpers/template-project.js";
 
-const FIXTURES = path.resolve(import.meta.dirname, "../fixtures/templates");
+const PROJECT = templateProject(path.resolve(import.meta.dirname, "../fixtures/templates"));
+afterAll(() => fs.rmSync(PROJECT, { recursive: true, force: true }));
 
 async function runComponents(template: string) {
   const writes: string[] = [];
@@ -10,12 +13,10 @@ async function runComponents(template: string) {
     writes.push(String(s));
     return true;
   });
-  process.env.DRUCKFORM_TEMPLATES_DIR = FIXTURES;
   try {
-    await componentsCommand(template, true);
+    await componentsCommand(template, true, { cwd: PROJECT });
     return JSON.parse(writes.join(""));
   } finally {
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     vi.restoreAllMocks();
   }
 }

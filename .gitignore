@@ -10,5 +10,8 @@ coverage/
 # esbuild component-loader scratch files (written next to source, normally auto-removed)
 .druckform-tmp-*
 
+# druckform's own skill, copied at build time for druck kit new --plugin --standalone
+packages/druckform/plugin-skill/
+
 # e2e staging: packed tarballs, a docker save tarball, and rendered artifacts
 tests/e2e/.staging/

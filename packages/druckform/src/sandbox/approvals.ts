@@ -281,7 +281,7 @@ export function kitNeedsApproval(kit: KitEntry, home?: string): boolean {
   );
 }
 
-/** The installed kits among `kits` that need approval. Bundled kits never do. */
+/** The installed kits among `kits` that need approval. Kits that tests load in place never do. */
 export function kitsNeedingApproval(kits: KitEntry[], home?: string): KitEntry[] {
   return kits.filter((kit) => kitNeedsApproval(kit, home));
 }

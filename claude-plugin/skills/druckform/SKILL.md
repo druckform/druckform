@@ -27,19 +27,23 @@ Run this preflight once at the start of a druckform task, before the first rende
    ```
    A row (a `Latest` newer than `Current`) means an update exists: tell the user both versions and offer to run `npm install -g @druckform/core@latest`. Do not update without asking. No output means it is current. If the command errors (offline, registry unreachable), skip the check and proceed. Updating the CLI also updates the Docker image tag it renders with, so no separate step is needed.
 
+**Where druckform renders.** In Claude Code (the terminal, the desktop app's Code tab, VS Code) the whole loop works. In claude.ai chat druckform installs, but rendering fails: the sandbox blocks the hosts Tectonic loads its LaTeX packages from. There, write the Markdown and check it with `druck lint`, and tell the user to render it in Claude Code or with the CLI on their own machine. Cowork is untested.
+
 ## CLI Commands
 
 | Command | Required | Optional flags | Output |
 |---------|----------------|-----------------|--------|
 | `druck templates` | — | `--json` | list of available templates |
-| `druck kit list` | — | `--json` | available kits (name, `shortName`, description, components, templates) |
+| `druck kit list` | — | `--json` | the kits documents here can use (name, `shortName`, description, components, templates, `approved`) |
+| `druck kit add <spec>` | the kit | `-g`, `--alias` | adds a kit to the project, or with `-g` (or outside a project) to the user-wide list |
+| `druck kit install` | — | `-g` | installs what `druckform.lock` (or the user-wide lock) lists, e.g. after a clone |
 | `druck components -t <template>` | `--template/-t` | `--use <kits>`, `--json` | resolved components for a template (name, description, params, `acceptsChildren`, `example`, `source`, `acceptsElement`, `form`, `contractVersion`, and `ref` / `kit` where they apply) |
 | `druck lint <md>` | the document | `--template/-t`, `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
 | `druck doctor -t <template>` | `--template/-t` | `--use <kits>`, `--json` | `LintContract` — validates a template's components (exports, slots, declared tokens, overrides); no document or style needed |
 | `druck render <md>` | the document | `--template/-t`, `--style`, `--out` (default: next to the document, with `.pdf`), `--assets` (default: the document's folder), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
 | `druck preview-component` | `--template/-t`, `--name`, `--out` | `--use <kits>`, `--params` (JSON), `--children`, `--style`, `--watch`, `--engine`, `--json` | `RenderContract` + PDF on disk — fast one-component preview |
 | `druck new component --name <n>` | `--name`; outside a project also `--template` | `--template`, `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
-| `druck new template --name <n>` | `--name` | `--extends` | scaffolds a `template.yaml` |
+| `druck new template --name <n>` | `--name`; a project | `--extends` | scaffolds a `template.yaml` in the project's `templates/` |
 
 Without `--template`, `lint` and `render` take the template from the document's frontmatter, else from the project (see Projects below), else `base`. `--in <md>` still works instead of `<md>`.
 
@@ -49,7 +53,7 @@ Without `--template`, `lint` and `render` take the template from the document's 
 
 ## Workflow
 
-1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (kits with more components). If a kit fits the task, e.g. `consulting` for findings, plan to add it with `use:` (see Kits below). If there is a `druckform.yaml` in the document's folder or above it, the document belongs to a project: read that file and run these commands in its folder. Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
+1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (installed kits with more components). If a kit fits the task, plan to add it with `use:`; if the user needs one that isn't installed, see Kits below. If there is a `druckform.yaml` in the document's folder or above it, the document belongs to a project: read that file and run these commands in its folder. Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
 
 2. **Write the document** — a Markdown file with optional YAML frontmatter and `:::` component fences (see Document Format below). Put images next to it, or in a folder below it; image paths are relative to the document's folder.
 
@@ -228,7 +232,7 @@ Run `druck components -t <template>` to get each component's exact parameter nam
 
 ## Kits
 
-A kit adds components to any template. Name it in the frontmatter of the main document:
+A kit adds components (and sometimes templates) to any template. druckform ships no kit: kits come from npm, a git repository, a `.tgz` file or a folder, and are installed with `druck kit add`. Name the kit in the frontmatter of the main document:
 
 ```markdown
 ---
@@ -237,40 +241,21 @@ use: [consulting]
 ---
 ```
 
-- `druck kit list` shows what is available. Today that is only the bundled `consulting`; kits from outside druckform can't be installed yet.
+- `druck kit list --json` shows the kits a document here can use: in a project the kits its `druckform.yaml` lists, elsewhere the user-wide list (`~/.druckform/kits.yaml`).
+- To add a kit: `druck kit add <spec>` in a project (writes `kits:` in `druckform.yaml` and `druckform.lock`), `druck kit add -g <spec>` for all of the user's documents. `<spec>` is an npm name (`@acme/legal-kit`), `git+<url>#<tag>`, `file:<path>.tgz` or a folder. Add only kits the user named or agreed to.
+- A kit from the user-wide list is used in a project with `druck kit add user:<name>` (writes `"<name>": user` under `kits:`), without repeating its source.
+- After a clone or pull, `druck kit install` installs what `druckform.lock` lists. A render never downloads a kit; a missing one is an error that names `druck kit install`.
 - The template decides the look, the kit the extra components. Choose them separately, and don't switch templates to get a component.
 - If lint says `Unknown component 'x'. It is part of …`, add the kit it names to `use:`.
 - With a prefix (`use: [{ kit: consulting, prefix: audit }]`) every component and `:ref` kind of the kit has it: `:::audit-finding`, `:ref[F-01]{kind=audit-finding}`. It is needed only when two kits share a name.
 - Commands without a document take `--use consulting` (several: separated by commas; no prefixes).
+- A kit with code components renders locally only on Node 26 or later. On older Node the render fails with `… Upgrade to Node 26, or render with --engine docker.` Render with `--engine docker` (needs a running Docker daemon), or ask the user to upgrade Node.
 
-## Consulting kit (findings)
+**Approvals are the user's.** Code components of a kit or a project run with the permissions their owner declares, once the user approved them. When `kit add`, `kit install`, `render` or `preview-component` says to run `druck approve`, tell the user to run `druck approve` themselves, in a terminal, in the project folder. Never run it for them, never answer its prompt, and never work around it. `lint`, `components` and `doctor` need no approval.
 
-For client-facing reports and assessments, add `use: [consulting]`. The centerpiece is `finding`: severity, an author-assigned id, a title, and a nested body — get this nested shape right, since it is what a real finding looks like:
+### Consulting kit (findings)
 
-```markdown
-:::finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
-:::impact
-Credentials are recoverable by anyone with read access.
-:::
-:::evidence
-- `.github/workflows/deploy.yml:42` echoes `$DEPLOY_TOKEN`
-:::
-:::recommendation
-Mask the variable in CI and rotate the token.
-:::
-:::
-```
-
-- `severity` is `critical` | `high` | `medium` | `low` (required) — each maps to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`, all with a default in the kit, so a style file never has to declare them).
-- `id` (required) is author-assigned, e.g. `F-01`, and is never renumbered when findings are added or removed. Cross-reference it inline with `:ref[F-01]{kind=finding}` — this renders the finding's id, not a page number. (`kind` defaults to `fig`; `druck components --json` shows the kind of each component as `ref`.)
-- `title` (required) is the finding's title.
-- `impact` / `evidence` / `recommendation` are meant to nest inside `:::finding` as shown above, but each also renders standalone; nothing enforces the nesting.
-
-`::findings-summary` (leaf, no params) generates an index of every `finding` in the document, with page numbers, from a LaTeX auxiliary file — so it may be placed before or after the findings themselves. It follows the same auxiliary-file contract as a table of contents: a stale `.fnd` left in your own build directory can show old titles until the next render, which a normal `druck render` already performs.
-
-`:::exec-summary` (container; optional `title`, default `"Executive Summary"`; optional `accent` token) is a full-width prose summary block. `::appendix` (leaf, no params) switches subsequent headings to lettered appendix sections.
-
-Run `druck components -t <template> --use consulting --json` for the authoritative param list and each component's `example`.
+For client-facing reports and assessments, the kit `@druckform/consulting-kit` (short name `consulting`) adds `finding` with `impact`, `evidence` and `recommendation` nested inside it, `findings-summary`, `exec-summary` and `appendix`. It is a kit like any other: `druck kit add @druckform/consulting-kit` (with `-g` for all documents), then `use: [consulting]`. `finding` is code, so it renders locally only on Node 26+, otherwise with `--engine docker`. Run `druck components -t <template> --use consulting --json` for the params and each component's `example`; the kit's README (github.com/druckform/consulting-kit) has the full description.
 
 ## Diagrams
 

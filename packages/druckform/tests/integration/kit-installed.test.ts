@@ -8,7 +8,7 @@ vi.mock("../../src/latex/tectonic.js", () => ({
   runTectonic: vi.fn(() => ({ ok: true, log: "" })),
 }));
 
-import { c as createTar } from "tar";
+import { createSync as createTar } from "tar";
 import { componentsCommand } from "../../src/commands/components.js";
 import { renderCommand } from "../../src/commands/render.js";
 import { integrityOf } from "../../src/kit/install/cache.js";
@@ -20,11 +20,7 @@ import type { Asker } from "../../src/sandbox/approvals.js";
 import { ownerOf } from "../../src/sandbox/owners.js";
 import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import type { ComponentsContract, RenderContract } from "../../src/sdk/types.js";
-import {
-  BUNDLED_KITS_DIR,
-  BUNDLED_TEMPLATES_DIR,
-  loadCatalog,
-} from "../../src/template/catalog.js";
+import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../../src/template/catalog.js";
 import { installedKitProject, kitPackageJson, makeWritable } from "../helpers/installed-kit.js";
 import { run } from "../helpers/run-command.js";
 import { componentYaml, writeFiles } from "../helpers/temp-kit.js";
@@ -205,18 +201,9 @@ describe("installed kits", () => {
         templateDir: dir,
         sourceKit: { name: BOX },
       },
-      { bundledDirs: [BUNDLED_TEMPLATES_DIR, BUNDLED_KITS_DIR], kits: [...catalog.kits.values()] },
+      { bundledDirs: [BUNDLED_TEMPLATES_DIR], kits: [...catalog.kits.values()] },
     );
     expect(owner.kind).toBe("kit");
-  });
-
-  it("an installed kit with a bundled kit's name replaces it, with a warning", () => {
-    const { dir } = kp.installTgz("@druckform/consulting-kit", BOX_FILES);
-    const kit = loadCatalog({ projectFrom: proj }).kits.get("@druckform/consulting-kit");
-    expect(kit?.dir).toBe(dir);
-    expect(kit?.warnings).toContain(
-      "The installed kit '@druckform/consulting-kit' replaces the kit bundled with druckform.",
-    );
   });
 
   it("a kit made for another druckform is an error", () => {
@@ -304,22 +291,11 @@ describe("the local warning", () => {
     expect((out.warnings ?? []).filter((w) => LOCAL.test(w.message))).toHaveLength(0);
   });
 
-  it("is left out for a document that uses only bundled kits", async () => {
+  it("is left out for a document that uses no installed kit", async () => {
     kp.installTgz(BOX, BOX_FILES);
-    const { out, code } = await render(writeDoc("use: [consulting]", "Text"));
+    const { out, code } = await render(writeDoc("template: base", "Text"));
     expect(code).toBe(0);
     expect((out.warnings ?? []).filter((w) => LOCAL.test(w.message))).toHaveLength(0);
-  });
-
-  it("comes with the kit's own warnings when it replaces a bundled kit", async () => {
-    kp.installTgz("@druckform/consulting-kit", BOX_FILES);
-    const { out, code } = await render(writeDoc("use: [consulting]", "::box"));
-    expect(code).toBe(0);
-    const messages = (out.warnings ?? []).map((w) => w.message);
-    expect(messages).toContain(
-      "The installed kit '@druckform/consulting-kit' replaces the kit bundled with druckform.",
-    );
-    expect(messages.filter((m) => LOCAL.test(m))).toHaveLength(1);
   });
 });
 
@@ -340,7 +316,7 @@ describe("kits a project takes from the user-wide list", () => {
     });
     const tgz = path.join(root, "skill", "box.tgz");
     fs.mkdirSync(path.dirname(tgz), { recursive: true });
-    createTar({ gzip: true, file: tgz, cwd: stage, sync: true, portable: true }, ["package"]);
+    createTar({ gzip: true, file: tgz, cwd: stage, portable: true }, ["package"]);
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     expect(await kitAdd(tgz, { global: true, cwd: proj, asker: NOT_A_TERMINAL })).toBe(0);
     vi.restoreAllMocks();

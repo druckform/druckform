@@ -1,5 +1,5 @@
 /**
- * Who a component's code belongs to (spec "Owners"): bundled templates and kits are trusted;
+ * Who a component's code belongs to (spec "Owners"): bundled templates are trusted;
  * everything else belongs to a kit, the project, or the templates folder, and runs in that
  * owner's restricted process with that owner's permissions.
  */
@@ -17,10 +17,10 @@ export type Owner =
 
 /** What the owners of a command's components are found from. */
 export interface OwnerContext {
-  /** Folders of bundled templates and kits: their code is trusted. */
+  /** Folders of bundled templates: their code is trusted. */
   bundledDirs: string[];
   project?: Project;
-  /** `DRUCKFORM_TEMPLATES_DIR`. */
+  /** An extra templates folder (`loadCatalog`'s test-only `userTemplatesDir`). */
   userTemplatesDir?: string;
   kits: KitEntry[];
   /**

@@ -115,6 +115,39 @@ fixed by a later step and need a quick look first.
   stops `prune` until the record is edited.
 - Bundled kits' `druckform.latex` never reaches the prepared image.
 
+## Kits — step 4
+
+- Cowork is unprobed: plugin dependencies, `--standalone` plugins and rendering there are untested (the
+  skill, README and extending guide say so).
+- A plugin update that changes `kit.tgz` installs it from the new plugin version folder, a new origin, so
+  a kit whose code asks for permissions asks each user to approve again (documented under "Company
+  plugins"). Decide whether plugin-delivered kits should keep their approval across versions.
+- `${CLAUDE_PLUGIN_ROOT}` in a company plugin's SKILL.md is untested with a real installed plugin; probe
+  that Claude Code substitutes it (else the command becomes `file:/kit.tgz`).
+- Kept `.tgz` copies: no test that `install` prefers the kept copy over a changed source; the file is
+  hashed several times per add; a redundant test step in the kept-copy tests.
+- The Node 26 message suffix is a literal in two places; its assertions only run on Node < 26.
+- `kit pack --plugin`: standalone mode is inferred from the missing druckform dependency; `--dir` is
+  ignored with `--plugin`; no CLI test for `kit new --plugin`, no marketplace.json validation test.
+- `DRUCKFORM_TEMPLATES_DIR`: top-level `--help`/`--version` skip the refusal; about 20 tests still
+  delete the variable (no-ops now); one relay test cannot fail; SDK callers ignore the variable
+  silently; document `druck new component` outside a project writing to `<cwd>/templates`.
+- `kit list` still labels test-only folder kits `source: "bundled"` while the SDK doc comment no longer
+  names it; two tests restore `DRUCKFORM_HOME` by assignment; stale `kits/**` coverage exclude in
+  vitest.config.ts; `addConsultingKit` spies on console and could remove a test's own spies; a weaker
+  path assertion in sandbox-equivalence; no test for the "inside druckform's own folder" guard.
+- Unpacking now refuses pre-POSIX (v7) tar archives without a ustar header; mention it in the kit docs.
+- No standalone test for "extract only the checked bytes" (the format check now refuses every input
+  that would reach it).
+- Docs: the release-order rule lives only in `.github/workflows/README.md` (link it from the extending
+  guide); one overlong README line; the authoring skill's TS-bundling note is stale against §4.2 of the
+  extending guide; consulting param tables now live only in the kit README (check before release).
+- Consulting kit repo: its YAML tests reimplement the substitution instead of rendering; vendor tgz name
+  fixed to 0.7.0 (the branch CI breaks once `kits` reports 0.8.0 before 0.8 is on npm); the packed
+  manifest keeps the `file:vendor` devDependency.
+- Flaky under full-suite load: tests/unit/reference-types.test.ts (beforeAll timeout, both Node
+  versions).
+
 ## Rendering in claude.ai chat
 
 Probed on 2026-12-31 with an uploaded skill. In the chat sandbox (Linux x86_64, root, Node 22, no

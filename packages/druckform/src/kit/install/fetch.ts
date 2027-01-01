@@ -5,7 +5,9 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { integrityOf } from "./cache.js";
 import type { LockedKit } from "./lockfile.js";
+import { realPathOf } from "./real-path.js";
 import { GIT_SHA, gitOrigin, type KitSource, maxSatisfying, satisfies } from "./sources.js";
+import { keptTarball } from "./tarballs.js";
 
 const run = promisify(execFile);
 
@@ -639,10 +641,22 @@ function realPath(p: string, label: string): string {
   }
 }
 
-function fetchTgz(label: string, file: string, tmp: string): Fetched {
+/**
+ * Reads a `.tgz` kit. With a locked checksum, the kept copy is read when there is one, so the
+ * file may be gone; the origin stays the path the lockfile recorded (the caller passes a locked
+ * entry only when it names `file`), so cache folder and approval stay the same.
+ */
+function fetchTgz(label: string, file: string, tmp: string, locked?: LockedKit): Fetched {
+  const tgz = path.join(tmp, "kit.tgz");
+  const kept = locked?.integrity !== undefined ? keptTarball(locked.integrity) : undefined;
+  if (kept !== undefined) {
+    fs.copyFileSync(kept, tgz);
+    fs.chmodSync(tgz, 0o644);
+    const recorded = `file:${realPathOf(file)}`;
+    return { kind: "tgz", tgz, npmLayout: true, resolved: recorded, origin: recorded };
+  }
   const real = realPath(file, label);
   if (!fs.statSync(real).isFile()) throw new FetchError(`Kit '${label}': ${real} is not a file.`);
-  const tgz = path.join(tmp, "kit.tgz");
   fs.copyFileSync(real, tgz);
   return { kind: "tgz", tgz, npmLayout: true, resolved: `file:${real}`, origin: `file:${real}` };
 }
@@ -687,7 +701,7 @@ export async function fetchKit(
     } else if (source.kind === "git") {
       f = await fetchGit(label, source.url, source.ref, opts, tmp);
     } else {
-      f = fetchTgz(label, source.path, tmp);
+      f = fetchTgz(label, source.path, tmp, opts.locked);
     }
     // A branch that moved on is a new commit: its checksum is recorded, not compared.
     const moved = f.kind === "git" && f.resolved !== opts.locked?.resolved;

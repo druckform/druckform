@@ -9,10 +9,10 @@ function projectAround(cwd: string): Project | undefined {
   return file === undefined ? undefined : loadProject(file);
 }
 
-/** Where new templates go: the project's folder, else the user's. */
+/** Where templates are: the project's folder, else `templates/` in `cwd` (a kit's folder). */
 function templatesDir(project: Project | undefined, cwd: string): string {
   if (project) return projectFolder(project, "templates");
-  return process.env.DRUCKFORM_TEMPLATES_DIR ?? path.resolve(cwd, "templates");
+  return path.resolve(cwd, "templates");
 }
 
 /** `cwd`: where to look for the project; default is the current folder. */
@@ -21,7 +21,13 @@ export function newTemplate(opts: { name: string; extends?: string; cwd?: string
   file: string;
 } {
   const cwd = opts.cwd ?? process.cwd();
-  const dir = path.join(templatesDir(projectAround(cwd), cwd), opts.name);
+  const project = projectAround(cwd);
+  if (!project) {
+    throw new Error(
+      "druck new template writes into a project's templates/ folder, and there is no druckform.yaml here. Run it in a project, or create a kit with druck kit new <name> and put the template into its templates/ folder.",
+    );
+  }
+  const dir = path.join(projectFolder(project, "templates"), opts.name);
   assertNotBase(opts.name, dir);
   fs.mkdirSync(path.join(dir, "components"), { recursive: true });
   const file = path.join(dir, "template.yaml");

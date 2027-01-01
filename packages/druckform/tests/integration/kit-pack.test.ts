@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { x as extract, t as listTar } from "tar";
+import { extractSync, listSync } from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kitNew } from "../../src/kit/author/new.js";
 import { kitPack } from "../../src/kit/author/pack.js";
@@ -17,13 +17,13 @@ vi.mock("tar", async (importOriginal) => {
   const real = await importOriginal<typeof import("tar")>();
   return {
     ...real,
-    c: (...args: unknown[]) => {
+    createSync: (...args: unknown[]) => {
       const opts = args[0] as { file?: string };
       if (failTar.on && opts.file !== undefined) {
         fs.writeFileSync(opts.file, "half an archive");
         throw new Error("No space left on device");
       }
-      return (real.c as (...a: unknown[]) => unknown)(...args);
+      return (real.createSync as (...a: unknown[]) => unknown)(...args);
     },
   };
 });
@@ -105,13 +105,13 @@ function installDeps(dir: string): void {
 
 function entries(tgz: string): string[] {
   const paths: string[] = [];
-  listTar({ file: tgz, sync: true, onReadEntry: (e) => paths.push(e.path) });
+  listSync({ file: tgz, onEntry: (e) => paths.push(e.path) });
   return paths;
 }
 
 function packedPackage(tgz: string): Record<string, unknown> {
   const out = fs.mkdtempSync(path.join(root, "unpacked-"));
-  extract({ file: tgz, cwd: out, sync: true });
+  extractSync({ file: tgz, cwd: out });
   return JSON.parse(fs.readFileSync(path.join(out, "package", "package.json"), "utf8"));
 }
 

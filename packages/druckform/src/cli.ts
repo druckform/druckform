@@ -31,6 +31,15 @@ const USE_OPTION = {
 const GLOBAL = "Use the user-wide kit list, even inside a project";
 const useOf = ({ use }: { use?: string | undefined }) => (use !== undefined ? { use } : {});
 
+/** `DRUCKFORM_TEMPLATES_DIR` is no longer supported: every command stops when it is set. */
+function refuseTemplatesDir(): void {
+  if (process.env.DRUCKFORM_TEMPLATES_DIR === undefined) return;
+  process.stderr.write(
+    "DRUCKFORM_TEMPLATES_DIR is no longer supported. Put the templates into a project's templates/ folder, or make them a kit: druck kit new <name>, move the templates into its templates/ folder, then druck kit add -g file:<kit folder> to use it in all your documents.\n",
+  );
+  process.exit(1);
+}
+
 yargs(hideBin(process.argv))
   .scriptName("druck")
   .usage("$0 <command> [options]")
@@ -39,6 +48,7 @@ yargs(hideBin(process.argv))
     choices: ["local", "docker", "auto"] as const,
     describe: "Execution engine: run locally, in Docker, or auto-detect (default auto)",
   })
+  .middleware(refuseTemplatesDir, true)
   .middleware(keepStdoutForJson)
   .command(
     "templates",
@@ -158,6 +168,16 @@ yargs(hideBin(process.argv))
               default: false,
               describe: "Put the kit in kit/ and add skill/SKILL.md",
             })
+            .option("plugin", {
+              type: "boolean",
+              default: false,
+              describe: "Put the kit in kit/ and make the folder a Claude Code plugin",
+            })
+            .option("standalone", {
+              type: "boolean",
+              default: false,
+              describe: "With --plugin: carry druckform's skill instead of depending on its plugin",
+            })
             .option("json", { type: "boolean", default: false }),
         (argv) => {
           try {
@@ -165,6 +185,8 @@ yargs(hideBin(process.argv))
               name: argv.name,
               ...(argv.dir !== undefined ? { dir: argv.dir } : {}),
               skill: argv.skill,
+              plugin: argv.plugin,
+              standalone: argv.standalone,
               cwd: process.cwd(),
             });
             if (argv.json) process.stdout.write(`${JSON.stringify({ created })}\n`);
@@ -193,12 +215,22 @@ yargs(hideBin(process.argv))
           pack
             .positional("folder", { type: "string", describe: "The kit folder (default: here)" })
             .option("out", { type: "string", describe: "The file to write" })
-            .option("skill", { type: "string", describe: "A skill folder: writes <dir>/kit.tgz" }),
+            .option("skill", { type: "string", describe: "A skill folder: writes <dir>/kit.tgz" })
+            .option("plugin", {
+              type: "string",
+              describe: "A plugin folder: packs <dir>/kit to <dir>/kit.tgz and sets its version",
+            }),
         async (argv) => {
+          if (argv.plugin !== undefined && argv.folder !== undefined) {
+            console.error("Use a folder or --plugin, not both.");
+            process.exitCode = 1;
+            return;
+          }
           process.exitCode = await kitPackCommand({
             dir: argv.folder ?? process.cwd(),
             ...(argv.out !== undefined ? { out: argv.out } : {}),
             ...(argv.skill !== undefined ? { skill: argv.skill } : {}),
+            ...(argv.plugin !== undefined ? { plugin: argv.plugin } : {}),
           });
         },
       )

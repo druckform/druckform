@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { integrityOf } from "../../src/kit/install/cache.js";
 import { recordLockfile } from "../../src/kit/install/known-lockfiles.js";
+import { keepTarball, tarballPath } from "../../src/kit/install/tarballs.js";
 import { latexImageName, type ProcResult, type ProcRunner } from "../../src/kit/latex-image.js";
-import { kitPrune } from "../../src/kit/prune.js";
+import { kitPrune, kitPruneCommand } from "../../src/kit/prune.js";
 import { installedKitProject, makeWritable } from "../helpers/installed-kit.js";
 import { componentYaml } from "../helpers/temp-kit.js";
 
@@ -166,6 +168,61 @@ describe("kitPrune: cache folders", () => {
     kitPrune({ dryRun: false, run: noDocker });
     expect(fs.existsSync(tgz)).toBe(true);
     expect(fs.existsSync(path.join(folder, "package.json"))).toBe(true);
+  });
+});
+
+describe("kitPrune: kept .tgz copies", () => {
+  /** A kept copy of a file no lockfile names. */
+  function orphanCopy(): string {
+    const other = path.join(root, "other.tgz");
+    fs.writeFileSync(other, "bytes no lockfile names");
+    keepTarball(other, integrityOf(other));
+    return tarballPath(integrityOf(other));
+  }
+
+  it("removes a copy no known lockfile names and keeps a named one", () => {
+    const a = project("a");
+    const { tgz } = a.installTgz("@acme/a-kit", FILES);
+    keepTarball(tgz, integrityOf(tgz));
+    recordLockfile(a.lock);
+    const named = tarballPath(integrityOf(tgz));
+    const orphan = orphanCopy();
+    const result = kitPrune({ dryRun: false, run: noDocker });
+    expect(result.removedTarballs).toEqual([orphan]);
+    expect(fs.existsSync(orphan)).toBe(false);
+    expect(fs.existsSync(named)).toBe(true);
+  });
+
+  it("lists the copies with dryRun and removes none", () => {
+    const orphan = orphanCopy();
+    const result = kitPrune({ dryRun: true, run: noDocker });
+    expect(result.removedTarballs).toEqual([orphan]);
+    expect(fs.existsSync(orphan)).toBe(true);
+  });
+
+  it("prints the copies in the command output", () => {
+    const orphan = orphanCopy();
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => {
+      lines.push(a.join(" "));
+    });
+    try {
+      expect(kitPruneCommand({ dryRun: true, run: noDocker })).toBe(0);
+      expect(lines).toEqual([`Would remove ${orphan}`]);
+      expect(kitPruneCommand({ dryRun: false, run: noDocker })).toBe(0);
+      expect(lines.at(-1)).toBe(`Removed ${orphan}`);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("removes no copy when a known lockfile cannot be read", () => {
+    const orphan = orphanCopy();
+    const b = project("b");
+    fs.writeFileSync(b.lock, "lockfileVersion: 1\nkits: [nope\n");
+    recordLockfile(b.lock);
+    expect(() => kitPrune({ dryRun: false, run: noDocker })).toThrow(b.lock);
+    expect(fs.existsSync(orphan)).toBe(true);
   });
 });
 

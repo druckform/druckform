@@ -213,16 +213,14 @@ describe("loadCatalog", () => {
     }
   });
 
-  it("reads user templates from the option, else from DRUCKFORM_TEMPLATES_DIR", () => {
+  it("reads extra templates from the option only, never from DRUCKFORM_TEMPLATES_DIR", () => {
     writeFiles(root, { "mine/template.yaml": "name: mine\nextends: base\n" });
     expect(loadCatalog({ userTemplatesDir: root }).templates.get("mine")?.origin).toBe("user");
-    const before = process.env.DRUCKFORM_TEMPLATES_DIR;
     process.env.DRUCKFORM_TEMPLATES_DIR = root;
     try {
-      expect(loadCatalog().templates.has("mine")).toBe(true);
+      expect(loadCatalog().templates.has("mine")).toBe(false);
     } finally {
-      if (before === undefined) Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
-      else process.env.DRUCKFORM_TEMPLATES_DIR = before;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     }
   });
 

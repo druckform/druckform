@@ -15,7 +15,7 @@ import { localChecks } from "./schema-checks.js";
 let tmpCounter = 0;
 
 // The two deps every component may import are resolved against THIS package, so a
-// component in an external DRUCKFORM_TEMPLATES_DIR (which cannot resolve upward
+// component in a project or kit outside this package (which cannot resolve upward
 // to our node_modules) still finds them. @druckform/core is inlined; zod is
 // imported by absolute URL, so all components share one copy — inlining it costs
 // about 1 MB per component. Everything else stays external (see the plugin below).

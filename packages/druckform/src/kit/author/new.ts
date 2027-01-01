@@ -3,6 +3,7 @@ import path from "node:path";
 import { templateYamlText, tsComponentText } from "../../commands/scaffold.js";
 import { DRUCKFORM_VERSION } from "../install/check.js";
 import { checkNpmName } from "../install/fetch.js";
+import { checkBundledSkill, writePluginFiles } from "./plugin.js";
 
 /** `@acme/druckform-kit` gives `druckform`; `druckform-legal-kit` gives `druckform-legal`. */
 function shortName(name: string): string {
@@ -76,15 +77,29 @@ Then render with the kit: put \`use: "${name}"\` in the document's frontmatter, 
 `;
 }
 
-/** Creates a kit folder (and with `skill`, a skill folder around it) that passes `checkKit`. */
-export function kitNew(opts: { name: string; dir?: string; skill: boolean; cwd: string }): {
+/**
+ * Creates a kit folder that passes `checkKit`; with `skill`, a skill folder around it, with
+ * `plugin`, a Claude Code plugin around it (`standalone`: one that carries druckform's skill).
+ */
+export function kitNew(opts: {
+  name: string;
+  dir?: string;
+  skill: boolean;
+  plugin?: boolean;
+  standalone?: boolean;
+  cwd: string;
+}): {
   created: string[];
 } {
+  if (opts.skill && opts.plugin) throw new Error("Use --plugin or --skill, not both.");
+  if (opts.standalone && !opts.plugin) throw new Error("--standalone needs --plugin.");
   checkNpmName(opts.name);
+  if (opts.standalone) checkBundledSkill();
   const short = shortName(opts.name);
-  const root = path.resolve(opts.cwd, opts.dir ?? opts.name.replace(/^@[^/]+\//, ""));
+  const unscoped = opts.name.replace(/^@[^/]+\//, "");
+  const root = path.resolve(opts.cwd, opts.dir ?? unscoped);
   if (isNonEmptyDir(root)) throw new Error(`${root} already exists and is not empty.`);
-  const kit = opts.skill ? path.join(root, "kit") : root;
+  const kit = opts.skill || opts.plugin ? path.join(root, "kit") : root;
   const component = `${short}-box`;
   const created: string[] = [];
 
@@ -110,5 +125,15 @@ export function kitNew(opts: { name: string; dir?: string; skill: boolean; cwd: 
   );
   write(created, path.join(kit, "README.md"), readme(opts.name, short));
   if (opts.skill) write(created, path.join(root, "skill", "SKILL.md"), skillText(opts.name, short));
+  if (opts.plugin) {
+    created.push(
+      ...writePluginFiles(root, {
+        name: opts.name,
+        short,
+        version: pkg.version,
+        standalone: opts.standalone === true,
+      }),
+    );
+  }
   return { created };
 }

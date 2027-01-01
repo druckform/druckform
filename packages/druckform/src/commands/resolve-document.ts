@@ -1,4 +1,3 @@
-import { legacyUses, legacyWarning } from "../kit/legacy.js";
 import { parseUse, UseError } from "../kit/use.js";
 import { ProjectError } from "../project/project.js";
 import { ApprovalError } from "../sandbox/approvals.js";
@@ -56,16 +55,13 @@ export async function resolveForDocument(
 
   try {
     const external = loadExternalStyle(stylePath, project);
-    const use = parseUse(doc.frontmatterData?.use);
     const resolved = await resolveTemplate(name, catalog.templates, {
       kits: catalog.kits,
-      use,
+      use: parseUse(doc.frontmatterData?.use),
       ...(external.style ? { externalStyle: external.style } : {}),
       ...(project ? { project } : {}),
       sandbox,
     });
-    const legacy = legacyUses(resolved.extendsChain, catalog.templates, use, catalog.kits);
-    resolved.warnings.push(...legacy.map((kit) => legacyWarning(name, kit)));
     return { resolved, external };
   } catch (err) {
     return { error: resolveErrorFinding(err) };

@@ -3,6 +3,7 @@ import path from "node:path";
 import { dump } from "js-yaml";
 import { loadYaml } from "../../parse/yaml.js";
 import { type Permissions, parsePermissions } from "../../sandbox/permissions.js";
+import { realPathOf } from "./real-path.js";
 import { GIT_SHA, type KitDeclaration, satisfies } from "./sources.js";
 
 export interface LockedKit {
@@ -137,14 +138,6 @@ export function writeLockfile(file: string, kits: Map<string, LockedKit>): void 
   );
 }
 
-function realOr(p: string): string {
-  try {
-    return fs.realpathSync(p);
-  } catch {
-    return p;
-  }
-}
-
 /**
  * The `resolved` text for a `.tgz` or folder kit: `file:` plus the path relative to the
  * lockfile's folder, with `/` separators, so a committed lockfile works on every machine.
@@ -154,7 +147,7 @@ export function resolvedFileSource(
   absPath: string,
   lockDir: string,
 ): string {
-  const rel = path.relative(realOr(path.resolve(lockDir)), realOr(path.resolve(absPath)));
+  const rel = path.relative(realPathOf(path.resolve(lockDir)), realPathOf(path.resolve(absPath)));
   return `file:${rel.split(path.sep).join("/")}`;
 }
 
@@ -174,7 +167,7 @@ export function lockMatches(decl: KitDeclaration, locked: LockedKit, lockDir: st
     default: {
       if (!locked.resolved.startsWith("file:")) return false;
       const lockedPath = path.resolve(lockDir, locked.resolved.slice("file:".length));
-      return realOr(lockedPath) === realOr(s.path);
+      return realPathOf(lockedPath) === realPathOf(s.path);
     }
   }
 }

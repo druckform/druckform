@@ -45,7 +45,6 @@ export interface MountSpec {
   out?: string | undefined;
   assets?: string | undefined;
   style?: string | undefined;
-  templatesDir?: string | undefined;
   /** Extra files whose parent directories must be visible in the container. */
   extraFiles?: string[] | undefined;
   /** Extra directories that must be visible in the container. */
@@ -66,7 +65,6 @@ export function collectMountDirs(m: MountSpec): string[] {
   fileParent(m.style);
   for (const f of m.extraFiles ?? []) fileParent(f);
   dir(m.assets);
-  dir(m.templatesDir);
   for (const d of m.extraDirs ?? []) dir(d);
   return [...dirs];
 }
@@ -75,7 +73,6 @@ export interface DockerArgsSpec {
   passthrough: string[];
   cwd: string;
   mountDirs: string[];
-  templatesDir?: string;
   image: string;
   /** Force a target platform (e.g. "linux/amd64"), from DRUCK_DOCKER_PLATFORM. */
   platform?: string;
@@ -101,9 +98,6 @@ export function buildDockerArgs(s: DockerArgsSpec): string[] {
   // the real "tool X is missing from the image" error.
   args.push("-e", "DRUCK_ENGINE=local");
   for (const d of s.mountDirs) args.push("-v", `${d}:${d}`);
-  if (s.templatesDir) {
-    args.push("-e", `DRUCKFORM_TEMPLATES_DIR=${path.resolve(s.cwd, s.templatesDir)}`);
-  }
   // The image runs as root; it finds the host's approvals, kit lists and kit cache through
   // DRUCKFORM_HOME, at the paths they have on the host.
   if (s.druckformHome) args.push("-e", `DRUCKFORM_HOME=${s.druckformHome}`);

@@ -1,6 +1,8 @@
+import { constants as bufferConstants } from "node:buffer";
 import fs from "node:fs";
 import path from "node:path";
-import { x as extract, Parser, type ReadEntry } from "tar";
+import zlib from "node:zlib";
+import { type Codec, type EntryData, extractSync, Parser } from "tar";
 
 /** A kit archive holds an entry druckform refuses to unpack; the message names the entry. */
 export class UnpackError extends Error {
@@ -71,34 +73,94 @@ function inBinFolder(rel: string): boolean {
   return parts.some((s, i) => s === "node_modules" && parts[i + 1] === ".bin");
 }
 
+/** The most a kit archive may grow when it is decompressed, as tar's own default. */
+const MAX_DECOMPRESSION_RATIO = 1000;
+
+const NOT_A_KIT_ARCHIVE = "expected a gzip-compressed tar (.tgz) or a plain tar";
+
+/** Whether `data` starts with the magic of a zstd frame or of a zstd skippable frame. */
+function looksLikeZstd(data: Uint8Array): boolean {
+  if (data.length < 4) return false;
+  const magic =
+    (data[0] ?? 0) | ((data[1] ?? 0) << 8) | ((data[2] ?? 0) << 16) | ((data[3] ?? 0) << 24);
+  const m = magic >>> 0;
+  return m === 0xfd2fb528 || (m & 0xfffffff0) >>> 0 === 0x184d2a50;
+}
+
+/** Whether `data` starts with a ustar header (POSIX `ustar\0` or GNU `ustar  \0`). */
+function startsWithUstar(data: Uint8Array): boolean {
+  if (data.length < 512) return false;
+  const magic = Buffer.from(data.subarray(257, 265)).toString("latin1");
+  return magic === "ustar\u000000" || magic === "ustar  \u0000";
+}
+
+/**
+ * The tar bytes of a kit archive: gzip is decompressed, a plain tar is read as it is, anything
+ * else is refused. These exact bytes are checked and then unpacked, so both read one archive.
+ */
+function tarBytes(tgz: string): Uint8Array {
+  const data = fs.readFileSync(tgz);
+  let tar: Uint8Array = data;
+  if (data[0] === 0x1f && data[1] === 0x8b) {
+    try {
+      tar = zlib.gunzipSync(data, {
+        maxOutputLength: Math.min(
+          Math.max(data.length, 1) * MAX_DECOMPRESSION_RATIO,
+          bufferConstants.MAX_LENGTH,
+        ),
+      });
+    } catch (err) {
+      const text = err instanceof Error ? err.message : String(err);
+      throw new UnpackError(`${tgz} is not a readable kit archive: ${text}`);
+    }
+  }
+  // A zstd frame can hide in the first tar header: tar's readers would decompress it.
+  if (looksLikeZstd(tar) || !startsWithUstar(tar)) {
+    throw new UnpackError(`${tgz} is not a kit archive: ${NOT_A_KIT_ARCHIVE}.`);
+  }
+  return tar;
+}
+
+/**
+ * Hands the bytes to tar's reader as they are. Its readers detect gzip and zstd themselves and
+ * try the codecs given first, so this one keeps them from reading other bytes than were checked.
+ */
+const AS_IS: Codec = {
+  name: "as-is",
+  headLength: 0,
+  detect: () => true,
+  decompress: () => new TransformStream<Uint8Array, Uint8Array>(),
+  decompressSync: (data) => data,
+};
+
 /** Reads every entry of the archive without writing anything. */
-function listEntries(tgz: string): { listed: Listed[]; ignored: string[] } {
+function listEntries(tgz: string, tar: Uint8Array): { listed: Listed[]; ignored: string[] } {
   const listed: Listed[] = [];
   const ignored: string[] = [];
-  const parser = new Parser({
-    strict: true,
-    onReadEntry: (entry: ReadEntry) => {
+  try {
+    const parser = new Parser({ strict: true });
+    parser.push(tar);
+    parser.end();
+    for (let ev = parser.next(); ev !== undefined; ev = parser.next()) {
+      if (ev.type !== "entry") continue;
+      const entry: EntryData = ev.entry;
+      // Entries of a type node-tar does not know are skipped by its readers; refuse them instead.
+      if (entry.ignore) {
+        ignored.push(entry.path);
+        continue;
+      }
       listed.push({ raw: entry.path, rel: "", type: entry.type, linkpath: entry.linkpath ?? "" });
-      entry.resume();
-    },
-  });
-  // Entries of a type node-tar does not know are dropped without a warning; refuse them instead.
-  parser.on("ignoredEntry", (entry: ReadEntry) => ignored.push(entry.path));
-  let failure: unknown;
-  parser.on("error", (err: unknown) => {
-    failure ??= err;
-  });
-  parser.end(fs.readFileSync(tgz));
-  if (failure !== undefined) {
-    const text = failure instanceof Error ? failure.message : String(failure);
+    }
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
     throw new UnpackError(`${tgz} is not a readable kit archive: ${text}`);
   }
   return { listed, ignored };
 }
 
 /** Every reason to refuse the archive, checked before any byte is written. */
-function validate(tgz: string, npmLayout: boolean): void {
-  const { listed, ignored } = listEntries(tgz);
+function validate(tgz: string, tar: Uint8Array, npmLayout: boolean): void {
+  const { listed, ignored } = listEntries(tgz, tar);
   if (ignored.length > 0) {
     throw new UnpackError(`${tgz}: the entry '${ignored[0]}' has a type a kit may not hold.`);
   }
@@ -147,10 +209,11 @@ function validate(tgz: string, npmLayout: boolean): void {
  * written unless all pass. `node_modules/.bin` is skipped. Throws `UnpackError` naming the entry.
  */
 export function unpackKit(tgz: string, target: string, opts: { npmLayout: boolean }): void {
-  validate(tgz, opts.npmLayout);
+  const tar = tarBytes(tgz);
+  validate(tgz, tar, opts.npmLayout);
   let refused: string | undefined;
   try {
-    extractChecked(tgz, target, opts.npmLayout, (raw) => {
+    extractChecked(tar, target, opts.npmLayout, (raw) => {
       refused ??= raw;
     });
   } catch (err) {
@@ -179,16 +242,16 @@ function emptyFolder(dir: string): void {
 }
 
 function extractChecked(
-  tgz: string,
+  tar: Uint8Array,
   target: string,
   npmLayout: boolean,
   refuse: (raw: string) => void,
 ): void {
   const opts = { npmLayout };
-  extract({
-    file: tgz,
+  extractSync({
+    input: tar,
+    codecs: [AS_IS],
     cwd: target,
-    sync: true,
     strict: true,
     strip: opts.npmLayout ? 1 : 0,
     preserveOwner: false,
@@ -200,7 +263,7 @@ function extractChecked(
         return false;
       }
       if (inBinFolder(rel)) return false;
-      const e = entry as ReadEntry;
+      const e = entry as EntryData;
       if (!ACCEPTED.has(e.type)) {
         refuse(raw);
         return false;

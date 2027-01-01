@@ -457,13 +457,13 @@ Credentials are recoverable by anyone with read access.
 :::
 ```
 
-`druck kit list` shows the available kits, `druck kit list --json` also their components. Today that is one, which comes with druckform:
+druckform ships no kit. Kits are installed with `druck kit add` (in a project) or `druck kit add -g` (for all your documents) and kept current with `druck kit outdated` and `druck kit update`; see the [README](../README.md#installing-kits). A kit you installed for yourself can be used in a project with `druck kit add user:<name>`. `druck kit list` shows the kits a document can use, `druck kit list --json` also their components.
 
-| Kit | Short name | Components |
-|-----|------------|------------|
-| `@druckform/consulting-kit` | `consulting` | `finding`, `impact`, `evidence`, `recommendation`, `findings-summary`, `exec-summary`, `appendix` |
+The examples on this page use the kit `@druckform/consulting-kit` (short name `consulting`), see [below](#the-consulting-kit):
 
-Other kits are installed with `druck kit add` and kept current with `druck kit outdated` and `druck kit update`; see the [README](../README.md#installing-kits). A kit you installed for yourself (`druck kit add -g …`) can be used in a project with `druck kit add user:<name>`.
+```bash
+druck kit add @druckform/consulting-kit
+```
 
 - `use:` takes a name or a list of names, short (`consulting`) or full. Put a full name in quotes, because YAML doesn't allow a plain value to start with `@`: `use: ["@druckform/consulting-kit"]`.
 - `use` is a reserved frontmatter key in every template. Don't use it for a field of your own; a template that declares one is an error.
@@ -495,20 +495,22 @@ The prefix applies to every component of that kit, also to nested ones, and to i
 
 ### Instead of `template: consulting`
 
-The kit's components used to be the template `consulting`. `template: consulting` still works, but is deprecated and gives a warning. Write this instead; the document looks the same:
+The kit's components used to be the template `consulting`. That template is gone: `template: consulting` is now an unknown template. Install the kit (`druck kit add @druckform/consulting-kit`) and write this instead; the document looks the same:
 
 ```yaml
 template: base
 use: [consulting]
 ```
 
-## Components of the `consulting` kit
+## The consulting kit
 
-Components for audit and assessment findings. They need `use: [consulting]` in the frontmatter.
+`@druckform/consulting-kit` (short name `consulting`) has components for audit and assessment findings: `finding` with `impact`, `evidence` and `recommendation` nested inside it, `findings-summary` (an index of the findings with page numbers), `exec-summary` and `appendix`. It lives in its own repository and is installed like any kit:
 
-### `finding`
-
-An audit finding: severity, an author-assigned id, a title, and a nested body (typically `impact`/`evidence`/`recommendation`). Container form.
+```bash
+druck kit add @druckform/consulting-kit                               # in a project
+druck kit add -g @druckform/consulting-kit                            # for all your documents
+druck kit add git+https://github.com/druckform/consulting-kit#v1.0.0  # from git
+```
 
 ```markdown
 :::finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
@@ -518,72 +520,7 @@ Credentials are recoverable by anyone with read access.
 :::
 ```
 
-| Param | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `severity` | `critical` \| `high` \| `medium` \| `low` | yes | none | Severity, each mapped to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`) |
-| `id` | string | yes | none | Author-assigned identity, e.g. `F-01`. Findings keep the id the author assigns — inserting or removing a finding never renumbers the others, unlike a LaTeX counter. Referenced as `:ref[F-01]{kind=finding}`; it renders the finding's id, not a page number |
-| `title` | string | yes | none | Finding title |
-
-The `impact`/`evidence`/`recommendation` sub-components below are meant to go inside a `:::finding` block, but nothing enforces that — each also renders standalone.
-
-### `impact` / `evidence` / `recommendation`
-
-The consequence, the evidence, and the remediation for a finding. Container form, no params; each renders its own labelled paragraph.
-
-```markdown
-:::impact
-Credentials are recoverable by anyone with read access.
-:::
-```
-
-```markdown
-:::evidence
-- `.github/workflows/deploy.yml:42` echoes `$DEPLOY_TOKEN`
-:::
-```
-
-```markdown
-:::recommendation
-Mask the variable in CI and rotate the token.
-:::
-```
-
-### `findings-summary`
-
-A generated index of every `finding` in the document, with page numbers. Leaf form, no params.
-
-```markdown
-::findings-summary
-```
-
-`::findings-summary` may be placed before or after the findings it lists — it reads them back from a LaTeX auxiliary file rather than document order (`\@starttoc`/`\addcontentsline`, the same plain-LaTeX machinery behind `\listoffigures`). That also means it follows LaTeX's auxiliary-file contract: a `.fnd` left over in your own build directory from a previous run can show stale titles until the next render — the same property the table of contents has. Tectonic reruns automatically when that file changes, so a normal `druck render` already resolves it.
-
-Use exactly one `::findings-summary` per document. LaTeX reads the auxiliary file and truncates it in the same step, so a second one renders its heading with an empty list rather than reporting an error.
-
-### `exec-summary`
-
-A headed, full-width executive summary — body prose, not a boxed aside. Container form.
-
-```markdown
-:::exec-summary
-The engagement identified three issues, one of them high severity.
-:::
-```
-
-| Param | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `title` | string | no | `"Executive Summary"` | Heading text |
-| `accent` | token | no | `accent` | Style token name for the rule under the heading |
-
-### `appendix`
-
-Switches subsequent headings to lettered appendix sections (`\appendix`). Leaf form, no params.
-
-```markdown
-::appendix
-```
-
-`\appendix` on its own emits no visible mark on the page, so `druck preview-component` cannot render it standalone (the same known limitation applies to `pagebreak`); it renders fine as part of a real document.
+`finding` is a code component: it renders locally only on Node 26 or later; on older Node, render with `--engine docker`. The components and their params are described in the kit's [README](https://github.com/druckform/consulting-kit); `druck components --template base --use consulting --json` lists them with an example each.
 
 ## Tables
 
@@ -980,9 +917,8 @@ The template decides how a document looks. Use `druck templates --json` to list 
 | `base` | none | Foundational components for all documents |
 | `report` | `base` | Extends base; defaults `infobox`'s accent to the `warning` token |
 | `examples` | `base` | Shows how to override tables, see the [examples gallery](examples-gallery.md) |
-| `consulting` | `base` | Deprecated: use another template with `use: [consulting]`, see [Kits](#kits) |
 
-In a [project](#projects) the list also has the project's own templates.
+In a [project](#projects) the list also has the project's own templates, and every list has the templates of the kits that `druck kit list` shows there. A template that documents outside a project need as well belongs in a kit: `druck kit new <name>`, move the template into its `templates/` folder, then `druck kit add -g file:<kit folder>` ([Publishing a kit](extending-druckform.md#publishing-a-kit)).
 
 Every template has all components of `base`, so a document that uses only those can switch to any template. A template can redraw them and add its own. Components for a special purpose come from [kits](#kits).
 

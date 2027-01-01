@@ -168,7 +168,7 @@ describe("errors in use:", () => {
   });
 
   it("a kit that clashes with the template's own component", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+    writeFiles(root, { "druckform.yaml": "" });
     writeFiles(path.join(root, "templates/mine"), {
       "template.yaml": "name: mine\nextends: base\n",
       "components/finding.component.yaml": componentYaml("finding"),
@@ -186,7 +186,7 @@ describe("errors in use:", () => {
   });
 
   it("a broken template is a finding", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+    writeFiles(root, { "druckform.yaml": "" });
     writeFiles(root, { "templates/mine/template.yaml": "name: mine\nextends: gone\n" });
     const error = await onlyError(writeDoc("template: mine", "x"));
     expect(error).toMatchObject({ component: "template", message: "Template not found: gone" });
@@ -473,11 +473,11 @@ describe("--use on commands without a document", () => {
   describe("doctor", () => {
     const doctor = (template: string, use?: string) =>
       run<LintContract>(() =>
-        doctorCommand(template, true, { kitDirs: [kits], ...(use ? { use } : {}) }),
+        doctorCommand(template, true, { cwd: root, kitDirs: [kits], ...(use ? { use } : {}) }),
       );
 
     it("checks the template with the kits active, in addition to without", async () => {
-      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+      writeFiles(root, { "druckform.yaml": "" });
       writeFiles(path.join(root, "templates/mine"), {
         "template.yaml": "name: mine\nextends: base\n",
         "components/finding.component.yaml": componentYaml("finding").replace(

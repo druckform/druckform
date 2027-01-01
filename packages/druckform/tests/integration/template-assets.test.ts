@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/latex/tectonic.js", () => ({
   runTectonic: vi.fn().mockReturnValue({ ok: true, log: "" }),
@@ -9,17 +8,18 @@ vi.mock("../../src/latex/tectonic.js", () => ({
 
 import { renderCommand } from "../../src/commands/render.js";
 import { runTectonic } from "../../src/latex/tectonic.js";
+import { templateProject } from "../helpers/template-project.js";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
 const TEMPLATES = path.join(FIXTURES, "templates");
-const LOGO_DIR = path.join(TEMPLATES, "logotheme");
+const PROJECT = templateProject(TEMPLATES, [path.join(FIXTURES, "documents/valid.md")]);
+const LOGO_DIR = path.join(PROJECT, "templates", "logotheme");
 
 afterEach(() => vi.restoreAllMocks());
+afterAll(() => fs.rmSync(PROJECT, { recursive: true, force: true }));
 
 describe("template-bundled assets end-to-end", () => {
   it("emits the absolute bundled-logo path into the document .tex", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = TEMPLATES;
-
     // Capture the document.tex content the composer writes before tectonic runs.
     const real = fs.writeFileSync;
     let texContent = "";
@@ -33,7 +33,7 @@ describe("template-bundled assets end-to-end", () => {
     await renderCommand(
       "logotheme",
       undefined,
-      path.join(FIXTURES, "documents/valid.md"),
+      path.join(PROJECT, "valid.md"),
       FIXTURES,
       outPdf,
       true, // --json
@@ -41,8 +41,6 @@ describe("template-bundled assets end-to-end", () => {
 
     expect(texContent).toContain(`% logo=${path.join(LOGO_DIR, "logo.pdf")}`);
     expect(texContent).toContain(`% dir=${LOGO_DIR}`);
-
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   });
 
   async function renderTemp(
@@ -50,8 +48,8 @@ describe("template-bundled assets end-to-end", () => {
     files: string[],
     dirs: string[] = [],
   ): Promise<string[]> {
-    process.env.DRUCKFORM_TEMPLATES_DIR = TEMPLATES;
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "df-readable-"));
+    // A project with the fixture templates.
+    const tmp = templateProject(TEMPLATES);
     try {
       const assets = path.join(tmp, "assets");
       fs.mkdirSync(assets);
@@ -64,23 +62,20 @@ describe("template-bundled assets end-to-end", () => {
       await renderCommand("logotheme", undefined, doc, assets, path.join(tmp, "out.pdf"), true);
       return vi.mocked(runTectonic).mock.calls.at(-1)?.[3] ?? [];
     } finally {
-      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
 
   it("passes the template's asset to runTectonic", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = TEMPLATES;
     vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     await renderCommand(
       "logotheme",
       undefined,
-      path.join(FIXTURES, "documents/valid.md"),
+      path.join(PROJECT, "valid.md"),
       FIXTURES,
       path.join(import.meta.dirname, "../../dist/test-assets-output.pdf"),
       true,
     );
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     const readable = vi.mocked(runTectonic).mock.calls.at(-1)?.[3];
     expect(readable).toContain(path.join(LOGO_DIR, "logo.pdf"));
   });

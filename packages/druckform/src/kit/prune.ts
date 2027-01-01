@@ -6,6 +6,7 @@ import { lockedOrigin } from "./install/installed.js";
 import { knownLockfiles, UnreadableFile } from "./install/known-lockfiles.js";
 import { type LockedKit, readLockfile } from "./install/lockfile.js";
 import type { KitDeclaration, KitSource } from "./install/sources.js";
+import { keptTarballs, tarballPath } from "./install/tarballs.js";
 import {
   baseImage,
   baseImageId,
@@ -20,6 +21,8 @@ import { type KitEntry, loadKitFolder } from "./loader.js";
 export interface PruneResult {
   /** The cache folders removed (with `dryRun`: that would be removed). */
   removedDirs: string[];
+  /** The kept `.tgz` copies removed (with `dryRun`: that would be removed). */
+  removedTarballs: string[];
   /** The Docker images removed (with `dryRun`: that would be removed). */
   removedImages: string[];
   /** The size Docker reports for each image in `removedImages`. */
@@ -80,6 +83,8 @@ function loadIfThere(dir: string): KitEntry | undefined {
 interface Wanted {
   /** Cache folders a known lockfile refers to. */
   dirs: Set<string>;
+  /** The checksums known lockfiles name; their kept `.tgz` copies stay. */
+  integrities: Set<string>;
   /** The LaTeX package set of each known lockfile that has one. */
   sets: string[][];
 }
@@ -104,10 +109,12 @@ function wanted(lockfiles: string[]): Wanted {
   });
   const userFolders = read.find((r) => r.file === userLock)?.folders ?? new Map();
   const dirs = new Set<string>();
+  const integrities = new Set<string>();
   const sets: string[][] = [];
   for (const { kits, folders } of read) {
     const loaded: KitEntry[] = [];
     for (const [name, entry] of kits) {
+      if (entry.integrity !== undefined) integrities.add(entry.integrity);
       const folder = entry.resolved === "user" ? userFolders.get(name) : folders.get(name);
       if (folder === undefined) continue;
       if (folder.cached) dirs.add(folder.dir);
@@ -118,7 +125,7 @@ function wanted(lockfiles: string[]): Wanted {
     const set = packageSet(loaded);
     if (set.length > 0) sets.push(set);
   }
-  return { dirs, sets };
+  return { dirs, integrities, sets };
 }
 
 function subfolders(dir: string): string[] {
@@ -213,9 +220,10 @@ function staleImages(run: ProcRunner, sets: string[][]): Image[] {
 }
 
 /**
- * `druck kit prune`: removes the cache folders no known lockfile refers to and the derived
- * LaTeX images none of them needs. With `dryRun`, removes nothing and reports what it would.
- * Folder kits and `.tgz` files are never touched. Throws, before removing anything, when the
+ * `druck kit prune`: removes the cache folders no known lockfile refers to, the kept `.tgz`
+ * copies whose checksum none of them names, and the derived LaTeX images none of them needs.
+ * With `dryRun`, removes nothing and reports what it would. Folder kits and the user's own
+ * `.tgz` files are never touched. Throws, before removing anything, when the
  * record of lockfiles or a known lockfile cannot be read.
  */
 export function kitPrune(opts: { dryRun: boolean; run?: ProcRunner }): PruneResult {
@@ -233,6 +241,10 @@ export function kitPrune(opts: { dryRun: boolean; run?: ProcRunner }): PruneResu
   const need = wanted(existing);
   const notes = dropped.map((f) => `${f} no longer exists and was taken off the record.`);
   const dirs = cacheFolders().filter((d) => !need.dirs.has(d));
+  const named = new Set(
+    [...need.integrities].filter((i) => i.startsWith("sha512-")).map((i) => tarballPath(i)),
+  );
+  const tarballs = keptTarballs().filter((f) => !named.has(f));
   const images = staleImages(run, need.sets);
 
   const removedDirs: string[] = [];
@@ -242,6 +254,11 @@ export function kitPrune(opts: { dryRun: boolean; run?: ProcRunner }): PruneResu
       removeEmptyParents(dir);
     }
     removedDirs.push(dir);
+  }
+  const removedTarballs: string[] = [];
+  for (const file of tarballs) {
+    if (!opts.dryRun) fs.rmSync(file, { force: true });
+    removedTarballs.push(file);
   }
   const removedImages: string[] = [];
   const imageSizes: Record<string, string> = {};
@@ -257,11 +274,15 @@ export function kitPrune(opts: { dryRun: boolean; run?: ProcRunner }): PruneResu
     removedImages.push(image.name);
     imageSizes[image.name] = image.size;
   }
-  return { removedDirs, removedImages, imageSizes, notes };
+  return { removedDirs, removedTarballs, removedImages, imageSizes, notes };
 }
 
 /** `druck kit prune [--dry-run]`: prints what was (or would be) removed; returns the exit code. */
-export function kitPruneCommand(opts: { dryRun: boolean }): number {
+export function kitPruneCommand(opts: {
+  dryRun: boolean;
+  /** TEST ONLY: runs `docker`. Never set from the command line. */
+  run?: ProcRunner;
+}): number {
   let result: PruneResult;
   try {
     result = kitPrune(opts);
@@ -271,12 +292,14 @@ export function kitPruneCommand(opts: { dryRun: boolean }): number {
   }
   const verb = opts.dryRun ? "Would remove" : "Removed";
   for (const dir of result.removedDirs) console.log(`${verb} ${dir}`);
+  for (const file of result.removedTarballs) console.log(`${verb} ${file}`);
   for (const image of result.removedImages) {
     const size = result.imageSizes[image];
     console.log(`${verb} image ${image}${size ? ` (${size})` : ""}`);
   }
   for (const note of result.notes) console.error(note);
-  if (result.removedDirs.length === 0 && result.removedImages.length === 0) {
+  const nothing = [result.removedDirs, result.removedTarballs, result.removedImages];
+  if (nothing.every((list) => list.length === 0)) {
     console.log("Nothing to prune.");
   }
   return 0;

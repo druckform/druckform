@@ -18,7 +18,11 @@ function approvedNow(kit: KitEntry): boolean {
 /** Lists the kits a document can name in `use:`. */
 export function kitListCommand(
   json: boolean,
-  options: { kitDirs?: string[]; cwd?: string } = {},
+  options: {
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+    cwd?: string;
+  } = {},
 ): void {
   let catalog: Catalog;
   try {
@@ -52,6 +56,7 @@ export function kitListCommand(
         ...(kit.description !== undefined ? { description: kit.description } : {}),
         components: [...kitComponentNames(kit)].sort(),
         templates: [...kit.templates.keys()].sort(),
+        // Only kits that tests load in place have no install.
         source: kit.install ? (kit.install.spec ?? kit.install.source) : "bundled",
         version: kit.version ?? null,
         cachedAt:

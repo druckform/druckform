@@ -14,7 +14,7 @@ export interface Catalog {
   kits: Map<string, KitEntry>;
   /** The project of the document being rendered, when there is one. */
   project?: Project;
-  /** The user's templates folder (`DRUCKFORM_TEMPLATES_DIR`), when one is set. */
+  /** The extra templates folder given to `loadCatalog` (tests only), when one is. */
   userTemplatesDir?: string;
   /** With `noteMissingUserKits`: the user-wide kits the project uses that are not installed. */
   notes?: string[];
@@ -27,7 +27,6 @@ const PACKAGE_DIR = fs.existsSync(path.resolve(MODULE_DIR, "../../templates/base
   : path.resolve(MODULE_DIR, "..");
 
 export const BUNDLED_TEMPLATES_DIR = path.join(PACKAGE_DIR, "templates");
-export const BUNDLED_KITS_DIR = path.join(PACKAGE_DIR, "kits");
 
 /** Whether `base` has a component of this name, aliases included. */
 export function isBaseComponent(name: string): boolean {
@@ -37,15 +36,17 @@ export function isBaseComponent(name: string): boolean {
 }
 
 /**
- * Loads the bundled templates and kits, plus the user's templates and, with
- * `projectFrom`, those of the project around that folder (they win). Adds the kits the
- * project lists (or the user-wide list outside a project) from the cache; an installed kit
- * replaces a bundled one of the same name. With `noteMissingUserKits`, a user-wide kit the
- * project uses that is not installed is left out and named in `notes` instead of stopping.
+ * Loads the bundled templates, plus, with `projectFrom`, the templates of the project around
+ * that folder (they win), and the kits the project lists (or the user-wide list outside a
+ * project) from the cache. Only tests set `userTemplatesDir`, a folder of templates between
+ * the two, and `kitDirs`, folders of kits to load in place; an installed kit replaces one of
+ * those of the same name. With `noteMissingUserKits`, a user-wide kit the project uses that
+ * is not installed is left out and named in `notes` instead of stopping.
  */
 export function loadCatalog(
   opts: {
     userTemplatesDir?: string;
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
     kitDirs?: string[];
     projectFrom?: string;
     noteMissingUserKits?: boolean;
@@ -54,34 +55,24 @@ export function loadCatalog(
   const projectFile =
     opts.projectFrom === undefined ? undefined : findProjectFile(opts.projectFrom);
   const project = projectFile === undefined ? undefined : loadProject(projectFile);
-  const userTemplatesDir = opts.userTemplatesDir ?? process.env.DRUCKFORM_TEMPLATES_DIR;
+  const { userTemplatesDir } = opts;
   const templates = loadAllTemplates(
     BUNDLED_TEMPLATES_DIR,
     userTemplatesDir,
     project && projectFolder(project, "templates"),
   );
-  const kits = loadAllKits(opts.kitDirs ?? [BUNDLED_KITS_DIR]);
+  const kits = loadAllKits(opts.kitDirs ?? []);
   const installed = installedKits(project, {
     noteMissingUserKits: opts.noteMissingUserKits === true,
   });
   for (const kit of installed.kits) {
     // Code below druckform's own folders would be trusted.
-    if (
-      [BUNDLED_KITS_DIR, BUNDLED_TEMPLATES_DIR].some((d) =>
-        isInside(realPath(kit.dir), realPath(d)),
-      )
-    ) {
+    if (isInside(realPath(kit.dir), realPath(BUNDLED_TEMPLATES_DIR))) {
       throw new Error(
         `Kit '${kit.name}' is installed in ${kit.dir}, inside druckform's own folder. Install it elsewhere.`,
       );
     }
-    if (kits.has(kit.name)) {
-      kit.warnings = [
-        ...(kit.warnings ?? []),
-        `The installed kit '${kit.name}' replaces the kit bundled with druckform.`,
-      ];
-    }
-    // Replacing keeps the bundled kit's position; its templates go with it.
+    // Replacing keeps the replaced kit's position; its templates go with it.
     kits.set(kit.name, kit);
   }
   for (const kit of kits.values()) {
