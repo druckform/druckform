@@ -25,7 +25,7 @@ RUN pnpm turbo build
 # Download PlantUML jar (version pinned for reproducibility)
 RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates \
     && wget -q -O /build/plantuml.jar \
-       "https://github.com/plantuml/plantuml/releases/download/v1.2024.7/plantuml-1.2024.7.jar" \
+       "https://github.com/plantuml/plantuml/releases/download/v1.2024.7/plantuml-mit-1.2024.7.jar" \
     && apt-get purge -y wget && rm -rf /var/lib/apt/lists/*
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
