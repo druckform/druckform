@@ -206,7 +206,7 @@ The matrix shows the IDs, and a key below it lists the names. Without an `ID` co
 | `width` | `1` | Width as a share of the text width, for bar, line, scatter and waterfall charts |
 | `numberformat` | from the language | How the numbers in the data are written: `point` or `comma` |
 | `show-data` | off | Prints the data as a table below the chart |
-| `colors` | from the style | Colours for bar, line, pie, scatter and radar charts, by their names in the style: `colors="danger,accent"` |
+| `colors` | from the style | Colours for bar, line, pie, scatter and radar charts, by their names in the [style](../design/styles.md#colours): `colors="danger,accent"` |
 
 Put a value in quotation marks if it contains a space. `accent`, `warning` and `danger` are colours that every style has.
 

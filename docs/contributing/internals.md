@@ -21,3 +21,35 @@ The syntax follows the CommonMark proposal for generic directives, which microma
 - `lang` loads babel with `shorthands=off`, so that characters such as `"` and `<` print as typed. Spanish uses `es-tabla` for "Tabla" instead of "Cuadro".
 - The PDF properties are set before the template's preamble, so a template can override them with its own `\hypersetup`.
 - Tables use `xltabular`. In a box, and on the first line of a list item, they use a form that doesn't break across pages.
+
+The generated file has this order: `\documentclass`, the packages of the engine, `\hypersetup` with the PDF properties, then the output of the `document` component, which places the style, the code macros, the component preambles and the body. Equal component preambles are written once. The `document` component can't leave out the engine's packages.
+
+- A style colour `accent` becomes the colour `druckAccent` and the command `\druckAccent`, which switches to it. A spacing value becomes a length.
+- `\druckSectionBarrier` runs before every level 1 heading and keeps figures in their section.
+- In Docker, Tectonic runs under Landlock. It can read only the images of the document, the files and folders that `ctx.asset` returned, and the system's fonts and packages.
+
+## Templates and kits
+
+- Components are merged in this order: `base`, the kits in the order of `use`, the project's components, then the other templates of the `extends` chain.
+- An alias (`extends: base.callout`) is resolved after this merge, so it follows a template that redraws its target. The target must be declared earlier in the same file or come from a parent.
+- If two kits set the same token, the first one in `use` wins, with a warning.
+- Only the `use` of the main document counts.
+- `druck doctor` reports only override problems that it can prove. It doesn't compare regular expressions or checks written as code.
+
+## Installed kits
+
+Everything is in `~/.druckform`, or in the folder that `DRUCKFORM_HOME` names:
+
+| Path | Content |
+|---|---|
+| `kits.yaml`, `kits.lock` | the user's own kit list and its lock file |
+| `kits/` | unpacked kits |
+| `tarballs/<checksum>.tgz` | a copy of every `.tgz` kit, used when the original file is gone |
+| `lockfiles.yaml` | the lock files seen so far, which `druck kit prune` checks |
+| `approvals.yaml` | approved permissions, by project path and by kit name and origin |
+
+- A `.tgz` with a known checksum isn't installed again, whatever its path. That is why an unchanged company plugin asks for no approval after an update.
+- `druck kit install` refuses a git tag that points to another commit than the lock file. It follows a branch.
+- Of a project's `.npmrc`, druckform reads only the registry addresses. Logins come from the user's own `.npmrc`.
+- For kits that list LaTeX packages, `druck kit add`, `install` and `update` build the local Docker image `druckform-latex:<hash>` and fill the local Tectonic cache.
+- `druck kit pack` ignores `.npmignore` and `.gitignore`. It needs a `files` list without negated entries and refuses dependencies that are linked from outside the kit.

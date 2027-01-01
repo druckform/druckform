@@ -59,4 +59,4 @@ To see which templates you have, run:
 druck templates
 ```
 
-A document picks one with `template:` in its frontmatter, for example `template: report`. The `--template` option of `druck render` overrides it for a single run.
+A document picks one with `template:` in its frontmatter, for example `template: report`. The `--template` option of `druck render` overrides it for a single run. You can also [make your own](../design/templates.md).

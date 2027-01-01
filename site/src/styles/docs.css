@@ -129,6 +129,13 @@ h1#_top {
   overflow-wrap: anywhere;
 }
 
+/* With more room, names such as `description` stay in one piece. */
+@media (min-width: 50rem) {
+  .sl-markdown-content :is(td, th):first-child {
+    min-width: 8rem;
+  }
+}
+
 .content-panel {
   border: 0;
 }

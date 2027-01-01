@@ -83,6 +83,24 @@ export default defineConfig({
             { slug: "docs/write/language-and-metadata" },
           ],
         },
+        {
+          label: "Design",
+          items: [
+            { slug: "docs/design/styles" },
+            { slug: "docs/design/templates" },
+            { slug: "docs/design/page-layout" },
+            { slug: "docs/design/projects" },
+          ],
+        },
+        {
+          label: "Kits",
+          items: [
+            { slug: "docs/kits/use" },
+            { slug: "docs/kits/consulting" },
+            { slug: "docs/kits/create" },
+            { slug: "docs/kits/company-plugins" },
+          ],
+        },
       ],
     }),
   ],

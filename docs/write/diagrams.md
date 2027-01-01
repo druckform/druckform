@@ -62,7 +62,7 @@ Labels in Mermaid diagrams are plain text. Use `<br>` for a line break. Other HT
 
 ## Colours
 
-The colours of Mermaid diagrams come from the style, a file with the colours and fonts of your documents. To colour a PlantUML diagram, write `skinparam` lines after `@startuml`:
+The colours of Mermaid diagrams come from the [style](../design/styles.md#colours-of-diagrams), a file with the colours and fonts of your documents. To colour a PlantUML diagram, write `skinparam` lines after `@startuml`:
 
 ````markdown
 ```plantuml maxheight=0.3

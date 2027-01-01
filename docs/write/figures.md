@@ -46,7 +46,7 @@ A figure goes to the nearest place where it fits, often the top of the same or t
 
 ## Figures between two paragraphs
 
-A figure doesn't end a paragraph. If there is a paragraph directly before it and another directly after it, the two print as one. To keep them apart, add this block after the figure:
+A figure doesn't end a paragraph. If there is a paragraph directly before it and another directly after it, the two print as one. To keep them apart, add the `:::raw` block from this example after the figure. It contains the LaTeX command for a new paragraph.
 
 ```markdown
 We open the kitchen in May.

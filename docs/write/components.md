@@ -67,7 +67,7 @@ A callout has a coloured title, a line and any content. Choose one by its name:
 | `:::warning` | orange | something that can go wrong |
 | `:::danger` | red | serious harm or loss |
 
-The colours are those of the `base` template. Other templates and styles can change them.
+The colours are those of the `base` template. Other templates and [styles](../design/styles.md#colours) can change them.
 
 `title` is required. `accent` sets another colour by its name in the style: `:::note{title="Hours" accent=danger}`. Every style has `accent`, `warning` and `danger`. A name that the style doesn't have stops the render.
 
@@ -117,7 +117,7 @@ The content starts on a new page, and so does the text after it. Images, tables 
 
 ## More components
 
-These have pages of their own: [figures](figures.md), [charts](charts.md), [code from files](code.md#code-from-a-file), [glossaries and changelogs](glossary.md), [todos and internal notes](profiles.md). Kits are packages with more components, for example for audit reports, that you install with `druck kit add`.
+These have pages of their own: [figures](figures.md), [charts](charts.md), [code from files](code.md#code-from-a-file), [glossaries and changelogs](glossary.md), [todos and internal notes](profiles.md). [Kits](../kits/use.md) are packages with more components, for example for [audit reports](../kits/consulting.md).
 
 ## LaTeX
 

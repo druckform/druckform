@@ -42,7 +42,7 @@ This document has a cover page, a contents page with the heading "Inhaltsverzeic
 | `cover: true` | Puts the title on a page of its own |
 | `toc: true` | Adds a table of contents after the title |
 
-druckform prints the date as you write it and doesn't fill it in for you. These keys work with the bundled templates. Other templates can have keys of their own.
+druckform prints the date as you write it and doesn't fill it in for you. These keys work with the bundled templates. [Other templates](../design/templates.md#frontmatter) can have keys of their own.
 
 ## Language
 
@@ -97,5 +97,5 @@ title: "Café plan: from rent to opening"
 | `xref-page` | [Page numbers after links](text.md#add-page-numbers-for-print) |
 | `glossary`, `changelog` | [Glossary and changelog](glossary.md) |
 | `profile`, `drafts`, `watermark` | [Drafts and profiles](profiles.md) |
-| `template` | [Your first document](../start/first-document.md#what-next) |
-| `use` | Names the kits whose components the document uses. Kits are packages that you install with `druck kit add`. |
+| `template` | [Templates](../design/templates.md#choose-a-template) |
+| `use` | [Use kits](../kits/use.md) |
