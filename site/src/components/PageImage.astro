@@ -1,0 +1,32 @@
+---
+import manifest from "../generated/samples.json";
+import type { Manifest } from "../samples.ts";
+
+interface Props {
+  /** Slug from `samples`. */
+  sample: string;
+  page: number;
+  alt: string;
+  /** For images on the first screen. */
+  eager?: boolean;
+}
+
+const { sample, page, alt, eager = false } = Astro.props;
+const image = (manifest as Manifest)[sample]?.pages[page - 1];
+if (!image) throw new Error(`There is no image of page ${page} of ${sample}. Run pnpm samples.`);
+---
+<img
+  src={image.src}
+  width={image.width}
+  height={image.height}
+  alt={alt}
+  loading={eager ? "eager" : "lazy"}
+  fetchpriority={eager ? "high" : undefined}
+/>
+
+<style>
+  img {
+    width: 100%;
+    border: 1px solid var(--line);
+  }
+</style>

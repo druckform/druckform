@@ -1,0 +1,126 @@
+---
+interface Props {
+  /** One command per line. Each gets its own copy button. */
+  lines: string[];
+}
+
+const { lines } = Astro.props;
+---
+<div class="commands" data-commands>
+  {lines.map((line) => <div class="line" data-line><code>{line}</code></div>)}
+  <span class="status" role="status"></span>
+  <template>
+    <button type="button">
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+        <path class="copy" d="M7 7V3h10v10h-4M3 7h10v10H3z" />
+        <path class="done" d="M3.5 10.5l4.5 4.5L17 5.5" />
+      </svg>
+    </button>
+  </template>
+</div>
+
+<script>
+  function addButtons(box: HTMLElement) {
+    const template = box.querySelector("template");
+    const status = box.querySelector("[role=status]");
+    if (!template || !status) return;
+
+    for (const line of box.querySelectorAll("[data-line]")) {
+      const code = line.querySelector("code");
+      const button = (template.content.cloneNode(true) as DocumentFragment).querySelector("button");
+      if (!code || !button) continue;
+
+      let timer: number | undefined;
+      button.setAttribute("aria-label", `Copy ${code.textContent}`);
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent);
+        } catch {
+          // The browser refused. Select the command, so that the keyboard shortcut copies it.
+          getSelection()?.selectAllChildren(code);
+          return;
+        }
+        status.textContent = "Copied";
+        button.classList.add("copied");
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          status.textContent = "";
+          button.classList.remove("copied");
+        }, 2000);
+      });
+      line.append(button);
+    }
+  }
+
+  if (navigator.clipboard) {
+    document.querySelectorAll<HTMLElement>("[data-commands]").forEach(addButtons);
+  }
+</script>
+
+<style>
+  .commands {
+    position: relative;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+    min-height: 3.5rem;
+    padding-left: clamp(0.875rem, 2vw, 1.25rem);
+    background: var(--text-secondary);
+    color: var(--paper);
+  }
+
+  code {
+    flex: 1;
+    min-width: 0;
+    padding-block: 0.75rem;
+    font: 400 clamp(0.8125rem, 0.75rem + 0.25vw, 0.9375rem) / 1.6 var(--font-code);
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    width: 3rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-on-dark);
+    cursor: pointer;
+  }
+
+  button:hover {
+    color: var(--paper);
+  }
+
+  button:focus-visible {
+    outline-offset: -3px;
+  }
+
+  path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+  }
+
+  .done,
+  .copied .copy {
+    display: none;
+  }
+
+  .copied .done {
+    display: inline;
+  }
+
+  .status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+</style>

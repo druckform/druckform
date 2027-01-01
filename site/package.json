@@ -12,15 +12,20 @@
     "build": "pnpm run samples && pnpm run build:pages",
     "build:pages": "astro build && node scripts/check-links.ts dist",
     "check-links": "node scripts/check-links.ts dist",
-    "test": "vitest run"
+    "test": "vitest run --exclude \"tests/browser/**\"",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/archivo": "^6.0.3",
+    "@fontsource-variable/martian-mono": "^6.0.4",
     "astro": "7.5.8",
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@types/hast": "^3.0.5",
     "@types/node": "^26.6.12",
     "sharp": "0.35.6",
