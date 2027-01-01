@@ -25,12 +25,26 @@ const { lines } = Astro.props;
     const status = box.querySelector("[role=status]");
     if (!template || !status) return;
 
+    let timer: number | undefined;
+    const reset = () => {
+      clearTimeout(timer);
+      status.textContent = "";
+      box.querySelector(".copied")?.classList.remove("copied");
+    };
+    const announce = (text: string) => {
+      reset();
+      // In the next frame, so that screen readers also announce the same text again.
+      requestAnimationFrame(() => {
+        status.textContent = text;
+      });
+      timer = window.setTimeout(reset, 2000);
+    };
+
     for (const line of box.querySelectorAll("[data-line]")) {
       const code = line.querySelector("code");
       const button = (template.content.cloneNode(true) as DocumentFragment).querySelector("button");
       if (!code || !button) continue;
 
-      let timer: number | undefined;
       button.setAttribute("aria-label", `Copy ${code.textContent}`);
       button.addEventListener("click", async () => {
         try {
@@ -38,15 +52,11 @@ const { lines } = Astro.props;
         } catch {
           // The browser refused. Select the command, so that the keyboard shortcut copies it.
           getSelection()?.selectAllChildren(code);
+          announce("Copy failed. The command is selected.");
           return;
         }
-        status.textContent = "Copied";
+        announce("Copied");
         button.classList.add("copied");
-        clearTimeout(timer);
-        timer = window.setTimeout(() => {
-          status.textContent = "";
-          button.classList.remove("copied");
-        }, 2000);
       });
       line.append(button);
     }

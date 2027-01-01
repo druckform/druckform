@@ -15,6 +15,7 @@ import sharp from "sharp";
 import { type Manifest, type PageImage, type Sample, samples } from "../src/samples.ts";
 
 const PAGE_WIDTH = 1600;
+const SMALL_WIDTH = 800;
 
 interface Result {
   ok: boolean;
@@ -52,7 +53,7 @@ function findingsOf(stdout: string): Finding[] | undefined {
   }
 }
 
-/** Turns each page of a PDF into `page-<n>.webp` in `outDir`. */
+/** Turns each page of a PDF into `page-<n>.webp` and `page-<n>-800.webp` in `outDir`. */
 async function pageImages(pdf: string, outDir: string, url: string): Promise<PageImage[]> {
   const tmp = mkdtempSync(join(tmpdir(), "druckform-pages-"));
   try {
@@ -68,10 +69,21 @@ async function pageImages(pdf: string, outDir: string, url: string): Promise<Pag
     return await Promise.all(
       files.map(async (file, i) => {
         const name = `page-${i + 1}.webp`;
+        const nameSmall = `page-${i + 1}-${SMALL_WIDTH}.webp`;
         const { width, height } = await sharp(join(tmp, file))
           .webp({ quality: 90 })
           .toFile(join(outDir, name));
-        return { src: `${url}/${name}`, width, height };
+        const { width: widthSmall } = await sharp(join(tmp, file))
+          .resize({ width: SMALL_WIDTH })
+          .webp({ quality: 90 })
+          .toFile(join(outDir, nameSmall));
+        return {
+          src: `${url}/${name}`,
+          width,
+          height,
+          srcSmall: `${url}/${nameSmall}`,
+          widthSmall,
+        };
       }),
     );
   } finally {

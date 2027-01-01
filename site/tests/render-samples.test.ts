@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { druckCommand, renderSamples } from "../scripts/render-samples.ts";
 import type { Sample } from "../src/samples.ts";
@@ -60,7 +61,7 @@ if (args[0] === "render") {
 }
 `;
 
-const sample = (slug: string): Sample => ({ slug, name: slug, summary: slug });
+const sample = (slug: string): Sample => ({ slug, name: slug, summary: slug, previewAlt: slug });
 
 describe("renderSamples", () => {
   let site: string;
@@ -104,17 +105,30 @@ describe("renderSamples", () => {
       .split("\n")
       .map((line) => JSON.parse(line));
 
-  it("writes PDF, Markdown and one image per page", async () => {
+  it("writes PDF, Markdown and two image sizes per page", async () => {
     write("a", 2);
     const manifest = await run(["a"]);
 
     const out = join(publicDir, "samples/a");
-    expect(readdirSync(out).sort()).toEqual(["a.md", "a.pdf", "page-1.webp", "page-2.webp"]);
+    expect(readdirSync(out).sort()).toEqual([
+      "a.md",
+      "a.pdf",
+      "page-1-800.webp",
+      "page-1.webp",
+      "page-2-800.webp",
+      "page-2.webp",
+    ]);
     expect(readFileSync(join(out, "a.md"), "utf8")).toBe("# a\n");
     expect(manifest.a?.pages.map((p) => p.src)).toEqual([
       "/samples/a/page-1.webp",
       "/samples/a/page-2.webp",
     ]);
+    expect(manifest.a?.pages.map((p) => p.srcSmall)).toEqual([
+      "/samples/a/page-1-800.webp",
+      "/samples/a/page-2-800.webp",
+    ]);
+    expect(manifest.a?.pages[0]?.widthSmall).toBe(800);
+    expect((await sharp(join(out, "page-1-800.webp")).metadata()).width).toBe(800);
     expect(manifest.a?.pages[0]?.width).toBe(1600);
     expect(manifest.a?.pages[0]?.height).toBeCloseTo((1600 * 842) / 595, -1);
     expect(JSON.parse(readFileSync(manifestPath, "utf8"))).toEqual(manifest);
@@ -136,6 +150,7 @@ describe("renderSamples", () => {
     expect(readdirSync(join(publicDir, "samples/a")).sort()).toEqual([
       "a.md",
       "a.pdf",
+      "page-1-800.webp",
       "page-1.webp",
     ]);
   });

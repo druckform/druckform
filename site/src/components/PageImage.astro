@@ -7,16 +7,20 @@ interface Props {
   sample: string;
   page: number;
   alt: string;
+  /** Width of the image in the layout, as in the `sizes` attribute of `img`. */
+  sizes: string;
   /** For images on the first screen. */
   eager?: boolean;
 }
 
-const { sample, page, alt, eager = false } = Astro.props;
+const { sample, page, alt, sizes, eager = false } = Astro.props;
 const image = (manifest as Manifest)[sample]?.pages[page - 1];
 if (!image) throw new Error(`There is no image of page ${page} of ${sample}. Run pnpm samples.`);
 ---
 <img
   src={image.src}
+  srcset={`${image.srcSmall} ${image.widthSmall}w, ${image.src} ${image.width}w`}
+  sizes={sizes}
   width={image.width}
   height={image.height}
   alt={alt}

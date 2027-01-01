@@ -3,6 +3,9 @@ import Command from "../components/Command.astro";
 import PageImage from "../components/PageImage.astro";
 import Page from "../layouts/Page.astro";
 import { samples } from "../samples.ts";
+
+// One row of all samples from 40rem up, two columns below.
+const sampleSizes = `(min-width: 40rem) min(${93 / samples.length}vw, ${80 / samples.length}rem), 46vw`;
 ---
 <Page
   title="druckform: Markdown in, typeset PDF out"
@@ -23,6 +26,7 @@ import { samples } from "../samples.ts";
           sample="security-audit"
           page={1}
           alt="First page of a security audit with a summary, a framed finding and a list of nine findings."
+          sizes="(min-width: 60rem) min(31vw, 26rem), (min-width: 39.2rem) 46vw, calc(100vw - 2rem)"
           eager
         />
         <span>Open the PDF</span>
@@ -35,10 +39,10 @@ import { samples } from "../samples.ts";
       <h2>Samples</h2>
       <ul>
         {
-          samples.map(({ slug, name, previewPage = 1 }) => (
+          samples.map(({ slug, name, previewPage = 1, previewAlt }) => (
             <li>
               <a href={`/samples/${slug}/${slug}.pdf`}>
-                <PageImage sample={slug} page={previewPage} alt={`Page ${previewPage} of ${name}`} />
+                <PageImage sample={slug} page={previewPage} alt={previewAlt} sizes={sampleSizes} />
                 <span>{name}</span>
               </a>
             </li>
@@ -86,7 +90,6 @@ import { samples } from "../samples.ts";
 
   h1 span {
     display: block;
-    white-space: nowrap;
   }
 
   .intro p {
