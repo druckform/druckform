@@ -86,7 +86,7 @@ style: brand.yaml    # relative to this file
 - Template, weakest to strongest: `base`, project, frontmatter, `--template`. Style: kits, template, project, `--style`.
 - **Code in a project runs.** TypeScript and JavaScript components run when a document in the project is rendered, and also with `lint`, `components`, `doctor` and `preview-component`. If the folder comes from someone else, such as a download or an archive, read its `.ts`, `.js` and `.mjs` files before the first of these commands, and ask the user if something looks wrong.
 
-Details are in https://druckform.dev/docs/design/projects/.
+Details are in https://github.com/druckform/druckform/blob/main/docs/design/projects.md.
 
 ## Heading ids, links and section references
 
@@ -104,11 +104,11 @@ Details are in https://druckform.dev/docs/design/projects/.
 - `:::landscape` ... `:::` puts wide content on landscape pages (each block starts and ends on a new page; images, diagrams and tables fit automatically). Top level only: nesting it in another component is a lint and render error.
 - `::list-of-figures` and `::list-of-tables` insert the lists (captioned items only).
 - Frontmatter `numberformat: comma|point` sets the decimal separator of chart data and chart numbers; default from `lang` (`comma` for de/fr/es/it/nl, else `point`).
-- Lint errors: unknown `lang`, bad `figure-numbering`, `widths` count mismatch or non-positive; warnings: `#id` without caption, unknown table key, unresolved `kind=tab` reference. Details in https://druckform.dev/docs/write/tables/ and https://druckform.dev/docs/reference/errors/#tables.
+- Lint errors: unknown `lang`, bad `figure-numbering`, `widths` count mismatch or non-positive; warnings: `#id` without caption, unknown table key, unresolved `kind=tab` reference. Details in https://github.com/druckform/druckform/blob/main/docs/write/tables.md and https://github.com/druckform/druckform/blob/main/docs/reference/errors.md#tables.
 
 ## Visibility profiles
 
-Documents render in the `client` profile by default: `:::internal`, `audience=internal` content, `:todo[...]{who=...}` and drafts (`:::draft{note="..."}`, the `draft` attribute) are removed. `--profile internal` (or frontmatter `profile: internal`) shows internal content and todos; `--include-drafts` (or frontmatter `drafts: "true"`) shows drafts. Frontmatter `watermark: "DRAFT"` stamps internal renders. `druck lint` in the client profile fails on open todos (`--allow-todos` skips this), so use `profile: internal` while writing and `druck lint --profile client` before delivery. Render and lint print `Profile: <name> (<source>) · drafts: ...` on stderr; check it to confirm which version you produced. Full syntax is in https://druckform.dev/docs/write/profiles/.
+Documents render in the `client` profile by default: `:::internal`, `audience=internal` content, `:todo[...]{who=...}` and drafts (`:::draft{note="..."}`, the `draft` attribute) are removed. `--profile internal` (or frontmatter `profile: internal`) shows internal content and todos; `--include-drafts` (or frontmatter `drafts: "true"`) shows drafts. Frontmatter `watermark: "DRAFT"` stamps internal renders. `druck lint` in the client profile fails on open todos (`--allow-todos` skips this), so use `profile: internal` while writing and `druck lint --profile client` before delivery. Render and lint print `Profile: <name> (<source>) · drafts: ...` on stderr; check it to confirm which version you produced. Full syntax is in https://github.com/druckform/druckform/blob/main/docs/write/profiles.md.
 
 ## Execution engines
 
@@ -289,7 +289,7 @@ password = os.environ["PW"]
 ```
 ````
 
-No language, `text` or `plain` print plain; an unknown language prints plain with a lint warning. A marked line outside the code, a bad range, an unreadable file or an unknown attribute in the group is a lint and render error with file and line. Colours: style tokens `codeKeyword`, `codeString`, `codeComment`, `codeNumber`, `codeFunction`, `codeType`, `codeMeta`, `codeVariable`, `codeAdded`/`codeRemoved` (diff), `codeHighlight` (band), all optional. Details in https://druckform.dev/docs/write/code/.
+No language, `text` or `plain` print plain; an unknown language prints plain with a lint warning. A marked line outside the code, a bad range, an unreadable file or an unknown attribute in the group is a lint and render error with file and line. Colours: style tokens `codeKeyword`, `codeString`, `codeComment`, `codeNumber`, `codeFunction`, `codeType`, `codeMeta`, `codeVariable`, `codeAdded`/`codeRemoved` (diff), `codeHighlight` (band), all optional. Details in https://github.com/druckform/druckform/blob/main/docs/write/code.md.
 
 ## Charts
 
@@ -304,7 +304,7 @@ No language, `text` or `plain` print plain; an unknown language prints plain wit
 :::
 ````
 
-Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. For data written with the other separator, `numberformat=point|comma` on the chart changes how that chart's data is read (printing keeps the document's format). `id` needs a `caption`. Generated words (risk-matrix titles, key) follow `lang`. Colours: style tokens `chart1`…`chart8`, `chartUp/Down/Total`, `riskLow/Mid/High`, all optional. Details in https://druckform.dev/docs/write/charts/.
+Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. For data written with the other separator, `numberformat=point|comma` on the chart changes how that chart's data is read (printing keeps the document's format). `id` needs a `caption`. Generated words (risk-matrix titles, key) follow `lang`. Colours: style tokens `chart1`…`chart8`, `chartUp/Down/Total`, `riskLow/Mid/High`, all optional. Details in https://github.com/druckform/druckform/blob/main/docs/write/charts.md.
 
 ## Directory Layout
 

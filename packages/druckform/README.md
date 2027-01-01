@@ -56,12 +56,12 @@ The plugin teaches Claude to write druckform documents and to run `druck`:
 
 ## Documentation
 
-Everything else is at [druckform.dev](https://druckform.dev/):
+The guides are on GitHub:
 
-- [Write documents](https://druckform.dev/docs/write/text/)
-- [Styles and templates](https://druckform.dev/docs/design/styles/)
-- [Kits](https://druckform.dev/docs/kits/use/)
-- [Write components](https://druckform.dev/docs/extend/first-component/)
-- [Commands](https://druckform.dev/docs/reference/commands/) and [error messages](https://druckform.dev/docs/reference/errors/)
+- [Write documents](https://github.com/druckform/druckform/blob/main/docs/write/text.md)
+- [Styles and templates](https://github.com/druckform/druckform/blob/main/docs/design/styles.md)
+- [Kits](https://github.com/druckform/druckform/blob/main/docs/kits/use.md)
+- [Write components](https://github.com/druckform/druckform/blob/main/docs/extend/first-component.md)
+- [Commands](https://github.com/druckform/druckform/blob/main/docs/reference/commands.md) and [error messages](https://github.com/druckform/druckform/blob/main/docs/reference/errors.md)
 
 The source is on [GitHub](https://github.com/druckform/druckform). License: MIT.
