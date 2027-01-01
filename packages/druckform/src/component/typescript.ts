@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { tokenRefName } from "../sdk/token-ref.js";
 import type { ComponentDef, ComponentMeta } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
+import { assertValidPart } from "./part.js";
 import { localChecks } from "./schema-checks.js";
 
 // Monotonic counter ensuring temp filenames are unique even when many components
@@ -97,7 +98,7 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
     }
     const requiredTokens = new Set([...(mod.meta.requiredTokens ?? []), ...derivedTokens]);
 
-    return {
+    const def: ComponentDef = {
       meta: { ...mod.meta, form: mod.meta.form ?? "container" },
       schema: mod.schema,
       checks: localChecks(mod.schema),
@@ -109,6 +110,8 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
       requiredTokens,
       ...(mod.preamble !== undefined ? { preamble: mod.preamble } : {}),
     };
+    assertValidPart(def, tsPath);
+    return def;
   } finally {
     await fs.unlink(tmpFile).catch(() => {});
   }

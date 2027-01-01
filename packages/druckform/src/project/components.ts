@@ -1,3 +1,4 @@
+import { isPart } from "../component/part.js";
 import { isReservedName } from "../kit/loader.js";
 import { type KitLayer, withPrefix } from "../kit/merge.js";
 import { ENGINE_REF_TYPES } from "../kit/ref-types.js";
@@ -77,6 +78,20 @@ export function assertNotProjectComponent(
   throw new ProjectError(
     `${describe(name, entry)} has the name of a component of the template '${template}'. Rename one of them.`,
   );
+}
+
+/** Throws when a project component is a part of the page layout. */
+export function assertNoProjectParts(
+  components: ProjectComponents,
+  defs: ReadonlyMap<string, ComponentDef>,
+): void {
+  for (const [name, entry] of components) {
+    const def = defs.get(name);
+    if (!def || !isPart(def)) continue;
+    throw new ProjectError(
+      `${describe(name, entry)} is a part of the page layout, which belongs to a template. Move it to the components of a project template.`,
+    );
+  }
 }
 
 /**

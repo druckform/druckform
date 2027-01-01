@@ -5,6 +5,7 @@ import { chartDataFormat, resolveChartColumns } from "../chart/validate.js";
 import { chartWords } from "../chart/words.js";
 import { CODE_PREAMBLE } from "../code/preamble.js";
 import { codeFileElement } from "../code/source.js";
+import { isPart, partInTextMessage } from "../component/part.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { loadGlossary } from "../parse/glossary.js";
@@ -354,6 +355,10 @@ export function composeDocument(
         blockFile,
         block.sourceLine,
       );
+    }
+
+    if (isPart(entry.def)) {
+      throw new DocumentError(partInTextMessage(block.name), blockFile, block.sourceLine);
     }
 
     // A chart's body is its data, handed over as a payload instead of rendered children.

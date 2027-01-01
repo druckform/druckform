@@ -4,6 +4,7 @@ import type { Token } from "markdown-it";
 import { codeOptions, INLINE_LANG_RE, parseFenceInfo } from "../code/attrs.js";
 import { highlightBlock, highlightInline } from "../code/highlight.js";
 import { resolveLanguage } from "../code/languages.js";
+import { isPart, partInTextMessage } from "../component/part.js";
 import {
   assertValidAudience,
   isHidden,
@@ -332,13 +333,14 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
             params.format === "latex" ? ((c.meta as { rawContent?: string }).rawContent ?? "") : "";
           break;
         }
+        const entry = components[name];
+        if (entry && isPart(entry.def)) throw new Error(partInTextMessage(name));
         // Todo content is copied into the .tdo file, which cannot hold labels or links.
         const plain =
           opts.plainTerms === true || linkDepth > 0 || isTodoDirective(name, components);
         const inner = c.children
           ? renderInlineChildren(c.children, { ...opts, plainTerms: plain })
           : "";
-        const entry = opts.template.components[name];
         if (entry?.def.meta.form !== "inline") {
           throw new Error(
             `Unknown inline component ':${name}' — no registered component with form "inline" in template '${opts.template.name}'.`,

@@ -73,7 +73,7 @@ export interface ComponentsContract {
     params: Record<string, unknown>; // JSON Schema
     acceptsChildren: boolean;
     acceptsElement: boolean; // reads the BlockElement/DocumentLayout payload
-    form: "inline" | "leaf" | "container"; // directive form the component fires in
+    form: ComponentForm; // directive form the component fires in, or "part"
     contractVersion: string;
     example?: string;
     /** Reference type of the labels this component writes, e.g. "finding" (`ref:` / `meta.ref`). */
@@ -364,12 +364,18 @@ export type Component<TSchema extends ZodObject<ZodRawShape>> = (
   element?: BlockElement | DocumentLayout | ChartData,
 ) => string;
 
+/**
+ * How a component is used: as a directive of one of three forms, or as a `part` that only
+ * the page layout (`document`) places.
+ */
+export type ComponentForm = "inline" | "leaf" | "container" | "part";
+
 export interface ComponentMeta {
   name: string;
   description: string;
   acceptsChildren: boolean;
-  /** Directive form. Defaults to "container". */
-  form?: "inline" | "leaf" | "container";
+  /** Defaults to "container". A "part" has no params and takes no content. */
+  form?: ComponentForm;
   example?: string;
   /** Token names this component reads from ctx.token() — for static validation */
   requiredTokens?: string[];

@@ -16,6 +16,7 @@ import {
   Worker,
 } from "node:worker_threads";
 import esbuild from "esbuild";
+import { assertValidPart } from "../component/part.js";
 import type { ComponentDef, RenderCtx, SchemaChecks } from "../sdk/types.js";
 import {
   type BridgeData,
@@ -255,7 +256,7 @@ export class RestrictedProcess {
       parse: check("parse"),
     };
     const permissions = this.#owner.permissions;
-    return {
+    const def: ComponentDef = {
       meta: r.meta,
       checks,
       jsonSchema: r.jsonSchema,
@@ -276,6 +277,8 @@ export class RestrictedProcess {
       requiredTokens: new Set(r.requiredTokens),
       ...(r.preamble !== undefined ? { preamble: r.preamble } : {}),
     };
+    assertValidPart(def, sourcePath);
+    return def;
   }
 
   /** Stops the child and the worker. Idempotent. */

@@ -2,8 +2,9 @@ import fs from "node:fs";
 import { z } from "zod";
 import { loadYaml } from "../parse/yaml.js";
 import { escapeTeX } from "../sdk/tex.js";
-import type { ComponentDef, RenderCtx } from "../sdk/types.js";
+import type { ComponentDef, ComponentForm, RenderCtx } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
+import { assertValidPart } from "./part.js";
 import { localChecks } from "./schema-checks.js";
 
 /** Slots of the `document` shell. */
@@ -30,7 +31,7 @@ interface DeclarativeComponentYaml {
   preamble?: string;
   requiredTokens?: string[];
   example?: string;
-  form?: "inline" | "leaf" | "container";
+  form?: ComponentForm;
   /** Reference type of the labels this component writes; enables the `{{label}}` slot. */
   ref?: string;
 }
@@ -38,12 +39,14 @@ interface DeclarativeComponentYaml {
 export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
   const raw_yaml = fs.readFileSync(yamlPath, "utf8");
   const spec = loadYaml(raw_yaml) as DeclarativeComponentYaml;
+  // Only a part may leave `params` out, because it never has any.
+  const paramSpecs = spec.form === "part" ? (spec.params ?? {}) : spec.params;
 
   // Build Zod schema from param specs
   const shape: Record<string, z.ZodTypeAny> = {};
   const requiredTokens = new Set<string>();
 
-  for (const [name, param] of Object.entries(spec.params)) {
+  for (const [name, param] of Object.entries(paramSpecs)) {
     if (param.type === "token" || param.type === "color") {
       // Token/colour params: default is the token name
       const defaultToken = param.default ?? name;
@@ -71,7 +74,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
   const acceptsChildren = spec.slots?.children === true;
 
   const isSlot = (name: string) =>
-    Object.hasOwn(spec.params, name) ||
+    Object.hasOwn(paramSpecs, name) ||
     name === "label" ||
     (name === "children" && acceptsChildren) ||
     name.startsWith("fm.") ||
@@ -95,7 +98,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     );
 
     // Replace token slots with resolved macros
-    for (const [name, param] of Object.entries(spec.params)) {
+    for (const [name, param] of Object.entries(paramSpecs)) {
       if (param.type === "token" || param.type === "color") {
         const tokenName = (validated as Record<string, string>)[name] ?? param.default ?? name;
         const value = param.type === "color" ? ctx.color(tokenName) : ctx.token(tokenName);
@@ -113,7 +116,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     // `ctx.label` throws when there is none. A param named `label` was filled above.
     if (output.includes("{{label}}")) {
       const id = (validated as Record<string, string | undefined>).id;
-      const label = Object.hasOwn(spec.params, "label") ? "" : ctx.label(id ?? "");
+      const label = Object.hasOwn(paramSpecs, "label") ? "" : ctx.label(id ?? "");
       output = output.replaceAll("{{label}}", id === undefined ? "" : label);
     }
 
@@ -139,7 +142,7 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     return output;
   };
 
-  return {
+  const def: ComponentDef = {
     meta: {
       name: spec.name,
       description: spec.description,
@@ -156,4 +159,6 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     requiredTokens,
     ...(spec.preamble !== undefined ? { preamble: spec.preamble } : {}),
   };
+  assertValidPart(def, yamlPath);
+  return def;
 }

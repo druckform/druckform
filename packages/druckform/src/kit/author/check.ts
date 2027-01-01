@@ -17,6 +17,7 @@ import { writeKitsBlock } from "../install/kit-list-file.js";
 import { lockfileOf, writeLockfile } from "../install/lockfile.js";
 import { parseKitDeclarations } from "../install/sources.js";
 import { loadKitFolder } from "../loader.js";
+import { KitPartError } from "../merge.js";
 
 /** Where the example is rendered: a temp project listing the kit and a temp druckform home. */
 export interface RenderContext {
@@ -117,6 +118,8 @@ async function latexWarnings(
       }
     }
   } catch (err) {
+    // Not about LaTeX: no document could use the kit.
+    if (err instanceof KitPartError) throw err;
     warnings.push(`The LaTeX packages of the kit's components were not checked: ${message(err)}`);
   } finally {
     sandbox.close();
@@ -271,7 +274,7 @@ export async function kitCheck(opts: {
   try {
     report.warnings.push(...(await latexWarnings(dir, check, nodeMajor)));
   } catch (err) {
-    // Loading the kit and its templates, or starting the sandbox, failed.
+    // Loading the kit and its templates, or starting the sandbox, failed, or a component is a part.
     report.errors.push(message(err));
     return report;
   }

@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { KitEntry } from "../kit/loader.js";
 import {
+  assertNoKitParts,
   assertNotKitComponent,
   buildKitLayer,
   extendsTarget,
@@ -12,6 +13,7 @@ import { activeOverrides, readOverrides } from "../kit/overrides.js";
 import { collectKitRefTypes, ENGINE_REF_TYPES, kitRefKind } from "../kit/ref-types.js";
 import type { KitUse } from "../kit/use.js";
 import {
+  assertNoProjectParts,
   assertNotProjectComponent,
   checkProjectRefTypes,
   readProjectComponents,
@@ -470,22 +472,19 @@ export async function resolveTemplate(
       return [compName, entry] as const;
     }),
   );
-  const kitRefTypes = collectKitRefTypes(
-    loaded.flatMap(([compName, { def, replaces }]) => {
-      const concrete = resolvedComponents.get(compName);
-      // For an override, what counts is the type the kit's own file declares.
-      const [kit, kitDef] = concrete?.keepsRefType
-        ? [concrete.replaces?.sourceKit, replaces]
-        : [concrete?.sourceKit, def];
-      return kit && kitDef ? [{ name: compName, kit, def: kitDef }] : [];
-    }),
-  );
-  checkProjectRefTypes(
-    projectComponents,
-    new Map(loaded.map(([compName, { def }]) => [compName, def])),
-    kitLayer?.refs ?? [],
-    kitRefTypes,
-  );
+  const kitDefs = loaded.flatMap(([compName, { def, replaces }]) => {
+    const concrete = resolvedComponents.get(compName);
+    // For an override, what counts is what the kit's own file declares.
+    const [kit, kitDef] = concrete?.keepsRefType
+      ? [concrete.replaces?.sourceKit, replaces]
+      : [concrete?.sourceKit, def];
+    return kit && kitDef ? [{ name: compName, kit, def: kitDef }] : [];
+  });
+  const defs = new Map(loaded.map(([compName, { def }]) => [compName, def]));
+  assertNoKitParts(kitDefs);
+  assertNoProjectParts(projectComponents, defs);
+  const kitRefTypes = collectKitRefTypes(kitDefs);
+  checkProjectRefTypes(projectComponents, defs, kitLayer?.refs ?? [], kitRefTypes);
   for (const [compName, entry] of loaded) {
     const kit = resolvedComponents.get(compName)?.refKindKit;
     const { kind } = entry.defaults;

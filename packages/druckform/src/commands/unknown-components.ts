@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isPart, partInTextMessage } from "../component/part.js";
 import { unknownComponentHint } from "../kit/hint.js";
 import { walkInline } from "../parse/inline-walk.js";
 import {
@@ -56,24 +57,58 @@ export function unknownComponentFinding(
   };
 }
 
-/**
- * The findings for every unknown component that a render of `visibleNodes` (already
- * filtered for `visibility`) would typeset. Whatever the renderer skips is skipped here
- * too, so a document that renders without the component still does.
- */
+/** The finding for a directive that names a part of the page layout, or undefined. */
+function partFinding(
+  name: string,
+  { resolved }: DirectiveScope,
+  location: Pick<Finding, "file" | "line">,
+): Finding | undefined {
+  const entry = resolved.components[name];
+  if (!entry || !isPart(entry.def)) return undefined;
+  return { severity: "error", component: name, message: partInTextMessage(name), ...location };
+}
+
+/** The findings for every unknown component that a render of `visibleNodes` would typeset. */
 export function unknownComponentFindings(
   visibleNodes: ASTNode[],
   scope: DirectiveScope,
   visibility: Visibility,
 ): Finding[] {
-  const { components } = scope.resolved;
-  const findings: Finding[] = [];
-  const check = (
+  return directiveFindings(visibleNodes, scope, visibility, (name, sourceFile, location) =>
+    unknownComponentFinding(name, scope, sourceFile, location),
+  );
+}
+
+/** The findings for every part of the page layout that `visibleNodes` uses in the text. */
+export function partFindings(
+  visibleNodes: ASTNode[],
+  scope: DirectiveScope,
+  visibility: Visibility,
+): Finding[] {
+  return directiveFindings(visibleNodes, scope, visibility, (name, _sourceFile, location) =>
+    partFinding(name, scope, location),
+  );
+}
+
+/**
+ * What `find` returns for the directives that a render of `visibleNodes` (already
+ * filtered for `visibility`) would typeset. Whatever the renderer skips is skipped here
+ * too, so a document that renders without the component still does.
+ */
+function directiveFindings(
+  visibleNodes: ASTNode[],
+  scope: DirectiveScope,
+  visibility: Visibility,
+  find: (
     name: string,
     sourceFile: string | undefined,
     location: Pick<Finding, "file" | "line">,
-  ): void => {
-    const finding = unknownComponentFinding(name, scope, sourceFile, location);
+  ) => Finding | undefined,
+): Finding[] {
+  const { components } = scope.resolved;
+  const findings: Finding[] = [];
+  const check = (...directive: Parameters<typeof find>): void => {
+    const finding = find(...directive);
     if (finding) findings.push(finding);
   };
   /** Todo content never reaches a client render. */

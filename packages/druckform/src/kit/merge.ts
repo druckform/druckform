@@ -1,5 +1,12 @@
 import path from "node:path";
-import type { ComponentOverrideSpec, Finding, FrontmatterSpec, StyleConfig } from "../sdk/types.js";
+import { isPart } from "../component/part.js";
+import type {
+  ComponentDef,
+  ComponentOverrideSpec,
+  Finding,
+  FrontmatterSpec,
+  StyleConfig,
+} from "../sdk/types.js";
 import { tokenMacro } from "../style/compiler.js";
 import { discoverComponents } from "../template/discover.js";
 import type { KitRef, MergedEntry } from "../template/merged-entry.js";
@@ -11,6 +18,9 @@ export class KitClashError extends UseError {}
 
 /** A template has its own entry for a component of an active kit. */
 export class OwnEntryClashError extends UseError {}
+
+/** A kit has a part of the page layout among its components; it belongs in a template. */
+export class KitPartError extends UseError {}
 
 /** What `base` defines; kits may add to it but not change it. */
 export interface BaseLayer {
@@ -54,6 +64,19 @@ export function withPrefix(prefix: string | undefined, name: string): string {
 /** `name` as the kit itself writes it. */
 export function withoutPrefix(kit: KitRef, name: string): string {
   return kit.prefix === undefined ? name : name.slice(kit.prefix.length + 1);
+}
+
+/** Throws when one of the kits' own definitions is a part of the page layout. */
+export function assertNoKitParts(
+  components: Iterable<{ name: string; kit: KitRef; def: ComponentDef }>,
+): void {
+  for (const { name, kit, def } of components) {
+    if (!isPart(def)) continue;
+    throw new KitPartError(
+      `Kit '${kit.name}' cannot define '${withoutPrefix(kit, name)}': it is a part of the page layout, ` +
+        "which belongs to the template. Define it in one of the kit's templates instead.",
+    );
+  }
 }
 
 /** Tells the author how to use both kits: `first` as it is, `kit` under a new prefix. */

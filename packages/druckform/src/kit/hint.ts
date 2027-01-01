@@ -38,7 +38,10 @@ export function unknownComponentHint(
       continue;
     }
     const prefixed = withPrefix(ref.prefix, name);
-    const marker = MARKERS[active.components[prefixed]?.def.meta.form ?? "container"];
+    const form = active.components[prefixed]?.def.meta.form ?? "container";
+    // A template redrew it as a part of the page layout, so no document can write it.
+    if (form === "part") continue;
+    const marker = MARKERS[form];
     sentences.push(
       `It is part of ${kit.name}, which has the prefix '${ref.prefix}' here: write \`${marker}${prefixed}\`.`,
     );

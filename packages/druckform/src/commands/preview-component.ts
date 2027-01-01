@@ -5,7 +5,7 @@ import { parseUseOption } from "../kit/use.js";
 import { parseMarkdownString } from "../parse/parser.js";
 import { ensureKitsApproved, ensureProjectApproved, terminalAsker } from "../sandbox/approvals.js";
 import { Sandbox } from "../sandbox/sandbox.js";
-import type { Finding, RenderContract } from "../sdk/types.js";
+import type { ComponentForm, Finding, RenderContract } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { loadStyle } from "../style/validate.js";
 import { BUNDLED_TEMPLATES_DIR, type Catalog, loadCatalog } from "../template/catalog.js";
@@ -19,7 +19,7 @@ export function synthesizeComponentDoc(
   params: Record<string, string>,
   children: string | undefined,
   example: string | undefined,
-  form: "inline" | "leaf" | "container" = "container",
+  form: Exclude<ComponentForm, "part"> = "container",
 ): string {
   // No overrides and the component ships an example → render it verbatim.
   if (Object.keys(params).length === 0 && children === undefined && example) {
@@ -152,8 +152,16 @@ export async function previewComponentCommand(
         sandbox.close();
         return { error: failure(hint ? `${message}. ${hint}` : message) };
       }
-      const { example, form } = entry.def.meta;
-      const md = synthesizeComponentDoc(name, params, children, example, form ?? "container");
+      const { example, form = "container" } = entry.def.meta;
+      if (form === "part") {
+        sandbox.close();
+        return {
+          error: failure(
+            `'${name}' is a part of the page layout; preview it by rendering a document with 'druck render'.`,
+          ),
+        };
+      }
+      const md = synthesizeComponentDoc(name, params, children, example, form);
       const styleConfig = mergeStyle(resolved.style, external.style);
       const themeDirs = external.themeDirs(assetsDir);
       return {
