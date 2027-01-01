@@ -270,7 +270,8 @@ describe("rendering a part", () => {
 });
 
 describe("a layout that uses an unknown part", () => {
-  const UNKNOWN = "The page layout uses the part 'letterhaed', but the template has no such part.";
+  const UNKNOWN =
+    "The page layout uses the part 'letterhaed', but the template has no such part. Correct the name in the page layout, or add the part to the template.";
   const LETTERHEAD = {
     "acme/components/letterhead.component.yaml": partYaml("letterhead", "HEAD"),
   };

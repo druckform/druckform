@@ -33,9 +33,16 @@ export function assertValidPart(def: ComponentDef, sourcePath: string): void {
 export function partLatex(parts: DocumentLayout["parts"], name: string): string {
   const latex = Object.hasOwn(parts, name) ? parts[name] : undefined;
   if (latex === undefined) {
-    throw new Error(`The page layout uses the part '${name}', but the template has no such part.`);
+    throw new Error(
+      `The page layout uses the part '${name}', but the template has no such part. Correct the name in the page layout, or add the part to the template.`,
+    );
   }
   return latex;
+}
+
+/** Whether `message` is the error of `partLatex`, which may come from another process. */
+export function isMissingPartMessage(message: string): boolean {
+  return /^The page layout uses the part '.*', but the template has no such part\./.test(message);
 }
 
 /**
