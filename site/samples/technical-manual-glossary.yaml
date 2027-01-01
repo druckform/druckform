@@ -1,0 +1,6 @@
+Attempt: One request that Larchpost makes to deliver an event to a receiver.
+Event: A message that something has happened in your application, such as a paid order.
+Receiver: The web service that gets the events, identified by its URL.
+Secret: A random text that only Larchpost and one receiver know. It is the key for the signature.
+Signature: A checksum of the request, made with the secret. It shows that the request comes from Larchpost and was not changed.
+Dead letter: An event that could not be delivered after the last attempt. It is kept for 30 days and can be sent again.
