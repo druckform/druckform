@@ -192,6 +192,7 @@ describe("copiesOf", () => {
     ["the line it starts in", "x\n{a\nb}\ny", "a\nb", [1]],
     ["every copy", "x\na\ny\na", "a", [1, 3]],
     ["whole lines before parts of lines", "\\begin{a}\na\n\\end{a}", "a", [1]],
+    ["two copies in a row that could overlap", "a\na\na\na", "a\na", [0, 2]],
     ["a copy that overlaps one inside a line", "{a\na\na\n}", "a\na", [1]],
     [
       "an empty paragraph after the same command",
