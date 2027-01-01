@@ -24,6 +24,10 @@ updates:
     directory: /site
     schedule:
       interval: weekly
+    groups:
+      # Starlight needs the version of astro-expressive-code that it was built with.
+      starlight:
+        patterns: ["@astrojs/starlight", "astro-expressive-code"]
 
   - package-ecosystem: github-actions
     directory: /
