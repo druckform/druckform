@@ -163,8 +163,7 @@ The finding is redrawn through the template's `overrides` for the consulting kit
   keeps the address position and fold marks.
 - The same Markdown renders with the kit's template and with the extending one.
 
-Extending a kit's template from a project is the basis for this. It is tested first, before the
-letter kit is designed in detail.
+Tested with a fixture kit: a project template can extend a kit's template and renders.
 
 ## Documentation
 
@@ -189,9 +188,8 @@ The long guides are split into pages by what a reader wants to do. The source st
   the docs with the components keeps doing so for the new pages. Skills link to druckform.dev.
 - A link to a missing page or heading fails the build.
 
-**Reading the docs folder.** Starlight documents only its own content folder as a source. The
-first step is a test whether it can read `docs/`. If it can't without workarounds, the pages move
-to `site/src/content/docs/`.
+**Reading the docs folder.** Tested: Starlight can build its pages from `docs/`. It doesn't convert
+links between `.md` files, so the site does that itself.
 
 ## Writing rules
 
