@@ -1,6 +1,6 @@
 # How druckform works inside
 
-Notes for people who change druckform itself.
+Notes for people who change druckform itself. [The README in `site/`](../../site/README.md) explains how to build the website and add pages to it.
 
 ## Component syntax
 
