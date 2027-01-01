@@ -33,6 +33,7 @@
     "dist",
     "templates",
     "plugin-skill",
+    "LICENSE",
     "!**/.druckform-tmp-*"
   ],
   "scripts": {

@@ -1,0 +1,265 @@
+/*
+ * Starlight in the look of the rest of the site. Starlight's own rules are in cascade layers,
+ * so these win. The colours apply to both of Starlight's themes: there is only a light one.
+ */
+:root {
+  color-scheme: light;
+
+  --sl-color-white: var(--key); /* Strong text. Starlight names colours for the dark theme. */
+  --sl-color-gray-1: var(--key);
+  --sl-color-gray-2: var(--key);
+  --sl-color-gray-3: var(--text-quiet);
+  --sl-color-gray-4: var(--text-quiet);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--shade);
+  --sl-color-gray-7: var(--shade);
+  --sl-color-black: var(--paper);
+  --sl-color-accent-low: var(--shade);
+  --sl-color-accent: var(--key);
+  --sl-color-accent-high: var(--key);
+  --sl-color-text-accent: var(--key);
+  --sl-color-text-invert: var(--paper);
+  --sl-color-bg-nav: var(--paper);
+  --sl-color-bg-sidebar: var(--paper);
+  --sl-color-bg-inline-code: var(--shade);
+  --sl-color-bg-accent: var(--key);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-backdrop-overlay: rgb(35 31 32 / 0.66);
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+
+  /* Callouts: dark text on a shaded box with a line in a brand colour. */
+  --sl-color-blue: var(--cyan);
+  --sl-color-purple: var(--cyan);
+  --sl-color-orange: #ffdd00;
+  --sl-color-red: #e5007e;
+  --sl-color-blue-low: var(--shade);
+  --sl-color-purple-low: var(--shade);
+  --sl-color-orange-low: var(--shade);
+  --sl-color-red-low: var(--shade);
+  --sl-color-blue-high: var(--key);
+  --sl-color-purple-high: var(--key);
+  --sl-color-orange-high: var(--key);
+  --sl-color-red-high: var(--key);
+
+  --sl-font: var(--font-text);
+  --sl-font-mono: var(--font-code);
+  --sl-text-body: 1.125rem;
+  --sl-text-h1: clamp(1.75rem, 1.5rem + 1.25vw, 2.5rem);
+  --sl-text-h2: clamp(1.4375rem, 1.3125rem + 0.4vw, 1.625rem);
+  --sl-text-h3: 1.25rem;
+  --sl-text-h4: 1.125rem;
+  --sl-line-height: 1.6;
+
+  /* On wide screens the docs are as wide as the other pages and stand in the middle. */
+  --edge: max(0px, (100vw - 84rem) / 2);
+  --sl-nav-height: 4rem;
+  --sl-nav-pad-x: calc(var(--edge) + var(--margin));
+  --sl-nav-pad-y: 0px;
+  --sl-sidebar-pad-x: calc(var(--margin) - 0.5rem); /* The entries add the rest. */
+  --sl-sidebar-width: calc(var(--edge) + 16.5rem);
+  --sl-content-width: 44rem;
+  --sl-content-pad-x: var(--margin);
+  --sl-content-gap-y: 1.25rem;
+  --sl-menu-button-size: 2.75rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus, var(--key));
+  outline-offset: 3px;
+}
+
+/* Square corners, as on the other pages */
+.sidebar-content a,
+.pagination-links a,
+mobile-starlight-toc .toggle,
+site-search dialog,
+#starlight__search * {
+  border-radius: 0;
+}
+
+/* Text */
+body {
+  font-size: 1.125rem;
+}
+
+h1,
+.sl-markdown-content :is(h2, h3) {
+  font-stretch: 125%;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+h1#_top {
+  margin-top: 0;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.0256em;
+}
+
+.sl-markdown-content .level-h2 {
+  --sl-line-height-headings: 1.15;
+}
+
+.sl-markdown-content * + .level-h2 {
+  margin-top: 2.5rem;
+}
+
+.sl-markdown-content * + .level-h3 {
+  margin-top: 1.75rem;
+}
+
+.sl-markdown-content :is(p, ul, ol, dl) {
+  max-width: var(--measure);
+}
+
+.sl-markdown-content :not(pre) > code {
+  padding-inline: 0.25rem;
+}
+
+/* Long options wrap, so that tables need no sideways scrolling on phones. */
+.sl-markdown-content :is(td, th) {
+  min-width: 5.5rem;
+}
+
+.sl-markdown-content :is(td, th) code {
+  overflow-wrap: anywhere;
+  hyphens: none;
+}
+
+@media (max-width: 49.99rem) {
+  .sl-markdown-content :is(td, th) {
+    hyphens: auto;
+  }
+
+  .sl-markdown-content :is(td, th):not(:first-child) {
+    padding-inline-start: 0.75rem;
+  }
+
+  .sl-markdown-content :is(td, th):not(:last-child) {
+    padding-inline-end: 0;
+  }
+}
+
+/* With more room, names such as `description` stay in one piece. */
+@media (min-width: 50rem) {
+  .sl-markdown-content :is(td, th):first-child {
+    min-width: 8rem;
+  }
+}
+
+.content-panel {
+  border: 0;
+}
+
+.content-panel:first-child {
+  padding-block: clamp(1.5rem, 5vw, 4.5rem) 0;
+}
+
+/* Links */
+.site-links a,
+.header nav a,
+main footer a:not([rel]),
+.sl-markdown-content a:not(.sl-anchor-link) {
+  color: inherit;
+  text-decoration: underline var(--cyan) 2px;
+  text-underline-offset: 0.3em;
+}
+
+.site-links a:hover,
+.header nav a:hover,
+main footer a:not([rel]):hover,
+.sl-markdown-content a:not(.sl-anchor-link):hover {
+  text-decoration-thickness: 4px;
+}
+
+/* Header: the search starts where the text starts. */
+.header .wrap {
+  height: 100%;
+  min-height: 0;
+  gap: 0.5rem;
+}
+
+.header .logo {
+  margin-right: auto;
+}
+
+.header .logo img {
+  display: block;
+  height: auto;
+}
+
+button[data-open-modal] {
+  border-radius: 0;
+  justify-content: center;
+  min-width: 2.75rem;
+  height: 2.75rem;
+}
+
+/* The button's name is "Search". WCAG 2.5.3 wants all visible text in it. */
+button[data-open-modal] > kbd {
+  display: none;
+}
+
+/* Menu button on phones */
+.sl-menu-button {
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  background: var(--key);
+  color: var(--paper);
+}
+
+@media (max-width: 49.99rem) {
+  .header nav {
+    display: none;
+  }
+}
+
+@media (min-width: 50rem) {
+  :root {
+    --sl-nav-height: 5rem;
+  }
+
+  .sidebar-content a {
+    font-size: 1rem;
+  }
+
+  .sidebar-content {
+    padding-inline-start: calc(var(--edge) + var(--sl-sidebar-pad-x));
+  }
+
+  .header .wrap {
+    gap: 1.5rem;
+  }
+
+  .header .logo {
+    flex: none;
+    width: calc(16.5rem - 1.5rem);
+    margin: 0;
+  }
+
+  button[data-open-modal] {
+    justify-content: start;
+    flex: 0 1 16rem;
+    border-color: var(--text-quiet);
+    font-size: 1rem;
+  }
+
+  .header nav {
+    margin-left: auto;
+  }
+}
+
+/* Site links below the docs menu on phones */
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin-inline: 0.5rem;
+  border-top: 1px solid var(--line);
+  padding-block: 1.25rem;
+}

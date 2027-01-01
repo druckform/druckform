@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "druckform-site",
+  "compatibility_date": "2026-12-22",
+  // Only static files, so there is no "main".
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "druckform.dev", "custom_domain": true }],
+  // The site has one address. Without this, it could also be reached at workers.dev.
+  "workers_dev": false,
+  "preview_urls": false
+}

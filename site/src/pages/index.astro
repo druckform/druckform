@@ -1,0 +1,206 @@
+---
+import Command from "../components/Command.astro";
+import PageImage from "../components/PageImage.astro";
+import Page from "../layouts/Page.astro";
+import { samples } from "../samples.ts";
+
+// One row of all samples from 40rem up, two columns below.
+const sampleSizes = `(min-width: 40rem) min(${93 / samples.length}vw, ${80 / samples.length}rem), 46vw`;
+---
+<Page
+  title="druckform: Markdown in, typeset PDF out"
+  description="druckform turns Markdown into typeset PDFs in your company's design. Look at real documents and install it for the command line or Claude Code."
+>
+  <div class="wrap">
+    <div class="hero">
+      <h1><span>Markdown in.</span> <span>Typeset PDF out.</span></h1>
+      <div class="intro">
+        <p class="lead">Claude writes the document. druckform sets it in your company's design.</p>
+        <div class="buttons">
+          <a class="button primary" href="#install">Install</a>
+          <a class="button" href="/samples/">See samples</a>
+        </div>
+      </div>
+      <a class="preview" href="/samples/security-audit/security-audit.pdf">
+        <PageImage
+          sample="security-audit"
+          page={1}
+          alt="First page of a security audit with a summary, a framed finding and a list of nine findings."
+          sizes="(min-width: 60rem) min(31vw, 26rem), (min-width: 39.2rem) 46vw, calc(100vw - 2rem)"
+          eager
+        />
+        <span>Open the PDF</span>
+      </a>
+    </div>
+  </div>
+
+  <section class="samples">
+    <div class="wrap">
+      <h2>Samples</h2>
+      <ul>
+        {
+          samples.map(({ slug, name, previewPage = 1, previewAlt }) => (
+            <li>
+              <a href={`/samples/${slug}/`}>
+                <PageImage sample={slug} page={previewPage} alt={previewAlt} sizes={sampleSizes} />
+                <span>{name}</span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="install dark" id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p>Needs Node.js 22.13 or later and Docker.</p>
+      <div class="ways">
+        <h3>Command line</h3>
+        <Command lines={["npm install -g @druckform/core"]} />
+        <h3>Claude Code</h3>
+        <Command
+          lines={[
+            "/plugin marketplace add druckform/druckform",
+            "/plugin install druckform@druckform",
+          ]}
+        />
+        <p>Claude Code needs both. Without Claude, the command line is enough.</p>
+      </div>
+    </div>
+  </section>
+</Page>
+
+<style>
+  /* The headline scales with its column, so that each sentence stays on one line. */
+  .wrap:has(> .hero) {
+    container-type: inline-size;
+  }
+
+  .hero {
+    display: grid;
+    gap: 2rem var(--gap);
+    padding-block: clamp(1.5rem, 5vw, 4.5rem) var(--section);
+  }
+
+  h1 {
+    font-size: min(9.4cqi, 4.875rem);
+  }
+
+  h1 span {
+    display: block;
+  }
+
+  .intro p {
+    max-width: 24em;
+  }
+
+  .preview span {
+    display: block;
+    margin-top: 1rem;
+  }
+
+  @container (min-width: 36rem) {
+    .hero {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    h1 {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container (min-width: 56rem) {
+    .hero {
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+
+    h1 {
+      grid-column: 1 / span 2;
+      font-size: min(6.2cqi, 4.875rem);
+    }
+
+    .intro {
+      grid-column: 1 / span 2;
+    }
+
+    .preview {
+      grid-column: 3;
+      grid-row: 1 / -1;
+    }
+  }
+
+  .samples,
+  .install {
+    padding-block: var(--section);
+  }
+
+  .samples {
+    background: var(--shade);
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem var(--gap);
+    margin: clamp(1.75rem, 4vw, 3rem) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li a {
+    display: block;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  li span {
+    display: block;
+    margin-top: 1rem;
+  }
+
+  .ways {
+    display: grid;
+    gap: 1rem var(--gap);
+    margin-top: clamp(1.75rem, 4vw, 3rem);
+  }
+
+  .ways h3:not(:first-child) {
+    margin-top: 1rem;
+  }
+
+  .ways p {
+    margin-top: 0.5rem;
+    max-width: 20em; /* Breaks the line after the comma. */
+  }
+
+  h2 + p {
+    margin-top: 1rem;
+  }
+
+  /* All samples in one row, however many there are. */
+  @media (min-width: 40rem) {
+    ul {
+      grid-template-columns: none;
+      grid-auto-columns: 1fr;
+      grid-auto-flow: column;
+    }
+  }
+
+  @media (min-width: 62rem) {
+    .ways {
+      grid-template-columns: repeat(3, 1fr);
+      row-gap: 2rem;
+    }
+
+    .ways > :global(:not(h3)) {
+      grid-column: 2 / -1;
+    }
+
+    .ways h3 {
+      margin-top: 0.875rem;
+    }
+  }
+</style>

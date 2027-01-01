@@ -1,0 +1,23 @@
+/* Fonts and values, without rules for elements. */
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/martian-mono/wght.css";
+
+:root {
+  --cyan: #00a0e3;
+  --key: #231f20;
+  --paper: #ffffff;
+  --text-secondary: #3a3738;
+  --text-quiet: #4d4a4b;
+  --text-on-dark: #bdb9ba;
+  --line: #d6d3d4;
+  --shade: #f2f1f1;
+
+  --font-text: "Archivo Variable", Arial, sans-serif;
+  --font-code: "Martian Mono Variable", monospace;
+
+  --measure: 25.5em; /* At most 64 characters per line. */
+
+  --margin: clamp(1rem, 4vw, 2rem);
+  --gap: clamp(1rem, 3vw, 1.5rem);
+  --section: clamp(3.5rem, 7vw, 6rem);
+}

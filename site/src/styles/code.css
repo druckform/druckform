@@ -1,0 +1,17 @@
+/* Code blocks by Expressive Code, in the docs and on the sample pages. */
+.expressive-code .copy {
+  --focus: var(--paper); /* The button stands on a dark block. */
+}
+
+.expressive-code .copy :is(button, .feedback) {
+  border-radius: 0;
+}
+
+.expressive-code .copy button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.expressive-code .copy button:hover::after {
+  background-color: var(--paper);
+}

@@ -1,0 +1,9 @@
+name: druckform
+description: "The druckform brand: Archivo, a cyan accent line and framed findings."
+extends: base
+frontmatter:
+  confidentiality: { type: string, required: false }
+overrides:
+  consulting:
+    finding: { source: components/finding.ts }
+    findings-summary: { source: components/findings-summary.component.yaml }

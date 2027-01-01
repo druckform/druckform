@@ -1,0 +1,17 @@
+---
+import Page from "../layouts/Page.astro";
+---
+<Page
+  title="Page not found | druckform"
+  description="There is no page at this address."
+  hasAddress={false}
+>
+  <div class="wrap page">
+    <h1>Page not found</h1>
+    <p class="lead">There is no page at this address.</p>
+    <div class="buttons">
+      <a class="button primary" href="/">Home</a>
+      <a class="button" href="/docs/start/install/">Docs</a>
+    </div>
+  </div>
+</Page>

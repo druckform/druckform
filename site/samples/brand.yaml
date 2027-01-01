@@ -1,0 +1,26 @@
+# The colours and page size of the druckform brand.
+tokens:
+  colors:
+    cyan: "#00A0E3"
+    magenta: "#E5007E"
+    yellow: "#FFDD00"
+    text: "#231F20"
+    textQuiet: "#4D4A4B"
+    findingLabel: "#B0005F"
+    # Titles of callouts and the like. Cyan is too light for text.
+    accent: "#231F20"
+    # Waterfall charts
+    chartUp: "#FFDD00"
+    chartDown: "#E5007E"
+    chartTotal: "#00A0E3"
+  page:
+    size: a4
+    margin: "25mm"
+diagrams:
+  mermaid:
+    themeVariables:
+      fontFamily: "Liberation Sans, Arial, sans-serif"
+      primaryColor: "#FFFFFF"
+      primaryBorderColor: "#231F20"
+      primaryTextColor: "#231F20"
+      lineColor: "#231F20"

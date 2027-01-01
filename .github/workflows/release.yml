@@ -6,7 +6,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A push must not stop a release or the publishing of the site halfway. It waits instead.
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -17,6 +18,8 @@ jobs:
       pull-requests: write  # open/update Version PRs
       packages: write       # push to GHCR
       id-token: write       # OIDC trusted publishing to npm (tokenless) + provenance
+    outputs:
+      published: ${{ steps.changesets.outputs.published }}
 
     steps:
       - name: Checkout
@@ -59,9 +62,10 @@ jobs:
         id: changesets
         uses: changesets/action@v1
         with:
-          # `version` runs `changeset version && pnpm format`: bumping rewrites
-          # package.json with JSON.stringify (which re-expands "files": ["dist"]),
-          # so we re-run biome format to keep the Version PR lint-clean.
+          # `version` runs `changeset version`, writes the new version into the docs, and
+          # runs `pnpm format`: bumping rewrites package.json with JSON.stringify (which
+          # re-expands "files": ["dist"]), so we re-run biome format to keep the Version PR
+          # lint-clean.
           version: pnpm run version
           # Packages are already built above; publish only
           publish: pnpm changeset publish
@@ -121,3 +125,17 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: true
           sbom: true
+
+  # Runs after the npm package and the Docker image are out, so a failure here leaves both alone.
+  site:
+    name: druckform.dev
+    needs: release
+    if: needs.release.outputs.published == 'true' && vars.SITE_PUBLISH == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/site.yml
+    with:
+      ref: ${{ github.sha }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

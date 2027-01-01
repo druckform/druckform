@@ -1,0 +1,44 @@
+---
+import SiteLinks from "./SiteLinks.astro";
+---
+<div class="wrap">
+  <a class="logo" href="/">
+    <picture>
+      <source media="(min-width: 26rem)" srcset="/druckform-logo.svg" width="185" height="32" />
+      <img src="/druckform-mark.svg" alt="druckform" width="36" height="28" />
+    </picture>
+  </a>
+  <slot />
+  <nav aria-label="Site"><SiteLinks /></nav>
+</div>
+
+<style>
+  .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 5rem;
+  }
+
+  img {
+    width: 36px;
+  }
+
+  @media (min-width: 26rem) {
+    img {
+      width: 140px;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    img {
+      width: 185px;
+    }
+  }
+
+  nav {
+    display: flex;
+    gap: clamp(1.125rem, 3vw, 2.25rem);
+    font-size: 1.0625rem;
+  }
+</style>

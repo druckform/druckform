@@ -1,0 +1,67 @@
+import { fileURLToPath } from "node:url";
+import { unified } from "@astrojs/markdown-remark";
+import starlight from "@astrojs/starlight";
+import { defineConfig } from "astro/config";
+import { codeLabels } from "./src/lib/code-labels.ts";
+import { codeTheme } from "./src/lib/code-theme.ts";
+import { rehypeMdLinks } from "./src/lib/rehype-md-links.ts";
+import { sidebar } from "./src/lib/sidebar.ts";
+
+const copyIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.75"><path d="M7 7V3h10v10h-4M3 7h10v10H3z"/></svg>`;
+
+const docsDir = fileURLToPath(new URL("../docs", import.meta.url));
+
+export default defineConfig({
+  site: "https://druckform.dev",
+  trailingSlash: "always",
+  prefetch: false, // Starlight turns it on, which adds a script to every page.
+  redirects: { "/docs": "/docs/start/install/" },
+  markdown: {
+    processor: unified({ rehypePlugins: [[rehypeMdLinks, { docsDir }]] }),
+  },
+  integrations: [
+    starlight({
+      title: "druckform",
+      disable404Route: true, // src/pages/404.astro
+      customCss: ["./src/styles/brand.css", "./src/styles/code.css", "./src/styles/docs.css"],
+      components: {
+        Header: "./src/components/docs/Header.astro",
+        Footer: "./src/components/docs/Footer.astro",
+        MobileMenuFooter: "./src/components/docs/MobileMenuFooter.astro",
+        ThemeProvider: "./src/components/docs/ThemeProvider.astro",
+      },
+      head: [
+        {
+          tag: "meta",
+          attrs: { property: "og:image", content: "https://druckform.dev/preview.png" },
+        },
+        { tag: "script", content: codeLabels },
+      ],
+      expressiveCode: {
+        themes: [codeTheme],
+        defaultProps: { frame: "none" },
+        styleOverrides: {
+          borderWidth: "0px",
+          codeFontFamily: "var(--font-code)",
+          codeFontSize: "0.875rem",
+          codeLineHeight: "1.7",
+          codePaddingBlock: "1rem",
+          codePaddingInline: "1.25rem",
+          uiFontFamily: "var(--font-text)",
+          frames: {
+            frameBoxShadowCssValue: "none",
+            // The copy button looks like the one in Command.astro.
+            copyIcon: `url("data:image/svg+xml,${encodeURIComponent(copyIcon)}")`,
+            inlineButtonForeground: "#bdb9ba",
+            inlineButtonBackgroundHoverOrFocusOpacity: "0",
+            inlineButtonBackgroundActiveOpacity: "0",
+            inlineButtonBorderOpacity: "0",
+            tooltipSuccessBackground: "#231f20",
+            tooltipSuccessForeground: "#ffffff",
+          },
+        },
+      },
+      sidebar,
+    }),
+  ],
+});

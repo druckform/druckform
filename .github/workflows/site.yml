@@ -1,0 +1,144 @@
+name: Site
+
+# druckform.dev. A pull request builds and tests the site. The other triggers also publish it.
+on:
+  pull_request:
+    paths:
+      - site/**
+      - docs/**
+      - packages/druckform/**
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - turbo.json
+      - .github/workflows/site.yml
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or full commit SHA to publish
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch, tag or full commit SHA to publish
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    name: ${{ github.event_name == 'pull_request' && 'Build and test' || 'Build, test and publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # All publishing runs share one group, so they wait for each other. Not github.workflow:
+    # when release.yml calls this file, that is "Release", and the two would cancel each other.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('site-{0}', github.ref) || 'site-publish' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }} # empty for a pull request, which means its merge commit
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.13.2 # keep in sync with packageManager field + release.yml
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: site/.node-version
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/pnpm-lock.yaml
+
+      # First, so that a version without an image stops the run early.
+      - name: Find the released Docker image
+        if: github.event_name != 'pull_request'
+        id: released
+        run: |
+          image=$(node site/scripts/check-image.ts)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI
+        run: pnpm turbo build
+
+      - name: Set up Docker Buildx
+        if: github.event_name == 'pull_request'
+        uses: docker/setup-buildx-action@v4
+
+      # Same gha cache as docker-build-test.yml and cli-docker-e2e.yml.
+      - name: Build druckform image
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: druckform:site
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install pdftoppm
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+
+      - name: Install site dependencies
+        working-directory: site
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        working-directory: site
+        run: pnpm test
+
+      - name: Build the site
+        working-directory: site
+        run: pnpm build
+        env:
+          DRUCK_DOCKER_IMAGE: ${{ steps.released.outputs.image || 'druckform:site' }}
+          # "true" makes the build fail while the legal page has placeholders.
+          SITE_PUBLISH: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install Chromium
+        working-directory: site
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Browser tests
+        working-directory: site
+        run: pnpm test:browser
+        env:
+          SITE_PUBLISH: ${{ github.event_name != 'pull_request' }} # the same as for the build
+
+      - name: Upload the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: site/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Publish to Cloudflare
+        if: github.event_name != 'pull_request'
+        working-directory: site
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

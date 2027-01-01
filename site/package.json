@@ -1,0 +1,38 @@
+{
+  "name": "druckform-site",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.13.2",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "samples": "node scripts/render-samples.ts",
+    "build": "pnpm run samples && pnpm run build:pages",
+    "build:pages": "astro build && node scripts/check-links.ts dist && node scripts/check-placeholders.ts dist",
+    "check-links": "node scripts/check-links.ts dist",
+    "test": "vitest run --exclude \"tests/browser/**\"",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/archivo": "^6.0.3",
+    "@fontsource-variable/martian-mono": "^6.0.4",
+    "astro": "7.5.8",
+    "astro-expressive-code": "0.44.4",
+    "unist-util-visit": "^5.2.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/hast": "^3.0.5",
+    "@types/node": "^26.6.12",
+    "parse5": "8.1.1",
+    "sharp": "0.35.6",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

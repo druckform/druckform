@@ -1,0 +1,79 @@
+---
+import Page from "../layouts/Page.astro";
+
+// Details in square brackets are missing. `SITE_PUBLISH=true pnpm build` fails until they are filled in.
+---
+<Page title="Legal | druckform" description="Who is responsible for druckform.dev, and what happens to your data.">
+  <div class="wrap page">
+    <h1>Legal</h1>
+
+    <section>
+      <h2>Responsible for this site</h2>
+      <address>
+        [name]<br />
+        [c/o company, street, postal code, city, country]<br />
+        Email: [email]
+      </address>
+    </section>
+
+    <section>
+      <h2>Privacy</h2>
+      <div class="text">
+        <p>
+          druckform.dev consists of static files that Cloudflare delivers. When you open a page, your
+          browser sends Cloudflare your IP address and data about the request, such as the address of
+          the page and the name of your browser. Cloudflare processes this data to deliver the site
+          and keeps server logs.
+        </p>
+        <p>
+          The site sets no cookies. It has no analytics and no forms. Fonts and images also come
+          from druckform.dev.
+        </p>
+        <p>
+          The docs remember which parts of the menu are open and how far you have scrolled it. Your
+          browser stores this until you close the tab and doesn't send it to anyone.
+        </p>
+        <p>
+          Links to GitHub and npm take you to the websites of those companies, which receive your IP
+          address and request data when you follow them.
+        </p>
+      </div>
+    </section>
+  </div>
+</Page>
+
+<style>
+  section {
+    display: grid;
+    gap: 1.25rem var(--gap);
+    margin-top: var(--section);
+  }
+
+  h2 {
+    font-size: 1.375rem;
+    line-height: 1.2;
+  }
+
+  address {
+    font-style: normal;
+  }
+
+  .text {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  @media (min-width: 62rem) {
+    section {
+      grid-template-columns: 1fr 2fr;
+    }
+
+    h2 {
+      margin-top: 0.125rem;
+    }
+
+    section + section {
+      margin-top: calc(var(--section) / 2);
+    }
+  }
+</style>

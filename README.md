@@ -39,7 +39,7 @@ This adds the `/druckform:druckform` skill, which gives Claude the authoring wor
 
 **Where it renders.** The plugin works wherever Claude Code runs: in the terminal, in the desktop app's Code tab and in VS Code. In claude.ai chat druckform installs but cannot render, because the chat sandbox blocks the hosts Tectonic loads its LaTeX packages from; there Claude writes the Markdown and checks it with `druck lint`, and you render it elsewhere. Cowork is untested.
 
-See [docs/authoring.md](docs/authoring.md) for the document format and [the skill](claude-plugin/skills/druckform/SKILL.md) for the authoring workflow.
+See [Text and links](docs/write/text.md) for the document format and [the skill](claude-plugin/skills/druckform/SKILL.md) for the authoring workflow.
 
 ## Install and run with npm
 
@@ -55,7 +55,7 @@ That puts the `druck` (and `druckform`) binary on your `PATH`. Render a document
 druck render document.md      # writes document.pdf next to it
 ```
 
-`--template`, `--style`, `--assets` and `--out` change the template, the style, the folder of the images and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/authoring.md#projects).
+`--template`, `--style`, `--assets` and `--out` change the template, the style, the folder of the images and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/design/projects.md).
 
 This route requires Node.js 22.13 or later. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
 
@@ -68,16 +68,16 @@ You can also call the Docker image directly, without installing the CLI. This is
 docker run --rm \
   -v "$(pwd):/work" \
   ghcr.io/druckform/druckform:latest \
-  render --template base --style /work/style.yaml --in /work/document.md --out /work/out.pdf
+  render document.md --template base --style style.yaml --out out.pdf
 ```
 
-Mount your working directory to `/work`. The `--template`, `--style`, `--in`, and `--out` paths should be absolute (inside the container).
+Mount your working directory to `/work`. Paths start there, and the container sees no files outside of this folder.
 
 In the image, Tectonic runs under Landlock: it can read only the system folders and the files the render uses, and write only to its work folder and its package cache. Raw LaTeX that opens other files, such as `\input` of a file next to the document, fails there. Renders without Docker, on your own toolchain, are not contained. The Docker host needs Linux 5.13 or later with Landlock enabled. In a long-lived container (for example a CI job container, or one with a mounted cache), a document can change Tectonic's package cache and so affect later renders in that container; the CLI's relay starts a fresh `--rm` container for each command, which avoids this.
 
 **Apple Silicon (arm64):** the image is built multi-arch (linux/amd64 + linux/arm64), so it runs natively on Apple Silicon, both directly and via `druck --engine docker`. Older tags were amd64-only; if you pin one and Docker reports `no matching manifest for linux/arm64`, force emulation with `DRUCK_DOCKER_PLATFORM=linux/amd64` (when using the `druck` CLI) or `--platform linux/amd64` (with `docker run` directly). Emulated renders are slower, so prefer a multi-arch tag.
 
-See [docs/authoring.md](docs/authoring.md) for the document format and available components.
+See [Text and links](docs/write/text.md) for the document format and the [component reference](docs/reference/components.md) for the available components.
 
 ## Permissions for code components
 
@@ -225,8 +225,8 @@ out. With `--skill` the kit sits in `kit/` and a `skill/SKILL.md` is added; `dru
 <dir>` then writes `<dir>/kit.tgz`, so one skill folder carries the kit and installs it with
 `druck kit add -g file:<skill>/kit.tgz` before rendering. With `--plugin` the folder becomes a
 Claude Code plugin that hands a company's kit to its users; `druck kit pack --plugin <dir>` fills
-it (see [Company plugins](docs/extending-druckform.md#company-plugins)). Details are in the
-[extending guide](docs/extending-druckform.md#publishing-a-kit).
+it (see [Company plugins](docs/kits/company-plugins.md)). Details are in
+[Create a kit](docs/kits/create.md).
 
 **Approval.** A kit's code components run in their own restricted process, like a project's,
 with the permissions the kit declares (see
@@ -236,7 +236,7 @@ kit's name and where it came from: the npm registry, the git repository, the rea
 `.tgz` file or of the folder; a git kit pinned to a raw commit is approved for that commit
 alone. So a project can't point an approved name at a fork's commit or another registry without
 you being asked again. A newer version from the same place asks again only
-when it wants more than you approved. `kit add` and `kit install` ask right away in a terminal;
+when it wants more than you approved. `kit add`, `kit install` and `kit update` ask right away in a terminal;
 elsewhere they finish and tell you to run `druck approve`, which also asks for the kits.
 `doctor` notes kits that are not approved yet without failing. A kit that grants nothing, or
 has no code components, needs no approval. Approving is always your step: Claude tells you to
@@ -256,8 +256,7 @@ LaTeX is contained only in Docker.
 - Folder kits are not pinned: whatever is in the folder at render time runs.
 - For git kits, the checksum covers the checked-out files, not the repository history.
 
-How to build and publish a kit is in the
-[extending guide](docs/extending-druckform.md#publishing-a-kit).
+How to build and publish a kit is in [Create a kit](docs/kits/create.md).
 
 ## CLI reference
 
@@ -295,8 +294,13 @@ Use `--json` to get machine-readable output on stdout.
 
 ## Documentation
 
-- [Authoring guide](docs/authoring.md): document format, components, kits, styles, templates, projects
-- [Extending guide](docs/extending-druckform.md): adding components, templates, themes, contributing
+- [Get started](docs/start/install.md): installation, the first document, working with Claude Code
+- [Write](docs/write/text.md): text, tables, figures, charts, code and everything else in a document
+- [Design](docs/design/styles.md): colours and fonts, templates, page layout, projects
+- [Kits](docs/kits/use.md): install, create and share packages with more components and templates
+- [Extend](docs/extend/first-component.md): your own components, overrides and permissions
+- [Reference](docs/reference/commands.md): commands, [components](docs/reference/components.md), styles, Docker, environment and [error messages](docs/reference/errors.md)
+- [Internals](docs/contributing/internals.md): how druckform works, for contributors
 
 ## Development
 

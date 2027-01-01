@@ -1,0 +1,17 @@
+name: findings-summary
+description: "List of all findings with severity and page number."
+form: leaf
+params: {}
+slots:
+  children: false
+# As in the kit, apart from the heading. `finding` writes the entries.
+preamble: |
+  \makeatletter
+  \newcommand{\findingentry}[3]{\makebox[4.5em][l]{#1}\makebox[6em][l]{#2}#3}
+  \newcommand{\l@finding}[2]{\par\noindent #1 \dotfill\ #2\par}
+  \newcommand{\listoffindings}{\section*{Findings summary}\@starttoc{fnd}}
+  \makeatother
+emits: |
+  \listoffindings
+example: |
+  ::findings-summary
