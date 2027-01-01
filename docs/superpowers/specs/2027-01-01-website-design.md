@@ -1,6 +1,6 @@
 # druckform.dev: website design
 
-**Status:** Draft 2027-01-01, waiting for approval.
+**Status:** Approved 2027-01-01.
 
 ## Intent
 
