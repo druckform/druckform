@@ -23,7 +23,7 @@ The name follows the rules for npm packages. The command creates these files:
 | `example.md` | a document that uses the kit |
 | `README.md` | notes for users of the kit |
 
-Delete `components/menu-box.ts`. Components in YAML are easier to write, and they work with every supported version of Node, while kits with code [need Node 26](use.md#kits-with-code-need-node-26) for some commands.
+Delete `components/menu-box.ts`. Components in YAML are easier to write, and they work with every supported version of Node, while kits with code [need Node 26](use.md#kits-with-code-need-node-26) for some commands. The generated `README.md` describes `menu-box`. Describe your own components there instead, because `druck kit pack` includes this file.
 
 ## Fill it
 
@@ -128,7 +128,14 @@ To see the PDF, use the kit in a project. Go to the project's folder and add the
 druck kit add ../menu-kit
 ```
 
-Changes to the kit then have an effect at the next render.
+Documents can use the kit only inside this project, so copy the example into it and render the copy:
+
+```bash
+cp ../menu-kit/example.md menu.md
+druck render menu.md
+```
+
+The PDF is `menu.pdf`. Changes to the kit have an effect at the next render.
 
 ## Share it
 
@@ -185,7 +192,7 @@ style:
 ## Rules for components in kits
 
 - Choose names that `base` doesn't have. A kit can't change the components of `base`. Only a template can.
-- `kit.yaml` can set colours and spacing. Fonts and margins belong in a template.
+- `kit.yaml` can add colours with new names, such as `dishName`. To change a colour of `base`, such as `accent`, `warning` or `danger`, use a template. Fonts and margins belong there too.
 - Begin the names of LaTeX commands, counters and environments with the name of the kit, such as `menudish`. Two kits that define the same LaTeX name can't be used together.
 - Don't change margins, fonts or headers in a `preamble`. It runs in every document that uses the kit, even if the component doesn't appear.
 
@@ -205,7 +212,7 @@ If a component loads a LaTeX package with `\usepackage`, list the package in `pa
 
 Components in TypeScript can import npm packages. List them under `dependencies`, run `npm install`, and then `druck kit pack`, which puts them into the file. Publish that file instead of the folder. For a git kit, commit the folder `node_modules` with the packages it needs.
 
-Code can read only the files of the kit. If it needs more, ask for it in `package.json`:
+Code can read the files of the kit. It can't write files, start programs or use the network. If it needs more, ask for it in `package.json`:
 
 ```json
 {
@@ -213,4 +220,4 @@ Code can read only the files of the kit. If it needs more, ask for it in `packag
 }
 ```
 
-Everyone who uses the kit then has to [approve it](use.md#what-asks-for-your-approval).
+Everyone who uses the kit then has to [approve these rights](use.md#what-asks-for-your-approval).

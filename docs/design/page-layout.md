@@ -133,7 +133,7 @@ export function render(
 ```
 
 - `DRUCKFORM_BODY` is the place for the text of the document.
-- `ctx.asset` gives the path of a file in the template's folder. It accepts SVG, PDF, PNG and JPEG images.
+- `ctx.asset` gives the path of a file or folder in the template's folder. Images can be SVG, PDF, PNG or JPEG.
 - `ctx.frontmatter` holds the keys from the start of the document, all as text. That is why the code compares with `"true"`.
 - `escapeTeX` makes characters such as `&` and `%` safe for LaTeX. Use it for everything that comes from the document.
 - `druckAccent` is the colour `accent` of the style. Each colour has such a name: `druck` and the name with a capital letter.

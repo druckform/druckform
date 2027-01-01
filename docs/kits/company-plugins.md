@@ -29,6 +29,7 @@ Open `skills/house/SKILL.md` and add your rules to the section "Company rules" a
 ## Company rules
 
 - Use the template "@corner-cafe/house-kit" for every document.
+- Add use: ["@corner-cafe/house-kit"] to the frontmatter, so that the components of the kit work.
 - Write prices with two decimals and the currency: 4.50 EUR.
 - Start every offer with a summary of at most five sentences.
 - Put the allergens of each dish in an :::allergens block.
@@ -49,7 +50,7 @@ Push the folder `cafe-plugin` to a git repository, including `kit.tgz`. Everyone
 
 ## Install it
 
-Your colleagues need the [`druck` command and Docker](../start/install.md). In Claude Code they run:
+Your colleagues need the [`druck` command and Docker](../start/install.md). If your kit contains code, `druck lint` and some other commands also [need Node 26](use.md#kits-with-code-need-node-26). In Claude Code they run:
 
 ```
 /plugin marketplace add druckform/druckform

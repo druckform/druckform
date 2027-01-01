@@ -49,6 +49,7 @@ Everything is in `~/.druckform`, or in the folder that `DRUCKFORM_HOME` names:
 | `approvals.yaml` | approved permissions, by project path and by kit name and origin |
 
 - A `.tgz` with a known checksum isn't installed again, whatever its path. That is why an unchanged company plugin asks for no approval after an update.
+- A symlink inside a kit may not point outside the kit. `druck kit check`, `add` and `install` refuse such a kit, and a kit in a folder is checked again at every load. Links in `node_modules/.bin` are skipped.
 - `druck kit install` refuses a git tag that points to another commit than the lock file. It follows a branch.
 - Of a project's `.npmrc`, druckform reads only the registry addresses. Logins come from the user's own `.npmrc`.
 - For kits that list LaTeX packages, `druck kit add`, `install` and `update` build the local Docker image `druckform-latex:<hash>` and fill the local Tectonic cache.

@@ -104,6 +104,8 @@ To change a component of `base` instead, [redraw it in a template](templates.md#
 
 ## Projects from someone else
 
-A project can contain program code, the `.ts`, `.js` and `.mjs` files. It runs when you render, lint or list components. druckform restricts it to its own folder unless you [approve more](../kits/use.md#what-asks-for-your-approval), but doesn't protect you from every malicious program. Before Node 26 the code can also use the network. Look through these files before you use a project from someone you don't know.
+A project can contain program code, the `.ts`, `.js` and `.mjs` files. It runs when you use `druck render`, `druck lint`, `druck doctor` or `druck components`. Look through these files before you use a project from someone you don't know.
+
+The code can read the folders `components` and `templates`, and import code and JSON files from the whole project folder. It can't open other files, such as `druckform.yaml` or your documents. If it needs more, [druckform asks you](../kits/use.md#what-asks-for-your-approval). That section also says what the limits don't cover. Your approval stays valid when the code changes, so look again after an update.
 
 LaTeX can read and write files on your computer if you typeset without Docker. Render such a project with `--engine docker`.

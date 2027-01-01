@@ -126,6 +126,8 @@ The names without the prefix don't work in this document.
 
 `druck kit add` lists the kit in `druckform.yaml` and writes a second file, `druckform.lock`. The lock file records the exact version of every kit, where it came from and its checksum. Put both files under version control. Everyone then renders with the same kits.
 
+The exception is a kit from a git branch: `druck kit install` fetches the newest commit of the branch and changes the lock file. Name a tag instead, such as `#v1.0.0`.
+
 After you clone or update a project, install its kits:
 
 ```bash
@@ -177,17 +179,31 @@ All these commands take `-g` for your own kits. `druck kit list` shows the kits 
 
 ## What asks for your approval
 
-Some kits contain program code. It can read the files of the kit, and nothing else. If it needs more, such as network access, the kit says so and druckform asks you before it runs.
+Some kits and projects contain program code. druckform runs it with few rights:
 
-`druck kit add` and `druck render` ask in the terminal. When a program such as Claude runs them, they can't ask. Then run this in a terminal yourself:
+- Code in a kit can read the files of the kit. Code in a project can read the folders `components` and `templates` of the project.
+- It can't write files, start programs or use the network.
+
+This doesn't protect you from every malicious program. There is also a gap: on your own computer, project code can use the network if your Node is older than version 26. In Docker it can't.
+
+Commands such as `druck lint`, `druck doctor` and `druck components` run the code with these rights and don't ask you. If a kit or project needs more, such as network access, it has to say so. druckform then asks you before it gives the code more rights.
+
+`druck kit add` and `druck render` ask in the terminal. When a program such as Claude runs them, they can't ask. Then open a terminal yourself, go to the project's folder and run:
 
 ```bash
 druck approve
 ```
 
-It shows what each kit wants to do and waits for your answer. Agree only if you trust the author of the kit, because code with network access can send your text anywhere.
+It shows what the project and each of its kits want to do and waits for your answer. For your own kits, those added with `-g`, run it in a folder outside any project.
 
-Your approval applies to this kit from this source, on your computer. druckform asks again if a new version wants more, or if the kit comes from somewhere else. Kits that ask for nothing, such as the consulting kit, need no approval.
+Agree only if you trust the author. Code with network access can send your text anywhere. Code that may start programs can do anything you can do on your computer.
+
+Your approval is valid on your computer and covers the rights, not the code:
+
+- For a kit, it applies to this kit from this source. A new version from there that wants no more than before runs without a new question. druckform asks again if the kit wants more or comes from another source. Another git tag or another packed file counts as another source.
+- For a project, it applies to the folder. If the code changes later, for example through `git pull`, it runs with the same rights and without a new question. druckform asks again if the project wants more or you move it.
+
+Kits that ask for nothing, such as the consulting kit, need no approval.
 
 Without Docker, the LaTeX code of a kit can read and write files on your computer. Use `--engine docker` for kits you don't know.
 
