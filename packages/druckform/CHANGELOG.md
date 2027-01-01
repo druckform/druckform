@@ -1,5 +1,251 @@
 # @druckform/core
 
+## 0.8.0
+
+### Minor Changes
+
+- 93ec998: Kits can now be installed from npm, a git repository, a packed `.tgz` file or a folder with `druck kit add`, removed with `druck kit remove`, and restored after a clone with `druck kit install`. A project lists its kits under `kits:` in `druckform.yaml` and pins them in `druckform.lock`, which belongs in version control (outside a project: `~/.druckform/kits.yaml` and `kits.lock`); installed kits are kept read-only in `~/.druckform/kits/`, and a render never downloads anything. A kit declares the druckform versions it supports and its permissions in `package.json`; each user approves those permissions once per kit name and origin, and is asked again only when a new version wants more. Docker renders mount the installed kits and pass the approved kit variables.
+- 93ec998: Kits can now be kept up to date and shared more easily. `druck kit outdated` and `druck kit update` bring installed kits to newer versions, projects can reference kits from your own user-wide list with `user`, and kits can list LaTeX packages in `druckform.latex` that druckform prepares in a local Docker image. Kit authors get `druck kit new`, `check` and `pack` (also for shipping a kit inside a skill), and `druck kit prune` cleans up unused cached kits.
+- 93ec998: Projects: a folder with a `druckform.yaml` sets the template and the style for the
+  documents in it, and holds your own templates and components:
+
+  ```yaml
+  template: acme # for documents that name none
+  style: brand.yaml # relative to druckform.yaml
+  ```
+
+  - Templates go into `templates/<name>/`. They no longer need `DRUCKFORM_TEMPLATES_DIR`,
+    which still works. For equal names the project wins.
+  - Components in `components/` work in every document of the project, with any template and
+    without `use:`.
+  - `druck lint` and `druck render` look for `druckform.yaml` in the document's folder and
+    above it, print `project: <path>` and have it as `project` in their JSON. Commands
+    without a document start in the current folder.
+  - `druck new template` writes to the project's `templates/`. `druck new component` needs no
+    `--template` in a project and then writes to its `components/`.
+  - All of this also works when the render runs in Docker.
+
+  TypeScript components of a project run when a document in it is linted or rendered. Check a
+  folder from someone else before you use it.
+
+  Short commands: `druck render offer.md` writes `offer.pdf` next to the document, and
+  `druck lint offer.md` checks it. `--in` and `--out` still work, and `--out` creates missing
+  folders.
+
+  **Breaking changes**
+
+  - **`--assets` defaults to the document's folder** instead of the current one. Pass
+    `--assets .` for the old behaviour.
+  - **A document without a template renders with `base`** instead of failing.
+  - **A `druckform.yaml` that already exists for another purpose is read**, also in a folder
+    above the document. Rename it if druckform reports unknown keys.
+  - **`render` no longer writes `<name>.log`.** Only when LaTeX fails, the log is written, to
+    `<name>.druck.log` next to where the PDF would be. The JSON has its path as `log`.
+
+  **Fixes**
+
+  - A missing document, a failed diagram, a missing diagram tool and a missing Tectonic are
+    reported as normal findings, with valid JSON under `--json`. Before, they ended in a stack
+    trace.
+  - With `--json`, console output of components goes to stderr, so it no longer mixes with the
+    JSON.
+  - Only the PDF is written to the output folder: no `document.pdf`, `document.log` or
+    `<name>.log`, which could replace files of yours. If the PDF's path is a link, the link is
+    replaced and the file behind it stays as it is.
+  - An `--out` that leads to the document, also through a link, or that names a folder is an
+    error.
+  - Errors of `druck new` come without a stack trace. In a project, `druck new component`
+    refuses the name of a component of `base`.
+
+- 93ec998: Code components from a project, from a kit you add, or from `DRUCKFORM_TEMPLATES_DIR` run
+  in a restricted Node process, one per owner, with Node's permission model. The process can
+  read its own folder and nothing else, unless the owner declares more:
+
+  ```yaml
+  # druckform.yaml
+  permissions:
+    network: true
+    readProject: true
+    writeProject: true
+    programs: true
+    env: [EXCHANGE_API_KEY]
+  ```
+
+  A kit declares the same keys in `package.json` under `druckform.permissions`. Components
+  see what they may use in `ctx.permissions`. `druck render` and `druck preview-component`
+  use a project's permissions only after you approve them: they ask in a terminal, and
+  otherwise point to the new `druck approve`, which needs a terminal. Approvals are stored in
+  `~/.druckform/approvals.yaml`. `lint`, `doctor`, `components` and `templates` run project
+  code with no permissions; `doctor` notes permissions that are not approved yet, without
+  failing. A call that takes longer than 30 s stops the process; the heap is
+  capped at 512 MB. Bundled templates and kits run as before.
+
+  Kits with code need Node 26. Everything else needs Node 22.13 or later (`engines` is now
+  `>=22.13`). On Node 22 and 24 project code also runs restricted, but the network is not
+  blocked there. The Docker image now uses Node 26 (`node:26-trixie-slim`). When the CLI
+  relays to Docker, it checks the approval on your machine, mounts your approvals file
+  read-only and passes the approved `env` variables.
+
+  **Upgrading**
+
+  - Project components that read files, use the network or read environment variables stop
+    working until `druckform.yaml` declares the permission and you run `druck approve`.
+  - Project components that import npm packages from outside the project folder (for example
+    a `node_modules` above it) stop working; the error names the package. Install the package
+    in the project, or copy the code into it.
+  - Components in `DRUCKFORM_TEMPLATES_DIR` lose every permission. Move them into a project
+    if they need one.
+  - Bundled components are unchanged.
+
+- 93ec998: druckform ships no kit. The consulting kit lives in its own repository and is installed like
+  any other kit; company kits can be handed out as Claude Code plugins.
+
+  Removed, and what to use instead:
+
+  - The bundled `@druckform/consulting-kit` and `template: consulting`. `template: consulting` is
+    now an unknown template. Install the kit and name it in the document:
+
+    ```bash
+    druck kit add @druckform/consulting-kit      # in a project; -g for all your documents
+    ```
+
+    ```yaml
+    template: base
+    use: [consulting]
+    ```
+
+    Its `finding` component is code: it renders locally only on Node 26 or later, otherwise with
+    `--engine docker`. `druck kit list` no longer shows a "bundled" kit. The consulting examples
+    moved from the examples gallery to the kit's README.
+
+  - `DRUCKFORM_TEMPLATES_DIR`. While it is set, every command fails with a message that says what
+    to do: put the templates into a project's `templates/` folder, or make them a kit
+    (`druck kit new <name>`, move the templates into its `templates/` folder, then
+    `druck kit add -g file:<kit folder>`). The Docker image no longer sets it.
+  - `druck new template` outside a project. It now fails and says to run it in a project or to
+    create a kit. `druck new component --template <t>` outside a project writes into
+    `./templates/<t>/components/`, the layout of a kit folder.
+
+  New:
+
+  - `druck kit new <name> --plugin [--standalone]` creates a Claude Code plugin around a kit, and
+    `druck kit pack --plugin <dir>` packs it to `<dir>/kit.tgz` and sets the plugin's version to
+    the kit's. The plugin depends on the druckform plugin; `--standalone` carries druckform's
+    skill instead.
+  - druckform keeps a copy of every added `.tgz` kit in `~/.druckform/tarballs/`. `kit install`
+    uses it when the file is gone, and adding a `.tgz` whose content is already installed does
+    nothing and asks for no approval, whatever its path. `druck kit prune` removes copies no
+    lockfile needs.
+  - The "needs Node 26" error and warning end with
+    `Upgrade to Node 26, or render with --engine docker.`
+
+- 7af93af: Kits: a document adds components to any template with `use:` in its frontmatter. The
+  `consulting` components are the first kit, so findings now work with every template:
+
+  ```yaml
+  template: report
+  use: [consulting]
+  ```
+
+  - With a prefix (`use: [{ kit: consulting, prefix: audit }]`) the components are
+    `:::audit-finding` and so on. This settles a clash between two kits.
+  - `druck kit list` shows the available kits. `druck components`, `druck doctor` and
+    `druck preview-component` take `--use consulting`.
+  - A template redraws a kit's component, or changes its defaults, under `overrides:` in
+    `template.yaml`.
+  - The error for an unknown component names the kit that has it.
+
+  Only kits that come with druckform can be used so far.
+
+  Reference types: a component declares what `:ref{kind=…}` calls it, with `meta.ref` and
+  `ctx.label(id)` in TypeScript or `ref:` and `{{label}}` in YAML. Before, the list was
+  fixed in `base`. An unknown `kind` is an error that lists the valid ones.
+  `druck components --json` shows a component's type (`ref`) and kit (`kit`).
+
+  `druck doctor` reports more than before: overrides that no longer accept everything the
+  original component accepts, such as a missing param or value. A template that passed may
+  now have findings.
+
+  `template: consulting` is deprecated. It still works and the output is the same, but it
+  gives a warning. `druck lint --strict` therefore fails for such documents, and for
+  documents whose template extends `consulting`. Use `template: base` and
+  `use: [consulting]` in the document instead, and let your own template extend `base`.
+
+  **Breaking changes**
+
+  - **`use` is a reserved frontmatter key.** A document that used it for something else fails
+    with "Kit '…' is not available", and a template that declares a field `use` is an error.
+    Rename the field in both.
+  - **Every template extends `base`**, directly or through another template. Add
+    `extends: base` to a template without `extends`. `druck new template` now writes it.
+  - **Components of `base` can't be removed.** `<name>: null` on one is an error; redraw
+    the component instead. Other inherited components can still be removed.
+  - **A user template can't be named `base`.**
+  - **A template that extends `consulting` can't replace, refine or remove (`null`) its
+    components under `components:` or with a file in `components/`.** Move replacements and
+    new defaults to `overrides: { consulting: { finding: { source: … } } }`. In the moved file,
+    write the label with `ctx.label(id)` (in YAML `\label{{{label}}}`) instead of a fixed
+    `\label{finding:…}`, which breaks `:ref` when the document gives the kit a prefix.
+    Removing a component of a kit isn't possible.
+  - **`:ref{kind=x}` works only when an active component declares the type `x`**, or for
+    `fig`, `tab` and `section`. Two kinds of templates need a change:
+
+    - A component of your own with a fixed label, e.g. `\label{finding:…}`: declare the type
+      with `meta.ref: "finding"` (in YAML `ref: finding`) and write the label with
+      `ctx.label(id)` (in YAML `\label{{{label}}}`, built from the param `id`).
+    - A `ref` component of your own with a longer `kind` list, as the guide used to advise:
+      do the same for the components it refers to, then remove your `ref`.
+
+    If your `ref` only looks different, you can keep it, but `druck doctor` rejects the old
+    list: declare `kind` as `z.string().default("fig")` and throw an error when
+    `ctx.refTypes` doesn't include it.
+
+  - **Component contract version 3.** `RenderCtx` has two new required fields, `label` and
+    `refTypes`. Only code that builds its own `RenderCtx`, such as a component test, has to
+    add them.
+  - **`druck render` reports unknown components like `druck lint`**: all at once, with the
+    component's name as `component`, and without "at line N" in the text. The line is in
+    the finding's `line` field.
+
+  **Fixes**
+
+  - Inline components and `block:*` overrides get the folder of their own template in
+    `ctx.templateDir` and `ctx.asset`. Before, it was the folder of the template with the
+    `document` shell.
+  - `druck lint` reports unknown inline components and invalid params of inline components.
+    Before, only `druck render` failed on them.
+  - The LaTeX preambles of components always come in the same order.
+  - Slots of YAML components can have spaces: `{{ title }}`. Before, `druck doctor` accepted
+    them, but the PDF showed the slot's name.
+
+- 93ec998: LaTeX is contained in the Docker image. There, Tectonic runs under Landlock: it can read
+  only the system folders and the files the render uses, and write only to its work folder
+  and its package cache.
+  Raw LaTeX that opens other files, such as `\input` of a file next to the document, fails in
+  the image. Renders without Docker, on your own toolchain, are not contained. The image now
+  uses Debian 13 (trixie), whose `setpriv` supports Landlock.
+  The Docker host needs Linux 5.13 or later with Landlock enabled. Templates that pass LaTeX
+  paths built from `ctx.templateDir` (for `\input`, a `.sty`, or fontspec `Path=`) must use
+  `ctx.asset` instead, which also takes a folder.
+- 649d10e: Update zod to 4, including the `z` that `@druckform/core` re-exports. Components that
+  use plain objects, strings, enums, defaults and optionals need no change; a custom
+  component that uses an API zod 4 removed (for example `z.record()` with one argument)
+  has to be migrated. All components now share one copy of zod instead of each inlining
+  its own. In `druck components --json`, repeated param types are written out in place
+  instead of as `$ref`s that pointed nowhere.
+
+### Patch Changes
+
+- 4ee8c99: Update js-yaml to 5. Frontmatter reads as before: only plain `true`/`false` and empty
+  values are typed, everything else stays the string as written. An empty or
+  comment-only YAML source (frontmatter block, style, glossary) still counts as empty.
+  Template, component and style files are now read with the YAML 1.2 core schema: a date
+  such as `2026-01-01` stays a string, and merge keys (`<<:`) are no longer expanded.
+- 2040bfe: Update markdown-it to 15, which fixes several inputs that took quadratic time to parse.
+  Documents render as before: bare domains such as `www.example.com` are still turned into
+  links. New: URLs with an IPv6 address (`http://[::1]/`) are linked as well, and a link
+  without markup ends at a `…`.
+
 ## 0.7.0
 
 ### Minor Changes
