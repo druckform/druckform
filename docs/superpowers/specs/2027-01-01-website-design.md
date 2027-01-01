@@ -249,12 +249,33 @@ image built from the same commit. The result is attached to the run for download
 `www.druckform.dev` redirects to `druckform.dev`. The site has a sitemap and a preview image for
 shared links.
 
-**Done by the owner:** create a Cloudflare API token limited to this site and add it, with the
-account ID, to the repository's GitHub secrets.
+**Done by the owner:**
+
+- Create a Cloudflare API token limited to this site and add it, with the account ID, to the
+  repository's GitHub secrets.
+- Supply the details for the legal page (the owner's own name, a c/o postal address and an email
+  address) and approve its text. The builder
+  drafts the page (legal notice, privacy with Cloudflare as host) with visible placeholders.
+
+**Order of work.** Everything merges into `main` in small steps, so the docs don't drift apart on a
+long-lived branch. Until launch:
+
+- The new docs pages replace the old guides, and README and skills link to the files on GitHub.
+- The README keeps its install and kit sections.
+- The letter sample and the comparison on the home page are left out of the build, so pull
+  requests don't fail while the letter kit is missing.
+- Publishing after a release is switched off.
+
+One last change at launch adds the letter, points README and skills to druckform.dev, shortens the
+README and switches publishing on.
+
+**Kit versions.** Below 1.0, a kit must list the druckform minor version it runs with. The letter
+kit joins the consulting kit in the release order described in `.github/workflows/README.md`, or
+the site build fails after the next minor release.
 
 ## Before launch
 
-1. druckform 0.8.0 is on npm.
+1. druckform 0.8.0 or later is on npm.
 2. The letter kit is on npm.
 3. The repository has a `LICENSE` file (MIT, matching `package.json`).
 4. The Docker image uses the MIT edition of PlantUML, with the diagram tests passing.
