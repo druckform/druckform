@@ -24,7 +24,7 @@ components/signature.component.yaml   # for all documents of the project
 - A project component can't have the name of a component of `base`, of an active kit or of the document's template. To redraw one of `base` or of a kit, do it in a template.
 - **Code in a project runs.** TypeScript and JavaScript components run when a document in the project is rendered, and also with `lint`, `doctor`, `components` and `preview-component`. Read the `.ts`, `.js` and `.mjs` files of a folder from someone else before the first of these commands.
 
-Details are in `docs/authoring.md` (Projects). Templates live in a project or in a kit. For templates that documents outside a project need too, make a kit (see Kits below) and add it for the user with `druck kit add -g file:<kit folder>`.
+Details are in https://druckform.dev/docs/design/projects/. Templates live in a project or in a kit. For templates that documents outside a project need too, make a kit (see Kits below) and add it for the user with `druck kit add -g file:<kit folder>`.
 
 ## The Author Loop
 
@@ -64,7 +64,7 @@ druck render t.md -t <template>
 
 For a `document` shell, give the test doc frontmatter (`title:` etc.) so the title block is exercised. `render` has no `--watch`, so re-run it after each edit. (Full `render` flags: see the `druckform` skill.)
 
-Both `render` and `preview-component` accept `--engine local|docker|auto` (default `auto`) — if the local render tools (`tectonic`, `rsvg-convert`, `mmdc`, `java`) are missing, the command automatically relays into Docker. See `docs/extending-druckform.md` §"Execution engines" for details.
+Both `render` and `preview-component` accept `--engine local|docker|auto` (default `auto`) — if the local render tools (`tectonic`, `rsvg-convert`, `mmdc`, `java`) are missing, the command automatically relays into Docker. See https://druckform.dev/docs/reference/docker/ for details.
 
 ## Directive Components (inline / leaf / container)
 
@@ -220,9 +220,9 @@ Only populated for:
 - **`block:*` components** — receives a typed `BlockElement` (`kind: "heading" | "table" | "list" | "codeblock" | "blockquote" | "image" | "hr"`).
   - **Page breaking:** base `block:table` uses `xltabular` and breaks across pages (a box such as a pull quote or figure, and a list item that opens with a table, get the non-breaking variant). A `block:table` override decides page breaking itself.
   - **Table element:** besides `alignments`, `header` and `rows`, it carries `attrs: { caption?: string; id?: string; widths?: number[]; classes: string[] }`, always present. `caption` is pre-rendered inline LaTeX, `id` is raw (label it `tab:` + `sanitizeLabelId(id)`), `widths` is present only when valid, `classes` keeps every class. An override that ignores `attrs` renders no caption.
-  - **Codeblock element:** `language` and `code` as written, plus `highlighted?` (the fvextra `Verbatim` body with `commandchars`: `\druckCode{<Group>}{…}` tokens, `\druckCodeBS{}`/`LB`/`RB` for `\ { }`), `lang?` and `attrs: { highlight: number[]; numbers: boolean; firstLine: number }` (`highlight` in printed numbers: pass `firstnumber` and `highlightlines` as they are). `::code{src=…}` arrives as the same element. The engine always defines the code macros and colours (`\druckCode`, `\druckCodeStyle<Group>`, `\druckCodeBS`/`LB`/`RB`, `\druckCodeWrap`, `\druckInlineCode`, colours `druckCode<Group>`/`druckCodeHighlight` from style tokens `codeKeyword`… with fallbacks), so an override needs none of them in its own preamble and may `\renewcommand` them; base adds only `fvextra`, token line-breaking and bold line numbers. Inline code is `\druckInlineCode{…}` (default `\texttt`). See `docs/extending-druckform.md` §6.4.
+  - **Codeblock element:** `language` and `code` as written, plus `highlighted?` (the fvextra `Verbatim` body with `commandchars`: `\druckCode{<Group>}{…}` tokens, `\druckCodeBS{}`/`LB`/`RB` for `\ { }`), `lang?` and `attrs: { highlight: number[]; numbers: boolean; firstLine: number }` (`highlight` in printed numbers: pass `firstnumber` and `highlightlines` as they are). `::code{src=…}` arrives as the same element. The engine always defines the code macros and colours (`\druckCode`, `\druckCodeStyle<Group>`, `\druckCodeBS`/`LB`/`RB`, `\druckCodeWrap`, `\druckInlineCode`, colours `druckCode<Group>`/`druckCodeHighlight` from style tokens `codeKeyword`… with fallbacks), so an override needs none of them in its own preamble and may `\renewcommand` them; base adds only `fvextra`, token line-breaking and bold line numbers. Inline code is `\druckInlineCode{…}` (default `\texttt`). See https://druckform.dev/docs/extend/override/#code-blocks.
   - Frontmatter `lang:` is applied by the engine (babel in the composer), so a template that loads babel/polyglossia itself conflicts with it; `figure-numbering: section` adds `\counterwithin` after the engine core.
-- **`chart`, its aliases and overrides** — receive `ChartData` (`kind: "chart-data"`: `columns`, `rows`, typeset `headerLatex`/`cellLatex`, `numberFormat`, `lang`, `tableLatex`, resolved `cols`), already validated. An override must be TypeScript with `meta.chartData: true` (declarative `chart` is an error) and keep base's attribute names; it may reuse `renderChart(params, data, ctx)`, `parseChartNumber` and `CHART_PREAMBLE`. See `docs/extending-druckform.md` §6.3.
+- **`chart`, its aliases and overrides** — receive `ChartData` (`kind: "chart-data"`: `columns`, `rows`, typeset `headerLatex`/`cellLatex`, `numberFormat`, `lang`, `tableLatex`, resolved `cols`), already validated. An override must be TypeScript with `meta.chartData: true` (declarative `chart` is an error) and keep base's attribute names; it may reuse `renderChart(params, data, ctx)`, `parseChartNumber` and `CHART_PREAMBLE`. See https://druckform.dev/docs/extend/override/#charts.
 - **`document` shell** — receives `DocumentLayout` (`kind: "document"`, `documentclass`, `stylePreamble`, `componentPreamble`, `frontmatter`). The body marker is **not** a payload field — a TS shell emits the literal string `DRUCKFORM_BODY`; a declarative (YAML) shell writes `{{body}}` in its `emits:`.
 
 **RenderCtx fields:** `ctx.token(name)` returns the LaTeX macro (e.g. `\druckAccent`); `ctx.style` exposes raw token values as `{ colors: Record<string,string>, fonts: { main?, mono? }, spacing: Record<string,string> }` — use it when you need a raw value (e.g. `ctx.style.fonts.main`), as opposed to `ctx.token(name)` which returns the macro.
@@ -231,7 +231,7 @@ Only populated for:
   const fm = (el as DocumentLayout).frontmatter;
   const title = escapeTeX(fm.title ?? "");
   ```
-  See `docs/extending-druckform.md` §2.5 for the full worked example.
+  See https://druckform.dev/docs/design/page-layout/#cover-page-logo-and-contents for the full worked example.
 
 Guard on `kind` and fall back gracefully for `:::` components (element is undefined).
 
@@ -255,7 +255,7 @@ Guard on `kind` and fall back gracefully for `:::` components (element is undefi
   (both default `0.82\textheight`) — `\renewcommand` either to retune the default
   cap for diagrams/images; a single graphic can override its own cap from
   Markdown with `maxheight=<n>` (fence info-string for diagrams, image title for
-  `block:image`). See `docs/extending-druckform.md` §2.4.
+  `block:image`). See https://druckform.dev/docs/extend/override/#images.
 - The engine core also defines `\druckLandscapeHook` (empty), which runs after
   `\begin{landscape}` of every `:::landscape` block; redefine it with
   `\renewcommand`, e.g. `\renewcommand{\druckLandscapeHook}{\thispagestyle{empty}}`.
@@ -299,7 +299,7 @@ A kit adds components to any template; the document activates it with `use: [con
 
 **An override of `finding` must also** write its label (`{{label}}` / `ctx.label`, never a fixed `\label{finding:…}`, which breaks `:ref` under a kit prefix), set `\@currentlabel`, and add the `\addcontentsline{fnd}{finding}{…}` entry for `::findings-summary`. `doctor` can't check that: render a document with a finding, a `:ref` and the summary. It also can't compare two regex patterns or params behind `z.preprocess`.
 
-**Kit format:** `package.json` (`name`, `version`, `description`, `druckform.versions` with the druckform minors it was tested with, optional `druckform.permissions` and `druckform.latex`), optional `kit.yaml` (`tokens.colors`, `tokens.spacing`, `frontmatter`, `components`), `components/`, optional `templates/<name>/`. A kit can't define `document`, `block:*`, reserved directives, or anything `base` has. It must not change the page through raw LaTeX, and should prefix its macros, environments and counters with its name. See `docs/extending-druckform.md` §5.7 and §5.8.
+**Kit format:** `package.json` (`name`, `version`, `description`, `druckform.versions` with the druckform minors it was tested with, optional `druckform.permissions` and `druckform.latex`), optional `kit.yaml` (`tokens.colors`, `tokens.spacing`, `frontmatter`, `components`), `components/`, optional `templates/<name>/`. A kit can't define `document`, `block:*`, reserved directives, or anything `base` has. It must not change the page through raw LaTeX, and should prefix its macros, environments and counters with its name. See https://druckform.dev/docs/kits/create/.
 
 **Making a kit:**
 
@@ -332,5 +332,5 @@ A kit adds components to any template; the document activates it with `use: [con
 
 ## References
 
-- Full contract and worked example: `docs/extending-druckform.md` (§4 component authoring, §5 templates, §6 block elements)
-- Canonical copy-paste starting points: `docs/examples-gallery.md`
+- Full contract and worked examples: https://druckform.dev/docs/extend/component-code/ (components), https://druckform.dev/docs/design/templates/ (templates), https://druckform.dev/docs/extend/override/#markdown-elements (block elements)
+- Canonical copy-paste starting points: https://druckform.dev/docs/reference/components/, and https://druckform.dev/docs/extend/override/ for a `block:table` override

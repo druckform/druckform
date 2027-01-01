@@ -4,36 +4,32 @@ import { describe, expect, it } from "vitest";
 import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 
-// docs/examples-gallery.md claims its snippets "cannot drift from what
-// `druck preview-component` renders" — but the strings are hand-copied
-// markdown, not generated. This test is what makes that claim true: it
-// re-extracts each component's meta.example/example from the resolved
-// `examples` template and diffs it against the gallery's fenced snippet
-// under the matching "## <name>" heading.
-const GALLERY = path.resolve(import.meta.dirname, "../../../../docs/examples-gallery.md");
+// The examples in docs/reference/components.md are copied by hand. This test compares each
+// with the example of the resolved component in the `examples` template: the first code
+// block under the heading has to be the same.
+const REFERENCE = path.resolve(import.meta.dirname, "../../../../docs/reference/components.md");
 
-// name -> gallery heading text (some headings carry a parenthetical suffix).
-const HEADINGS: Record<string, string> = {
-  callout: "## callout (and its aliases `note` / `tip` / `warning` / `danger` / `infobox`)",
-  figure: "## figure",
-  ref: "## ref",
-  "list-of-figures": "## list-of-figures",
-  "list-of-tables": "## list-of-tables",
-  pagebreak: "## pagebreak",
-  landscape: "## landscape",
-  pullquote: "## pullquote",
-  deflist: "## deflist",
-  changelog: "## changelog",
-  term: "## term",
-  glossary: "## glossary",
-  metadata: "## metadata",
-  badge: "## badge",
-  footnote: "## footnote",
-};
+const COMPONENTS = [
+  "callout",
+  "figure",
+  "ref",
+  "list-of-figures",
+  "list-of-tables",
+  "pagebreak",
+  "landscape",
+  "pullquote",
+  "deflist",
+  "changelog",
+  "term",
+  "glossary",
+  "metadata",
+  "badge",
+  "footnote",
+];
 
 function extractFence(markdown: string, heading: string): string {
   const headingIdx = markdown.indexOf(heading);
-  if (headingIdx < 0) throw new Error(`heading not found in gallery: ${heading}`);
+  if (headingIdx < 0) throw new Error(`heading not found in the reference: ${heading}`);
   const afterHeading = markdown.slice(headingIdx + heading.length);
   const fenceStart = afterHeading.indexOf("```");
   if (fenceStart < 0) throw new Error(`no fenced block after heading: ${heading}`);
@@ -45,12 +41,12 @@ function extractFence(markdown: string, heading: string): string {
   return body.slice(0, fenceEnd);
 }
 
-describe("examples gallery: no drift from meta.example", () => {
-  it.each(Object.keys(HEADINGS))(
-    "%s's gallery snippet matches its resolved example",
+describe("component reference: no drift from meta.example", () => {
+  it.each(COMPONENTS)(
+    "%s's example in the reference matches its resolved example",
     async (name) => {
-      const markdown = fs.readFileSync(GALLERY, "utf8");
-      const gallerySnippet = extractFence(markdown, HEADINGS[name] as string).trim();
+      const markdown = fs.readFileSync(REFERENCE, "utf8");
+      const documented = extractFence(markdown, `\n### ${name}\n`).trim();
 
       const { templates } = loadCatalog();
       const resolved = await resolveTemplate("examples", templates);
@@ -58,7 +54,7 @@ describe("examples gallery: no drift from meta.example", () => {
       if (!entry) throw new Error(`component '${name}' not found in 'examples'`);
       const resolvedExample = (entry.example ?? entry.def.meta.example ?? "").trim();
 
-      expect(gallerySnippet).toBe(resolvedExample);
+      expect(documented).toBe(resolvedExample);
     },
   );
 });

@@ -24,6 +24,6 @@ describe("toPageUrl", () => {
       "/r/docs/write/tables.md: link to ../superpowers/x.md leaves the published docs",
     );
     expect(() => at("../../outside.md")).toThrow("leaves the published docs");
-    expect(() => at("../authoring.md")).toThrow("leaves the published docs");
+    expect(() => at("../migrating-to-directive-syntax.md")).toThrow("leaves the published docs");
   });
 });
