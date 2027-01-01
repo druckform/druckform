@@ -127,6 +127,21 @@ h1#_top {
 
 .sl-markdown-content :is(td, th) code {
   overflow-wrap: anywhere;
+  hyphens: none;
+}
+
+@media (max-width: 49.99rem) {
+  .sl-markdown-content :is(td, th) {
+    hyphens: auto;
+  }
+
+  .sl-markdown-content :is(td, th):not(:first-child) {
+    padding-inline-start: 0.75rem;
+  }
+
+  .sl-markdown-content :is(td, th):not(:last-child) {
+    padding-inline-end: 0;
+  }
 }
 
 /* With more room, names such as `description` stay in one piece. */

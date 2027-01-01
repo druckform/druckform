@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { unified } from "@astrojs/markdown-remark";
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
+import { codeLabels } from "./src/lib/code-labels.ts";
 import { codeTheme } from "./src/lib/code-theme.ts";
 import { rehypeMdLinks } from "./src/lib/rehype-md-links.ts";
 
@@ -33,6 +34,7 @@ export default defineConfig({
           tag: "meta",
           attrs: { property: "og:image", content: "https://druckform.dev/preview.png" },
         },
+        { tag: "script", content: codeLabels },
       ],
       expressiveCode: {
         themes: [codeTheme],

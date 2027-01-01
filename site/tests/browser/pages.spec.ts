@@ -16,6 +16,9 @@ const pages = [
   docsPage,
   "/docs/write/charts/",
   "/docs/write/components/",
+  "/docs/extend/override/",
+  "/docs/reference/commands/",
+  "/docs/reference/components/",
 ];
 
 const scrollWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
@@ -230,6 +233,22 @@ test("the docs have the site's header and footer and one theme", async ({ page }
   await expect(page.locator("starlight-theme-select")).toHaveCount(0);
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(page.locator("main p").first()).toHaveCSS("color", "rgb(35, 31, 32)");
+});
+
+test("every code block that scrolls has a name of its own", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/docs/extend/override/");
+  const scrolling = page.locator("main pre[role=region]");
+  await expect.poll(() => scrolling.count()).toBeGreaterThan(5);
+  const axe = new AxeBuilder({ page }).withRules(["landmark-unique"]);
+  await expect(async () => expect((await axe.analyze()).violations).toEqual([])).toPass({
+    timeout: 5000,
+  });
+  await expect(scrolling.first()).toHaveAccessibleName(/^Code example \d+$/);
+
+  // A block that fits is no region, so it has no name either.
+  await page.setViewportSize({ width: 4000, height: 640 });
+  await expect(page.locator("main pre[aria-label]:not([role=region])")).toHaveCount(0);
 });
 
 for (const width of [320, 1280]) {
