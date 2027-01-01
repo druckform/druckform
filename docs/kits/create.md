@@ -192,7 +192,7 @@ style:
 ## Rules for components in kits
 
 - Choose names that `base` doesn't have. A kit can't change the components of `base`. Only a template can.
-- `kit.yaml` can add colours with new names, such as `dishName`. To change a colour of `base`, such as `accent`, `warning` or `danger`, use a template. Fonts and margins belong there too.
+- `kit.yaml` can add colours and spacing with new names, such as the colour `dishName`. To change a colour of `base`, such as `accent`, `warning` or `danger`, use a template. Fonts and margins belong there too.
 - Begin the names of LaTeX commands, counters and environments with the name of the kit, such as `menudish`. Two kits that define the same LaTeX name can't be used together.
 - Don't change margins, fonts or headers in a `preamble`. It runs in every document that uses the kit, even if the component doesn't appear.
 
@@ -212,7 +212,7 @@ If a component loads a LaTeX package with `\usepackage`, list the package in `pa
 
 Components in TypeScript can import npm packages. List them under `dependencies`, run `npm install`, and then `druck kit pack`, which puts them into the file. Publish that file instead of the folder. For a git kit, commit the folder `node_modules` with the packages it needs.
 
-Code can read the files of the kit. It can't write files, start programs or use the network. If it needs more, ask for it in `package.json`:
+Code can read the files of the kit. It can't write files, start programs, use the network or read environment variables ([all limits](use.md#what-asks-for-your-approval)). If it needs more, ask for it in `package.json`:
 
 ```json
 {

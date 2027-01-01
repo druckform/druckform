@@ -182,13 +182,13 @@ All these commands take `-g` for your own kits. `druck kit list` shows the kits 
 Some kits and projects contain program code. druckform runs it with few rights:
 
 - Code in a kit can read the files of the kit. Code in a project can read the folders `components` and `templates` of the project.
-- It can't write files, start programs or use the network.
+- It can't write files, start programs, use the network or read environment variables.
 
 This doesn't protect you from every malicious program. There is also a gap: on your own computer, project code can use the network if your Node is older than version 26. In Docker it can't.
 
 Commands such as `druck lint`, `druck doctor` and `druck components` run the code with these rights and don't ask you. If a kit or project needs more, such as network access, it has to say so. druckform then asks you before it gives the code more rights.
 
-`druck kit add` and `druck render` ask in the terminal. When a program such as Claude runs them, they can't ask. Then open a terminal yourself, go to the project's folder and run:
+`druck kit add`, `druck kit install` and `druck render` ask in the terminal. When a program such as Claude runs them, they can't ask. Then open a terminal yourself, go to the project's folder and run:
 
 ```bash
 druck approve
@@ -200,7 +200,9 @@ Agree only if you trust the author. Code with network access can send your text 
 
 Your approval is valid on your computer and covers the rights, not the code:
 
-- For a kit, it applies to this kit from this source. A new version from there that wants no more than before runs without a new question. druckform asks again if the kit wants more or comes from another source. Another git tag or another packed file counts as another source.
+- For a kit, it applies to this kit from this source. A new version from there that wants no more than before runs without a new question. druckform asks again if the kit wants more or comes from another source.
+  - Another tag or branch of the same git repository counts as the same source. A kit added by its commit hash is approved for that commit only.
+  - For a packed file, the source is its path. A file with another name or in another folder asks again, a new file in the same place doesn't.
 - For a project, it applies to the folder. If the code changes later, for example through `git pull`, it runs with the same rights and without a new question. druckform asks again if the project wants more or you move it.
 
 Kits that ask for nothing, such as the consulting kit, need no approval.
