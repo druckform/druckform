@@ -24,12 +24,18 @@ export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): 
       severity: "error",
       component: entry?.componentName ?? "unknown",
       message,
-      ...(entry !== undefined ? { line: entry.sourceLine } : {}),
+      ...(entry?.sourceLine !== undefined ? { line: entry.sourceLine } : {}),
       ...(entry?.sourceFile && rootDir
         ? { file: path.relative(rootDir, entry.sourceFile).split(path.sep).join("/") }
         : {}),
     });
   };
+
+  // What Tectonic reported, by line of the .tex file.
+  const reported: Array<{ texLine: number; text: string }> = [];
+  // Tectonic also prints TeX's own output, where the error has a full stop and may be cut off.
+  const repeats = (texLine: number, text: string): boolean =>
+    reported.some((r) => r.texLine === texLine && r.text.startsWith(text.replace(/\.$/, "")));
 
   // Finds the `l.<N> <source>` context line that follows an error at index `from`.
   const contextAfter = (from: number): { n: number; src: string; at: number } | undefined => {
@@ -48,7 +54,21 @@ export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): 
     const tect = TECTONIC_RE.exec(line);
     if (tect) {
       const ctx = contextAfter(i);
-      add(Number.parseInt(tect[1] ?? "0", 10), tect[2] ?? line, ctx ? lastCs(ctx.src) : undefined);
+      const texLine = Number.parseInt(tect[1] ?? "0", 10);
+      const text = tect[2] ?? line;
+      add(texLine, text, ctx ? lastCs(ctx.src) : undefined);
+      reported.push({ texLine, text });
+      continue;
+    }
+
+    // Before the single-line form: a number in the message itself may be anything.
+    const bang = BANG_RE.exec(line);
+    const ctx = bang ? contextAfter(i) : undefined;
+    if (bang && ctx) {
+      const text = bang[1] ?? line;
+      // Only this copy shows which command is undefined.
+      const isUndef = /undefined control sequence/i.test(text);
+      if (isUndef || !repeats(ctx.n, text)) add(ctx.n, text, lastCs(ctx.src));
       continue;
     }
 
@@ -57,13 +77,6 @@ export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): 
     if (lineMatch) {
       const undefMatch = UNDEFINED_RE.exec(line);
       add(Number.parseInt(lineMatch[1] ?? "0", 10), line, undefMatch?.[1]);
-      continue;
-    }
-
-    const bang = BANG_RE.exec(line);
-    if (bang) {
-      const ctx = contextAfter(i);
-      if (ctx) add(ctx.n, bang[1] ?? line, lastCs(ctx.src));
     }
   }
 

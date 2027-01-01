@@ -209,6 +209,7 @@ function checkDocumentShell(
     stylePreamble: "%STYLE",
     componentPreamble: "%COMPONENTS",
     frontmatter: {},
+    parts: {},
   };
   let out: string;
   try {

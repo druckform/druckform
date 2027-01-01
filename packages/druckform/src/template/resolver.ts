@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isPart } from "../component/part.js";
 import type { KitEntry } from "../kit/loader.js";
 import {
   assertNoKitParts,
@@ -483,6 +484,18 @@ export async function resolveTemplate(
   const defs = new Map(loaded.map(([compName, { def }]) => [compName, def]));
   assertNoKitParts(kitDefs);
   assertNoProjectParts(projectComponents, defs);
+  for (const [compName, { def, defaults }] of loaded) {
+    // An entry with `defaults` alone is ignored for other components.
+    const written = chain.some((t) => {
+      const spec = allTemplates.get(t)?.config.components?.[compName];
+      return spec && !spec.source && !spec.extends && Object.keys(spec.defaults ?? {}).length > 0;
+    });
+    if (isPart(def) && (written || Object.keys(defaults).length > 0)) {
+      throw new Error(
+        `'${compName}' is a part of the page layout and has no options. Remove its \`defaults\` from template.yaml.`,
+      );
+    }
+  }
   const kitRefTypes = collectKitRefTypes(kitDefs);
   checkProjectRefTypes(projectComponents, defs, kitLayer?.refs ?? [], kitRefTypes);
   for (const [compName, entry] of loaded) {

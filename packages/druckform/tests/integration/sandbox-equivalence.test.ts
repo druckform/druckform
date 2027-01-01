@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseUse } from "../../src/kit/use.js";
 import { composeDocument } from "../../src/latex/composer.js";
-import { parseDocument } from "../../src/parse/parser.js";
+import { parseDocument, parseMarkdownString } from "../../src/parse/parser.js";
 import { Sandbox } from "../../src/sandbox/sandbox.js";
 import { mergeStyle } from "../../src/style/merge.js";
 import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../../src/template/catalog.js";
@@ -23,6 +23,7 @@ import {
   CONSULTING_NEEDS_NODE_26,
   RUNS_KIT_CODE,
 } from "../helpers/consulting-kit.js";
+import { writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 const PACKAGE = path.resolve(import.meta.dirname, "../..");
 const E2E = path.resolve(PACKAGE, "../../tests/e2e/fixtures");
@@ -182,5 +183,74 @@ describe("restricted components give the same LaTeX as in-process ones", () => {
     const bundled = await latex(file, "bundled");
     const copies = await latex(file, "copies");
     expect(unify(copies)).toBe(bundled);
+  });
+});
+
+describe("a page layout of a kit and a part that a project redraws", () => {
+  const LAYOUT = `import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "document", description: "D", acceptsChildren: true };
+export const render = (_p, _c, ctx, element) => {
+  const { letterhead, footer } = element.parts;
+  return [element.componentPreamble, letterhead, "DRUCKFORM_BODY", footer, process.pid].join("\\n");
+};
+`;
+  const part = (name: string, latex: string) => `import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "${name}", description: "P", form: "part", acceptsChildren: false };
+export const preamble = "%${name}";
+export const render = (_p, _c, ctx) => ${latex} + "|" + process.pid;
+`;
+  const LOGO = '"<" + ctx.asset("logo.pdf") + ">" + ctx.frontmatter.from';
+
+  /** The LaTeX without process ids, and how many processes wrote it. */
+  async function compose(where: "in-process" | "restricted") {
+    const dir = path.join(root, "letter");
+    const kits = path.join(dir, "kits");
+    const project = path.join(dir, "project");
+    writeKit(kits, "letter", "@x/letter", {
+      "templates/default/template.yaml": "name: t\nextends: base\n",
+      "templates/default/components/document.ts": LAYOUT,
+      "templates/default/components/letterhead.ts": part("letterhead", '"NEUTRAL"'),
+      "templates/default/components/footer.ts": part("footer", '"FOOT"'),
+    });
+    writeFiles(project, {
+      "druckform.yaml": "",
+      "templates/acme/template.yaml": 'name: acme\nextends: "@x/letter"\n',
+      "templates/acme/logo.pdf": "logo",
+      "templates/acme/components/letterhead.ts": part("letterhead", LOGO),
+    });
+    const catalog = loadCatalog({ kitDirs: [kits], projectFrom: project });
+    const sandbox =
+      where === "restricted"
+        ? Sandbox.fromCatalog(catalog, "granted")
+        : new Sandbox({ bundledDirs: [BUNDLED_TEMPLATES_DIR, dir], kits: [], mode: "none" });
+    sandboxes.push(sandbox);
+    const resolved = await resolveTemplate("acme", catalog.templates, {
+      kits: catalog.kits,
+      ...(catalog.project ? { project: catalog.project } : {}),
+      sandbox,
+    });
+    const style = mergeStyle(resolved.style, undefined);
+    if (!style) throw new Error("no style");
+    const doc = parseMarkdownString("---\nfrom: Corner\n---\n\nText");
+    const { tex } = composeDocument(doc, resolved, style, new Map(), project, workDir);
+    const pids = new Set<string>();
+    const text = tex.replace(/(?<=\||\n)\d+(?=\n|$)/g, (pid) => {
+      pids.add(pid);
+      return "PID";
+    });
+    return { text, processes: pids.size, logo: path.join(project, "templates/acme/logo.pdf") };
+  }
+
+  it.skipIf(!RUNS_KIT_CODE)("give the same LaTeX from two restricted processes", async () => {
+    const restricted = await compose("restricted");
+    const inProcess = await compose("in-process");
+    expect(restricted.processes).toBe(2);
+    expect(inProcess.processes).toBe(1);
+    expect(restricted.text).toContain(
+      `%footer\n%letterhead\n<${restricted.logo}>Corner|PID\nText\nFOOT|PID\nPID`,
+    );
+    expect(restricted.text).toBe(inProcess.text);
   });
 });

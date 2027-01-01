@@ -199,7 +199,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
 - `ctx.label` / `{{label}}` without a type is an error. An override keeps the original's type, so it needs no `ref` of its own; for a kit's component the kit's type always applies.
 - `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `finding` of the consulting kit does (`components/finding.ts` in github.com/druckform/consulting-kit).
 - **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum. To keep a restyled `ref`, use `kind: z.string().default("fig")` and throw when `ctx.refTypes` doesn't include it.
-- `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `3`).
+- `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `4`).
 
 ## Template-Bundled Assets (`ctx.asset`, `ctx.templateDir`)
 

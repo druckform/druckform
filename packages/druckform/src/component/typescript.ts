@@ -7,7 +7,7 @@ import type { z } from "zod";
 import { tokenRefName } from "../sdk/token-ref.js";
 import type { ComponentDef, ComponentMeta } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
-import { assertValidPart } from "./part.js";
+import { assertValidPart, guardParts } from "./part.js";
 import { localChecks } from "./schema-checks.js";
 
 // Monotonic counter ensuring temp filenames are unique even when many components
@@ -105,7 +105,12 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
       jsonSchema,
       render: (params, children, ctx, element) => {
         const validated = mod.schema.parse(params);
-        return mod.render(validated, children, ctx, element);
+        return mod.render(
+          validated,
+          children,
+          ctx,
+          element?.kind === "document" ? guardParts(element) : element,
+        );
       },
       requiredTokens,
       ...(mod.preamble !== undefined ? { preamble: mod.preamble } : {}),

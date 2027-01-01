@@ -4,7 +4,7 @@ import type { Permissions } from "../sandbox/permissions.js";
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
 /** Bump when the component authoring contract changes shape. */
-export const COMPONENT_CONTRACT_VERSION = "3";
+export const COMPONENT_CONTRACT_VERSION = "4";
 
 export interface Finding {
   severity: "error" | "warning";
@@ -354,6 +354,8 @@ export interface DocumentLayout {
   stylePreamble: string; // compiled style (raw LaTeX)
   componentPreamble: string; // deduped component preambles (raw LaTeX); excludes `document`
   frontmatter: Record<string, string>; // {} in Phase 2; populated in Phase 3
+  /** The rendered parts of the template by name (raw LaTeX). Reading a missing one throws. */
+  parts: Record<string, string>;
 }
 
 export type Component<TSchema extends ZodObject<ZodRawShape>> = (
@@ -540,7 +542,8 @@ export interface ParsedDocument {
 
 export interface SourceMapEntry {
   componentName: string;
-  sourceLine: number; // line in source .md
+  /** Line in the source .md; absent for the page layout, its parts and the preambles. */
+  sourceLine?: number;
   sourceFile?: string; // absolute path of that .md, when known
 }
 

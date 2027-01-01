@@ -374,4 +374,4 @@ Each entry of `components` has:
 | `ref` | the `kind` for `:ref`, if it can be referred to |
 | `kit` | the kit it comes from |
 | `source` | the code of the component |
-| `contractVersion` | the version of the interface for components, `3` |
+| `contractVersion` | the version of the interface for components, `4` |

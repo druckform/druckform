@@ -89,6 +89,16 @@ describe("loading a part", () => {
       restricted,
       partTs("z.object({ size: z.string().optional() })"),
     ],
+    [
+      "TypeScript that takes any param, in a restricted process",
+      restricted,
+      partTs("z.looseObject({})"),
+    ],
+    [
+      "TypeScript without an object schema, in a restricted process",
+      restricted,
+      partTs("z.record(z.string(), z.string())"),
+    ],
   ])("rejects params in %s", async (_, load, source) => {
     await expect(load(source)).rejects.toThrow(
       /letterhead\.(ts|component\.yaml) is a part of the page layout .* no options/,
@@ -176,8 +186,7 @@ describe("a part in the text", () => {
   async function compose(markdown: string, visible = false): Promise<string> {
     writeFiles(project, {
       "templates/acme/template.yaml": TEMPLATE,
-      // A render of the part would stop with this error instead.
-      "templates/acme/components/letterhead.component.yaml": `name: letterhead\ndescription: L\n${PART}params: {}\nemits: "{{label}}"\n`,
+      "templates/acme/components/letterhead.component.yaml": LETTERHEAD,
     });
     const template = await resolve("acme");
     return composeDocument(

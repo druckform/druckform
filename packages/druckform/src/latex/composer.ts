@@ -194,6 +194,20 @@ export function composeDocument(
       `Template '${template.name}' is missing the built-in 'document' shell component. Templates must extend 'base'.`,
     );
   }
+  // Every part is rendered once; the page layout decides where it goes.
+  const parts = Object.fromEntries(
+    Object.entries(template.components)
+      .filter(([, entry]) => isPart(entry.def))
+      .map(([name, entry]) => {
+        const latex = entry.def.render({}, "", ctxFor(entry));
+        if (latex.includes(BODY_MARKER)) {
+          throw new Error(
+            `The part '${name}' must not contain ${BODY_MARKER}: only the page layout places the text of the document.`,
+          );
+        }
+        return [name, latex];
+      }),
+  );
   const documentclass = "article"; // Phase 3: overridable via params/frontmatter
   const layout: DocumentLayout = {
     kind: "document",
@@ -201,6 +215,7 @@ export function composeDocument(
     stylePreamble,
     componentPreamble,
     frontmatter,
+    parts,
   };
   const shellCtx = ctxFor(docEntry);
   const shell = docEntry.def.render({}, "", shellCtx, layout);
@@ -472,6 +487,15 @@ export function composeDocument(
 
   const body = renderNodes(doc.nodes);
   const tex = full.replace(BODY_MARKER, body);
+
+  // Everything around the body comes from the page layout, its parts or a preamble.
+  const bodyEnd = PREAMBLE_LINES + body.split("\n").length;
+  const lineCount = tex.split("\n").length;
+  for (let line = 1; line <= lineCount; line++) {
+    if (line <= PREAMBLE_LINES || line > bodyEnd) {
+      sourceMap.set(line, { componentName: "document" });
+    }
+  }
 
   return { tex, sourceMap, readable };
 }

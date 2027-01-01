@@ -11,6 +11,7 @@ const layout: DocumentLayout = {
   stylePreamble: "%STYLE",
   componentPreamble: "%COMPONENTS",
   frontmatter: {},
+  parts: {},
 };
 
 const render = (frontmatter: Record<string, string>) =>

@@ -4,7 +4,7 @@ import { loadYaml } from "../parse/yaml.js";
 import { escapeTeX } from "../sdk/tex.js";
 import type { ComponentDef, ComponentForm, RenderCtx } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
-import { assertValidPart } from "./part.js";
+import { assertValidPart, partLatex } from "./part.js";
 import { localChecks } from "./schema-checks.js";
 
 /** Slots of the `document` shell. */
@@ -94,7 +94,9 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
     const validated = schema.parse(params);
     // `{{ name }}` means `{{name}}`. Done first, so inserted text is never read as a slot here.
     let output = spec.emits.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (written, name: string) =>
-      isSlot(name) ? `{{${name}}}` : written,
+      isSlot(name) || (element?.kind === "document" && name.startsWith("part."))
+        ? `{{${name}}}`
+        : written,
     );
 
     // Replace token slots with resolved macros
@@ -136,7 +138,9 @@ export function loadDeclarativeComponent(yamlPath: string): ComponentDef {
         .replaceAll("{{stylePreamble}}", element.stylePreamble)
         .replaceAll("{{componentPreamble}}", element.componentPreamble)
         .replaceAll("{{documentclass}}", element.documentclass)
-        .replaceAll("{{body}}", "DRUCKFORM_BODY");
+        .replaceAll("{{body}}", "DRUCKFORM_BODY")
+        // Last, so that nothing in the LaTeX of a part is read as a slot.
+        .replace(/\{\{part\.([^{}]+)\}\}/g, (_, name: string) => partLatex(element.parts, name));
     }
 
     return output;

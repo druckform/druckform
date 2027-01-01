@@ -17,7 +17,7 @@ import { kitCheck } from "../../src/kit/author/check.js";
 import { DRUCKFORM_VERSION } from "../../src/kit/install/check.js";
 import type { ComponentsContract, LintContract, RenderContract } from "../../src/sdk/types.js";
 import { run } from "../helpers/run-command.js";
-import { componentYaml, writeFiles } from "../helpers/temp-kit.js";
+import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 const IN_TEXT = "'letterhead' is a part of the page layout and can't be used in the text";
 
@@ -79,6 +79,59 @@ describe("a part of the page layout", () => {
     const at = { message: IN_TEXT, file: "more.md", line: 3 };
     expect((await lint("::include[more.md]")).out.findings).toMatchObject([at]);
     expect((await render("::include[more.md]")).out.error?.findings).toMatchObject([at]);
+  });
+
+  it.each([
+    ["inside another component", ":::note{title=T}\n::letterhead\n:::"],
+    ["in the text of another component", ":::note{title=T}\na :letterhead[x] b\n:::"],
+    ["in a heading", "## a :letterhead[x] b"],
+    ["in a table cell", "| a |\n|---|\n| :letterhead[x] |"],
+    ["in a table caption", '| a |\n|---|\n| b |\n{caption="About :letterhead[x]"}'],
+  ])("is rejected %s", async (_, text) => {
+    const found = [{ severity: "error", component: "letterhead", message: IN_TEXT }];
+    const linted = await lint(text);
+    expect(linted.out.findings).toMatchObject(found);
+    expect(linted.out.findings).toHaveLength(1);
+    const rendered = await render(text);
+    expect(rendered.out.error?.summary).toBe(IN_TEXT);
+    expect(rendered.out.error?.findings).toMatchObject(found);
+  });
+
+  it("is rejected under the name of an alias", async () => {
+    writeFiles(root, {
+      "templates/acme/template.yaml":
+        "name: acme\nextends: base\ncomponents: { head: { extends: acme.letterhead } }\n",
+    });
+    const message = IN_TEXT.replace("letterhead", "head");
+    for (const text of ["::head", "a :head[x] b"]) {
+      expect((await lint(text)).out.findings).toMatchObject([{ component: "head", message }]);
+      expect((await render(text)).out.error?.summary).toBe(message);
+    }
+  });
+
+  it("is rejected when it comes from the template of a kit used with a prefix", async () => {
+    writeKit(path.join(root, "kits"), "x", "@x/kit", {
+      "templates/default/template.yaml": "name: t\nextends: base\n",
+      "templates/default/components/letterhead.component.yaml": componentYaml(
+        "letterhead",
+        "form: part\n",
+      ),
+      "components/stamp.component.yaml": componentYaml("stamp"),
+    });
+    writeFiles(root, {
+      "kit.md":
+        '---\ntemplate: "@x/kit"\nuse: [{ kit: "@x/kit", prefix: p }]\n---\n\n::letterhead\n',
+    });
+    const file = path.join(root, "kit.md");
+    const options = { kitDirs: [path.join(root, "kits")] };
+    const linted = await run<LintContract>(() =>
+      lintCommand(undefined, file, undefined, true, false, options),
+    );
+    expect(linted.out.findings).toMatchObject([{ component: "letterhead", message: IN_TEXT }]);
+    const rendered = await run<RenderContract>(() =>
+      renderCommand(undefined, undefined, file, root, path.join(root, "out.pdf"), true, options),
+    );
+    expect(rendered.out.error?.summary).toBe(IN_TEXT);
   });
 
   it.each(["::letterhead{audience=internal}", "a :letterhead[x]{audience=internal} b"])(
