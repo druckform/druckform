@@ -11,13 +11,60 @@ const TECTONIC_RE = /^error:\s*[^:\n]*\.tex:(\d+):\s*(.*)$/i;
 const BANG_RE = /^!\s*(.*)$/;
 const CONTEXT_RE = /^l\.(\d+)\s?(.*)$/;
 const LOOKAHEAD = 12;
+// LaTeX finds this where the other environment ends; the mistake is where this one begins.
+const ENVIRONMENT_RE = /\\begin\{[^}]*\} on input line (\d+) ended by/;
 
-export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): Finding[] {
+/**
+ * `text` as Tectonic prints it: each byte of a character outside ASCII becomes U+FFFD. Text
+ * that is damaged already stays as it is.
+ */
+function damaged(text: string): string {
+  return text.replace(/[^\p{ASCII}\uFFFD]/gu, (c) => "\uFFFD".repeat(Buffer.byteLength(c)));
+}
+
+/**
+ * The text of an error before Tectonic damaged it, from the copy in `texOutput`, or `text`
+ * when there is none. TeX breaks its lines after 79 characters, so the copy may take several.
+ */
+function undamaged(text: string, texOutput: string): string {
+  if (!text.includes("\uFFFD")) return text;
+  const lines = texOutput.split("\n");
+  for (const [i, line] of lines.entries()) {
+    let copy = BANG_RE.exec(line)?.[1];
+    if (copy === undefined) continue;
+    for (let j = i + 1; j < lines.length && damaged(copy).length < text.length; j++) {
+      copy += lines[j];
+    }
+    if (!damaged(copy).startsWith(text)) continue;
+    // Without what TeX adds, such as the full stop.
+    let original = "";
+    let length = 0;
+    for (const c of copy) {
+      if (length >= text.length) break;
+      original += c;
+      length += damaged(c).length;
+    }
+    return original;
+  }
+  return text;
+}
+
+/**
+ * The findings for the errors in `log`, which is what Tectonic printed. `texLog` is TeX's own
+ * log, which has the text of an error as it was written.
+ */
+export function mapErrors(
+  log: string,
+  sourceMap: SourceMap,
+  rootDir?: string,
+  texLog = "",
+): Finding[] {
   const findings: Finding[] = [];
   const lines = log.split("\n");
 
-  const add = (texLine: number, text: string, undefCmd?: string): void => {
-    const entry = sourceMap.get(texLine);
+  const add = (errorLine: number, text: string, undefCmd?: string): void => {
+    const begin = ENVIRONMENT_RE.exec(text)?.[1];
+    const entry = sourceMap.get(begin === undefined ? errorLine : Number.parseInt(begin, 10));
     const isUndef = /undefined control sequence/i.test(text);
     const message = isUndef && undefCmd ? `Undefined LaTeX command: \\${undefCmd}` : text.trim();
     findings.push({
@@ -35,7 +82,9 @@ export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): 
   const reported: Array<{ texLine: number; text: string }> = [];
   // Tectonic also prints TeX's own output, where the error has a full stop and may be cut off.
   const repeats = (texLine: number, text: string): boolean =>
-    reported.some((r) => r.texLine === texLine && r.text.startsWith(text.replace(/\.$/, "")));
+    reported.some(
+      (r) => r.texLine === texLine && damaged(r.text).startsWith(damaged(text.replace(/\.$/, ""))),
+    );
 
   // Finds the `l.<N> <source>` context line that follows an error at index `from`.
   const contextAfter = (from: number): { n: number; src: string; at: number } | undefined => {
@@ -56,7 +105,8 @@ export function mapErrors(log: string, sourceMap: SourceMap, rootDir?: string): 
       const ctx = contextAfter(i);
       const texLine = Number.parseInt(tect[1] ?? "0", 10);
       const text = tect[2] ?? line;
-      add(texLine, text, ctx ? lastCs(ctx.src) : undefined);
+      // The printed output is the second choice: only newer versions of Tectonic repeat TeX's.
+      add(texLine, undamaged(text, `${texLog}\n${log}`), ctx ? lastCs(ctx.src) : undefined);
       reported.push({ texLine, text });
       continue;
     }

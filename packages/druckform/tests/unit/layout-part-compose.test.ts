@@ -250,6 +250,16 @@ describe("rendering a part", () => {
     expect(await tex("acme")).toContain("\nN1;N1;\n");
   });
 
+  it.each(EVERYWHERE)("fails when it returns no text, and names the part, %s", async (where) => {
+    const message = "The part 'letterhead' must return text; return \"\" to print nothing.";
+    for (const value of ["undefined", "null", "7", "['x']"]) {
+      templates({ "acme/components/letterhead.ts": partTs(`() => (${value})`) });
+      await expect(tex("acme", where), value).rejects.toThrow(message);
+    }
+    templates({ "acme/components/letterhead.ts": partTs('() => ""') });
+    await expect(tex("acme", where)).resolves.toContain("Body text");
+  });
+
   it("fails when it prints the place of the body, and names the part", async () => {
     templates({
       "acme/components/document.component.yaml": layoutYaml("{{part.letterhead}}"),
@@ -387,6 +397,21 @@ describe("a LaTeX error outside the text", () => {
       expect(summarizeFinding(findings)).toBe("document: to: the line is too wide");
     },
   );
+
+  it("is reported with the line of a raw block and of the text after it", async () => {
+    templates({ "acme/components/document.component.yaml": layoutYaml("") });
+    const raw = ":::raw{format=latex}\n\\begin{itemize}\n\\item a\n:::";
+    const markdown = `One\n\n${raw}\n\nTwo\n\n:::note{title=T}\n${raw}\n:::\n\nLast`;
+    const { tex: out, sourceMap } = compose(await resolve("acme"), markdown);
+    const lines = out.split("\n");
+    const at = (text: string, from = 0) => sourceMap.get(lines.indexOf(text, from) + 1);
+    const first = lines.indexOf("\\begin{itemize}");
+    expect(at("\\begin{itemize}")).toMatchObject({ componentName: "raw", sourceLine: 3 });
+    expect(at("\\item a")).toMatchObject({ componentName: "raw", sourceLine: 3 });
+    expect(at("Two")).toMatchObject({ componentName: "text", sourceLine: 8 });
+    expect(lines.indexOf("\\begin{itemize}", first + 1)).toBeGreaterThan(first);
+    expect(at("Last")).toMatchObject({ componentName: "text" });
+  });
 
   it("is still reported with its line in the text", async () => {
     expect(await report("textcode", "Oops")).toMatchObject([{ component: "text", line: 1 }]);

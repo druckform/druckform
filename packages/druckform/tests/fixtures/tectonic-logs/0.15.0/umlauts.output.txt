@@ -1,0 +1,4 @@
+note: Running TeX ...
+error: document.tex:4: f��r: Die Zeile "Gr����e ��ndern in der K��nigsstra��e" ist zu breit f��r das Feld, please
+note: Writing `document.log` (6.78 KiB)
+error: halted on potentially-recoverable error as specified

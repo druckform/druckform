@@ -170,7 +170,7 @@ async function renderToFileInner(
         },
       };
     }
-    const { ok, log, logPath, contained } = tectonic;
+    const { ok, log, texLog, logPath, contained } = tectonic;
     if (ok) {
       return { schemaVersion: "1", status: "ok", pdf: outPdf };
     }
@@ -178,6 +178,7 @@ async function renderToFileInner(
       log,
       sourceMap,
       doc.rootFile ? path.dirname(doc.rootFile) : undefined,
+      texLog,
     );
     const summary = summarizeFinding(findings);
     // A template that hands LaTeX a path of its own (not through ctx.asset) fails only here.

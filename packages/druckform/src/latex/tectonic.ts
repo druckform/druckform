@@ -16,6 +16,8 @@ export interface TectonicResult {
   ok: boolean;
   /** What Tectonic printed. */
   log: string;
+  /** TeX's own log after a failure; absent when Tectonic stopped before it ran TeX. */
+  texLog?: string;
   /** The log file, written only after a failure. */
   logPath?: string;
   /** Tectonic ran under Landlock (`DRUCKFORM_LATEX_CONTAINMENT=landlock`). */
@@ -57,23 +59,28 @@ function writing<T>(outputPdf: string, step: () => T): T {
   }
 }
 
+function readIfPresent(file: string): string | undefined {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Writes Tectonic's output and TeX's own log, which the output refers to, next to where the
  * PDF would be. Returns undefined when that is not possible: the render's own error counts.
  */
 function writeLog(
   output: string,
-  texLog: string,
+  texLog: string | undefined,
   outputPdf: string,
   document: string | undefined,
 ): string | undefined {
   const logPath = `${outputPdf.replace(/\.pdf$/, "")}.druck.log`;
   if (document !== undefined && isSameFile(logPath, document)) return undefined;
   try {
-    // Missing when Tectonic stopped before it ran TeX.
-    const details = fs.existsSync(texLog)
-      ? `\n${path.basename(texLog)}:\n${fs.readFileSync(texLog, "utf8")}`
-      : "";
+    const details = texLog === undefined ? "" : `\ndocument.log:\n${texLog}`;
     replaceFile(logPath, (file) => fs.writeFileSync(file, output + details, "utf8"));
     return logPath;
   } catch {
@@ -158,8 +165,15 @@ export function runTectonic(
     path.join(path.dirname(texPath), `${path.basename(texPath, path.extname(texPath))}${ext}`);
 
   if (result.status !== 0) {
-    const logPath = writeLog(log, produced(".log"), outputPdf, document);
-    return { ok: false, log, contained, ...(logPath !== undefined && { logPath }) };
+    const texLog = readIfPresent(produced(".log"));
+    const logPath = writeLog(log, texLog, outputPdf, document);
+    return {
+      ok: false,
+      log,
+      contained,
+      ...(texLog !== undefined && { texLog }),
+      ...(logPath !== undefined && { logPath }),
+    };
   }
   // Copied first: the work folder may be on another file system.
   writing(outputPdf, () =>

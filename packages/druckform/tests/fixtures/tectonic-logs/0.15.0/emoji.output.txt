@@ -1,0 +1,4 @@
+note: Running TeX ...
+error: document.tex:4: x��������� aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ���������� ende
+note: Writing `document.log` (6.79 KiB)
+error: halted on potentially-recoverable error as specified

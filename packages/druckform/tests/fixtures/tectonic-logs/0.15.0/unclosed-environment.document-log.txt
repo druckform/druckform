@@ -1,0 +1,9 @@
+! LaTeX Error: \begin{itemize} on input line 6 ended by \end{document}.
+
+See the LaTeX manual or LaTeX Companion for explanation.
+Type  H <return>  for immediate help.
+ ...                                              
+                                                  
+l.10 \end{document}
+                   
+No pages of output.

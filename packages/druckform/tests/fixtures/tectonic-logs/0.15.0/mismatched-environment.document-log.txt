@@ -1,0 +1,9 @@
+! LaTeX Error: \begin{itemize} on input line 4 ended by \end{center}.
+
+See the LaTeX manual or LaTeX Companion for explanation.
+Type  H <return>  for immediate help.
+ ...                                              
+                                                  
+l.8 \end{center}
+                
+No pages of output.

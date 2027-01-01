@@ -1,0 +1,24 @@
+note: Running TeX ...
+error: document.tex:4: f��r: 1�� 2�� 3�� 4�� 5�� 6�� 7�� 8�� 9�� 10�� 11�� 12�� 13�� 14�� 15�� 16�� 17�� 18�� 19�� 20�� 21�� 22�� 23�� 24�� 25�� 26�� 27�� 28�� 29�� 30�� 31�� 32�� 33�� 34�� 35�� 36�� 37�� 38�� 39�� 40�� 41�� 42�� 43�� 44�� ende
+note: Writing `document.log` (6.9150390625 KiB)
+error: something bad happened inside XeTeX; its output follows:
+
+===============================================================================
+(document.tex
+LaTeX2e <2021-11-15> patch level 1
+L3 programming layer <2022-02-24> (article.cls
+Document Class: article 2021/10/04 v1.4n Standard LaTeX document class
+(size10.clo)) (fontspec.sty (xparse.sty (expl3.sty (l3backend-xetex.def)))
+(fontspec-xetex.sty (fontenc.sty) (fontspec.cfg)))
+No file document.aux.
+(ts1cmr.fd)
+! für: 1ü 2ü 3ü 4ü 5ü 6ü 7ü 8ü 9ü 10ü 11ü 12ü 13ü 14ü 15ü 16ü 17ü 18ü 19ü 20ü 2
+1ü 22ü 23ü 24ü 25ü 26ü 27ü 28ü 29ü 30ü 31ü 32ü 33ü 34ü 35ü 36ü 37ü 38ü 39ü 40ü 
+41ü 42ü 43ü 44ü ende.
+l.4 ...ü 36ü 37ü 38ü 39ü 40ü 41ü 42ü 43ü 44ü ende}
+                                                  
+No pages of output.
+Transcript written on document.log.
+===============================================================================
+error: the XeTeX engine had an unrecoverable error
+caused by: halted on potentially-recoverable error as specified

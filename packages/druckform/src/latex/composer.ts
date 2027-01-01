@@ -200,6 +200,10 @@ export function composeDocument(
       .filter(([, entry]) => isPart(entry.def))
       .map(([name, entry]) => {
         const latex = entry.def.render({}, "", ctxFor(entry));
+        // A component in TypeScript can return anything.
+        if (typeof latex !== "string") {
+          throw new Error(`The part '${name}' must return text; return "" to print nothing.`);
+        }
         if (latex.includes(BODY_MARKER)) {
           throw new Error(
             `The part '${name}' must not contain ${BODY_MARKER}: only the page layout places the text of the document.`,
@@ -363,7 +367,9 @@ export function composeDocument(
       return children;
     }
     if (block.name === "raw") {
-      return block.params.format === "latex" ? (block.rawBody ?? "") : "";
+      const latex = block.params.format === "latex" ? (block.rawBody ?? "") : "";
+      trackLines(latex, "raw", block.sourceLine, block.sourceFile);
+      return latex;
     }
 
     const entry = template.components[block.name];
