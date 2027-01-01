@@ -15,9 +15,9 @@ title: Quarterly update
 author: Ada Example
 ---
 
-# Quarterly update
-
 Sales grew in every region. The table shows the numbers.
+
+# Revenue by region
 
 | Region | Revenue |
 |--------|--------:|
@@ -29,7 +29,7 @@ Figures are in thousands of euros.
 :::
 ````
 
-The block between the two `---` lines is the frontmatter. It holds the document's data, and `title` is required. Below it is ordinary Markdown, plus one addition: the `:::note` block is a component. Components are druckform's building blocks for things Markdown has no syntax for, such as callouts, figures and charts.
+The block between the two `---` lines is the frontmatter. It holds the document's data, such as its title and author. The template prints them as a title block at the top of the first page, so the text below starts with the body and does not repeat the title. Below the frontmatter is ordinary Markdown, plus one addition: the `:::note` block is a component. Components are druckform's building blocks for things Markdown has no syntax for, such as callouts, figures and charts.
 
 ## Check it
 
@@ -37,7 +37,7 @@ The block between the two `---` lines is the frontmatter. It holds the document'
 druck lint document.md
 ```
 
-`lint` reads the document without rendering it and reports problems, such as a missing title or a component used with the wrong options. A clean document prints `✓ No issues found.`
+`lint` reads the document without rendering it and reports problems, such as a component that lacks a required option. Remove `title="Units"` from the note and `lint` stops with an error that names the component, the line and the missing `title`. A clean document prints `✓ No issues found.`
 
 ## Render it
 

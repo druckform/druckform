@@ -2,6 +2,7 @@
   "name": "druckform-site",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@9.13.2",
   "engines": {
     "node": ">=22.23.4"
   },
