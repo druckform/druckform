@@ -28,6 +28,8 @@ druckform's tests install `@druckform/consulting-kit` at the exact version pinne
 
 Between releases the pinned kit therefore always lists the minor druckform reports.
 
+The docs name the current version, for example in image tags. `pnpm run version`, which creates the version PR, writes the new version into them with `packages/druckform/scripts/sync-docs-version.mjs`. The test `docs-version.test.ts` fails if the docs and `packages/druckform/package.json` differ. Its message names the file, the line and this script. So don't change these numbers by hand before a release.
+
 The website renders its samples with the kits in `site/samples/druckform.lock`. They must list `0.N` too, or the site build fails after the release. Before step 3, run `druck kit update` in `site/samples/` and commit `druckform.lock`.
 
 The letter kit doesn't exist yet. Once it is on npm and a sample uses it, publish it in step 1 as well, next to the consulting kit.
@@ -50,11 +52,12 @@ The letter kit doesn't exist yet. Once it is on npm and a sample uses it, publis
    - `CLOUDFLARE_API_TOKEN`: the token
    - `CLOUDFLARE_ACCOUNT_ID`: the account ID from the Cloudflare dashboard
 4. Fill in `site/src/pages/legal.astro`. Every build that publishes fails while the page has placeholders in square brackets.
-5. Publish once by hand, as described below. This creates the Worker `druckform-site`, the DNS record for `druckform.dev` and the certificate. It replaces an existing DNS record for `druckform.dev` without asking.
-6. Redirect `www.druckform.dev` in Cloudflare:
+5. In Cloudflare, open **DNS → Records** and look at the records for `druckform.dev` itself. Remove a `CNAME`, `A` or `AAAA` record that is no longer needed. If you don't know what one is for, find out first, because the next step replaces it without asking.
+6. Publish once by hand, as described below. This creates the Worker `druckform-site`, the DNS record for `druckform.dev` and the certificate.
+7. Redirect `www.druckform.dev` in Cloudflare:
    - **DNS → Records**: add an `AAAA` record with the name `www` and the address `100::`, proxied. Cloudflare needs it to answer for `www`.
    - **Rules → Redirect Rules**: add a rule with the wildcard pattern `http*://www.druckform.dev/*`, the target `https://druckform.dev/${2}`, status 301, and **Preserve query string** on.
-7. To publish after every release, open **Settings → Secrets and variables → Actions → Variables** and add `SITE_PUBLISH` with the value `true`. Delete the variable to stop. It doesn't affect publishing by hand.
+8. To publish after every release, open **Settings → Secrets and variables → Actions → Variables** and add `SITE_PUBLISH` with the value `true`. Delete the variable to stop. It doesn't affect publishing by hand.
 
 ### Publish by hand
 
@@ -62,9 +65,9 @@ The letter kit doesn't exist yet. Once it is on npm and a sample uses it, publis
 2. Leave **Use workflow from** at `main`.
 3. Enter the branch, the tag or the full commit SHA in the `ref` field, for example `@druckform/core@0.9.0`.
 
-The version in `packages/druckform/package.json` at that ref needs a Docker image. Otherwise the run stops with `druckform <version> has no Docker image. Choose a released version.` The ref also has to contain `site/`, which 0.8.0 and older releases don't.
+The version in `packages/druckform/package.json` at that ref needs a Docker image. Otherwise the run stops with `druckform <version> has no Docker image. Choose a released version.` The ref also has to contain `site/`, which 0.8.0 and older releases don't. Until a release contains it, use `main` as the ref, also for the first publish.
 
-Don't publish `main` while it has unreleased features, because the docs would describe them.
+After that, don't publish `main` while it has unreleased features, because the docs would describe them.
 
 ### Publish a text fix between releases
 
@@ -83,7 +86,13 @@ Don't publish `main` while it has unreleased features, because the docs would de
 
 The npm package and the Docker image are already out and stay as they are. Only the run is marked as failed.
 
-A push to `main` cancels a running release workflow, including the site. Wait for the run to finish before you merge something else. If the site was cancelled or failed, publish the release tag by hand.
+If the site failed, publish the release tag by hand.
+
+### If you push to `main` during a release
+
+The running release workflow, including the site, goes on to its end. The new run waits for it. GitHub keeps only the newest waiting run: if you push again, it replaces the one that was waiting. The newest run contains all earlier commits, so usually nothing is lost.
+
+The exception is the merge of the version PR. If its run is still waiting and a push with a changeset replaces it, the new run opens another version PR instead of publishing. So merge nothing else until the run of the version PR has started.
 
 ## Other secrets
 

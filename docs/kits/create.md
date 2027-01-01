@@ -169,7 +169,7 @@ Raise `version` in `package.json`, then check, pack and share the kit again.
 }
 ```
 
-druckform refuses a kit that doesn't list its own version. When a new version of druckform comes out, run `druck kit check` with it and add the number, for example `["0.8", "0.9"]`.
+druckform refuses a kit that doesn't list its own version. When a new version of druckform comes out, run `druck kit check` with it and add its number to the list, after a comma.
 
 ## Move a template into a kit
 
