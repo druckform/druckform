@@ -15,3 +15,10 @@ packages/druckform/plugin-skill/
 
 # e2e staging: packed tarballs, a docker save tarball, and rendered artifacts
 tests/e2e/.staging/
+
+# site/ (druckform.dev)
+.astro/
+site/public/samples/
+site/src/generated/
+site/.druckform-home/
+site/test-results/

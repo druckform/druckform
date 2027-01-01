@@ -20,6 +20,11 @@ updates:
         # Majors arrive as separate PRs so each can be migrated on its own.
         update-types: ["minor", "patch"]
 
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
