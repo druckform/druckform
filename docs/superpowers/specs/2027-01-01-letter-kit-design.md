@@ -1,6 +1,6 @@
 # Letter kit: design
 
-**Status:** Draft for approval, 2027-01-01.
+**Status:** Approved 2027-01-01.
 
 Two pieces of work: an addition to druckform called **layout parts**, and the kit
 `@druckform/letter-kit` in its own repository, `druckform/letter-kit`.
