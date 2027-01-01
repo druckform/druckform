@@ -33,6 +33,8 @@ export const preamble = String.raw`\makeatletter
     \fbox{\vtop{\kern4mm\hbox{\kern5mm\normalcolor#1\kern5mm}\kern4mm}}}\par}}
 \newcommand{\druckformFindingFrames}{%
   \ifdim\dimexpr\ht\druckformFindingBox+9.2mm>0.8\textheight
+    % The penalty makes TeX add the space above the finding to \pagetotal.
+    \nobreak
     \dimen@\ifdim\pagegoal=\maxdimen\textheight\else\dimexpr\pagegoal-\pagetotal\relax\fi
     % Too tall for what is left of this page, so the first frame moves on, with its heading.
     \ifdim\dimen@<50mm\dimen@0.8\textheight\fi

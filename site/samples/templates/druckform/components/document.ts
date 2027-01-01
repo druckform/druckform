@@ -19,7 +19,10 @@ interface TextStyle {
 
 const TITLE: TextStyle = { size: 26, leading: 26 * 1.08 };
 const BODY: TextStyle = { size: 10.5, leading: 10.5 * 1.55 };
+/** The gap above and below is measured to a line that is as high as the text. */
 const SUBTITLE: TextStyle = { size: 10, leading: 10 };
+/** Distance between the lines of a subtitle that needs more than one. */
+const SUBTITLE_LEADING = 14;
 const FOOTER: TextStyle = { size: 8, leading: 8 };
 
 const BP_PER_MM = 72 / 25.4;
@@ -157,7 +160,7 @@ function titleBlock(fm: Record<string, string>): string[] {
     `{\\druckformTitleFont${fontsize(TITLE)}${lines(TITLE, fm.title)}}`,
     ...quiet.map(
       (s) =>
-        `\\kern2mm\\nointerlineskip{${fontsize({ ...SUBTITLE, leading: 14 })}\\color{druckTextQuiet}` +
+        `\\kern2mm\\nointerlineskip{${fontsize({ ...SUBTITLE, leading: SUBTITLE_LEADING })}\\color{druckTextQuiet}` +
         `${lines(SUBTITLE, s)}}`,
     ),
     "}\\par",
