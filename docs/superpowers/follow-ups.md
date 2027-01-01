@@ -94,6 +94,18 @@ Not mentioned in the docs:
 - Consulting kit 1.0.0: the line above a second finding is indented and runs into the margin, and the line
   of the summary touches its title.
 
+Releases:
+
+- If the Docker build fails after the npm publish, running the workflow again doesn't repair it: nothing is
+  left to publish, so the image and the website are skipped and the run is green. That version then has no
+  image. A way to build the image for a tag by hand is missing. → `.github/workflows/README.md`, "If
+  publishing fails after a release".
+- If a push with a changeset replaces the waiting run of a version PR, that version isn't published. To
+  recover, merge the new version PR, which publishes the changes under the next number. `queue: max` under
+  `concurrency` may avoid the case. → `.github/workflows/README.md`, "If you push to `main` during a
+  release".
+- `sync-docs-version.mjs` can't leave out a version that a page names on purpose.
+
 ## Website
 
 Put off until after the launch, unless an item says otherwise:
