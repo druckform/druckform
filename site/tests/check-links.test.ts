@@ -54,4 +54,30 @@ describe("checkLinks", () => {
     });
     expect(checkLinks(dist)).toEqual(["/index.html: no file for /gone/"]);
   });
+
+  it("finds links however the tag is written", () => {
+    // In `alt= src=/x.png` the browser reads `src=/x.png` as the value of alt.
+    const dist = site({
+      "index.html":
+        '<a href = "/spaces/">1</a><img alt= src=/no-src.png><a href="/glued/"class="x">2</a>' +
+        '<img alt= "" src=/image.png><a title="a > b" href="/after-gt/">3</a><a HREF="/upper/">4</a>' +
+        '<a href="/entity/?a=1&#x26;b=2">5</a><template><a href="/template/">6</a></template>',
+    });
+    expect(checkLinks(dist)).toEqual([
+      "/index.html: no file for /spaces/",
+      "/index.html: no file for /glued/",
+      "/index.html: no file for /image.png",
+      "/index.html: no file for /after-gt/",
+      "/index.html: no file for /upper/",
+      "/index.html: no file for /entity/?a=1&b=2",
+      "/index.html: no file for /template/",
+    ]);
+  });
+
+  it("ignores links in comments and scripts", () => {
+    const dist = site({
+      "index.html": "<!-- <a href='/old/'>x</a> --><script>const a = '<a href=\"/js/\">';</script>",
+    });
+    expect(checkLinks(dist)).toEqual([]);
+  });
 });

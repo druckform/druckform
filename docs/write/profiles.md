@@ -50,6 +50,7 @@ Both commands write `offer.pdf`. To keep both versions, name one with `--out off
 | normal text | shown | shown |
 | `:::internal` blocks | hidden | shown |
 | todos | hidden | shown |
+| drafts | hidden, unless you turn them on | hidden, unless you turn them on |
 | content with `audience=client` | shown | hidden |
 
 To choose the profile for a document, write `profile: internal` in its frontmatter. The option `--profile` takes priority. `druck render` and `druck lint` print the profile they use:
@@ -72,7 +73,23 @@ We earn 20 % on this offer.
 
 `audience=internal` also works on `::include` to hide a whole file, and on components in a sentence.
 
-Place hidden blocks at the end of a section or next to a heading, a list or a table. Between two paragraphs, a hidden block makes them run together into one.
+## Where to place hidden parts
+
+`:::internal` and `:::draft` don't start a new paragraph. Without a break, their text joins the paragraph before or after them. Put a heading, a list or a table directly before the block, and another one directly after it. At the end of the document, nothing has to follow.
+
+If you need a note next to a paragraph, use a callout with `audience=internal`. Its text always stays separate:
+
+```markdown
+# Price
+
+:::note{title="Margin" audience=internal}
+We earn 20 % on this offer.
+:::
+
+The price includes the coffee and the cups.
+```
+
+Don't put a hidden part between two paragraphs. In the version without it, the two paragraphs become one.
 
 ## Todos
 
@@ -84,17 +101,17 @@ In the client version `druck lint` reports every todo as an error and names the 
 [error] todo offer.md:7: open todo: confirm the number (ada)
 ```
 
-`druck render` still writes the PDF and shows the same message as a warning. So run `druck lint` before you send a document:
+`druck render` still writes the PDF and shows the same message as a warning. So run `druck lint` before you send a document. Warnings, such as a link without a target, count as errors with `--strict`:
 
 ```bash
-druck lint offer.md --profile client
+druck lint offer.md --profile client --strict
 ```
 
 With `--allow-todos`, lint accepts open todos.
 
 ## Drafts
 
-Put a part that isn't finished in a `:::draft` block. It stays hidden in both versions until you ask for it:
+Put a part that isn't finished in a `:::draft` block. It stays hidden until you ask for it:
 
 ```markdown
 # Extras
@@ -108,7 +125,13 @@ We can also bring cake for 50 guests.
 druck render offer.md --profile internal --include-drafts
 ```
 
-The `note` is for you. It prints as a todo in the internal version. You can also write `drafts: true` in the frontmatter instead of `--include-drafts`. To mark a single component as a draft, add `draft` to its options: `:::note{title="Cake" draft}`.
+`--include-drafts` works for both versions. Always combine it with `--profile internal`, or the draft ends up in the PDF for your readers. The same happens with `drafts: true` in the frontmatter, which turns drafts on for every render of the document. For the client version, `druck render` only warns about it, while `druck lint` reports an error:
+
+```
+[error] draft offer.md:3: draft content rendered in the client profile
+```
+
+The `note` is for you. It prints as a todo in the internal version. To mark a single component as a draft, add `draft` to its options: `:::note{title="Cake" draft}`.
 
 ## Watermark
 

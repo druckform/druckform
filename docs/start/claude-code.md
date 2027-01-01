@@ -11,7 +11,7 @@ Start Claude Code in the folder where the document should go, and ask for it:
 Write a two-page plan for opening a small café and render it
 as a PDF with druckform. Include a table with the costs, a bar
 chart of the expected sales per month and a warning about the
-building permit. The numbers are in costs.csv and sales.csv.
+building permit. Estimate the numbers and mark them as estimates.
 ```
 
 Claude creates a Markdown file such as `cafe-plan.md` and the PDF `cafe-plan.pdf` next to it.

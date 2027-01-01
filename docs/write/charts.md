@@ -21,7 +21,7 @@ Figure :ref[sales] shows the first three months.
 
 The first column names the groups. Every other column is a series with its own colour. `type` is required, everything else is optional.
 
-With a `caption` the chart becomes a numbered [figure](figures.md): it moves to the nearest place where it fits, and `:ref[sales]` prints its number. Without one it stays where you write it.
+With a `caption` the chart becomes a numbered [figure](figures.md): it moves to the nearest place where it fits, and `:ref[sales]` prints its number. Without one it stays where you write it. Between two paragraphs, a chart with a caption needs [a paragraph break](figures.md#figures-between-two-paragraphs).
 
 ## Where the data comes from
 
@@ -48,7 +48,7 @@ March;740
 
 The path starts at the folder of the Markdown file. Note the two colons: a chart with `src` is a single line without `:::` at the end.
 
-The first line of the CSV names the columns. Separate the values with commas or semicolons.
+The first line of the CSV names the columns. Separate the values with commas or semicolons. Put a value in double quotation marks if it contains the separator, for example `"Tea, hot"`.
 
 ## How to write numbers
 
@@ -193,19 +193,20 @@ The matrix shows the IDs, and a key below it lists the names. Without an `ID` co
 
 | Option | Default | Effect |
 |---|---|---|
-| `caption` | none | Text below the chart, with a figure number |
+| `caption` | none | Text below the chart, with a figure number. Markdown in it prints as typed. |
 | `id` | none | Name for `:ref[...]`, needs a `caption` |
 | `x` | first column | Column with the groups |
 | `y` | all other columns | Columns to draw, separated by commas |
 | `title` | none | Title above the chart, except for risk matrices |
 | `xlabel`, `ylabel` | none | Titles of the axes, for bar, line, scatter and waterfall charts |
 | `unit` | none | Unit after the values, such as `%` |
-| `ymin`, `ymax` | from the data | Range of the value axis |
-| `legend` | `auto` | `none`, `right` or `below`. `auto` shows a legend for two or more series. |
+| `ymin`, `ymax` | from the data | Range of the value axis, for bar, line, scatter and waterfall charts |
+| `legend` | `auto` | `none`, `right` or `below`. `auto` shows a legend for pie charts and for two or more series. Waterfall charts and risk matrices have none. |
 | `height` | `0.35` | Height of the chart as a share of the text height |
 | `width` | `1` | Width as a share of the text width, for bar, line, scatter and waterfall charts |
+| `numberformat` | from the language | How the numbers in the data are written: `point` or `comma` |
 | `show-data` | off | Prints the data as a table below the chart |
-| `colors` | from the style | Colours for the series, by their names in the style: `colors="danger,accent"` |
+| `colors` | from the style | Colours for bar, line, pie, scatter and radar charts, by their names in the style: `colors="danger,accent"` |
 
 Put a value in quotation marks if it contains a space. `accent`, `warning` and `danger` are colours that every style has.
 

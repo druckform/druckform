@@ -58,7 +58,7 @@ This writes `handbook.pdf` with a table of contents and both chapters.
 
 ## Adjust the heading levels
 
-`shift` moves all headings of a file down. With `shift=1`, `#` becomes `##`:
+`shift` moves the headings of a file down, if they are written with `#`. With `shift=1`, `#` becomes `##`:
 
 ```markdown
 # Recipes

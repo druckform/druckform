@@ -44,6 +44,26 @@ Without `:::figure`, an image stays exactly where you write it. It has no number
 
 A figure goes to the nearest place where it fits, often the top of the same or the next page. The text continues around it, so refer to the figure by number instead of writing "below". A figure never moves past the next `#` heading.
 
+## Figures between two paragraphs
+
+A figure doesn't end a paragraph. If there is a paragraph directly before it and another directly after it, the two print as one. To keep them apart, add this block after the figure:
+
+```markdown
+We open the kitchen in May.
+
+:::figure{caption="Floor plan of the café"}
+![Floor plan](images/floor-plan.png)
+:::
+
+:::raw{format=latex}
+\par
+:::
+
+The seats follow in June.
+```
+
+Next to a heading, a list or a table you don't need it.
+
 ## Several images in one figure
 
 ```markdown

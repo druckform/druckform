@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { type DefaultTreeAdapterTypes, parse } from "parse5";
 
 const external = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
 
@@ -14,21 +15,18 @@ function htmlFiles(dir: string): string[] {
   );
 }
 
-const value = `"[^"]*"|'[^']*'|[^\\s>"']+`;
-const startTag = new RegExp(
-  `<[a-z][^\\s>/]*((?:[\\s/]+[^\\s=>/]+(?:=(?:${value}))?)+)[\\s/]*>`,
-  "gi",
-);
-const attribute = new RegExp(`([^\\s=>/]+)(?:=(${value}))?`, "g");
-
-/** The values of these attributes in all start tags. */
+/** The values of these attributes in all tags, as a browser reads them. */
 function attributes(html: string, names: string[]): string[] {
   const out: string[] = [];
-  for (const [, tag = ""] of html.matchAll(startTag)) {
-    for (const [, name = "", quoted = ""] of tag.matchAll(attribute)) {
-      if (names.includes(name.toLowerCase())) out.push(quoted.replace(/^(["'])(.*)\1$/s, "$2"));
+  const walk = (node: DefaultTreeAdapterTypes.Node): void => {
+    if ("attrs" in node) {
+      for (const attr of node.attrs) if (names.includes(attr.name)) out.push(attr.value);
     }
-  }
+    if ("content" in node) walk(node.content);
+    if ("childNodes" in node) node.childNodes.forEach(walk);
+  };
+  // Without scripting, the content of <noscript> is parsed too.
+  walk(parse(html, { scriptingEnabled: false }));
   return out;
 }
 
@@ -38,13 +36,6 @@ function decode(s: string): string {
   } catch {
     return s;
   }
-}
-
-function decodeEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
 }
 
 /** Finds the file that serves a URL path, or undefined. */
@@ -67,7 +58,7 @@ export function checkLinks(distDir: string): string[] {
   const idsOf = (file: string) => {
     let set = ids.get(file);
     if (!set) {
-      set = new Set(attributes(readFileSync(file, "utf8"), ["id"]).map(decodeEntities));
+      set = new Set(attributes(readFileSync(file, "utf8"), ["id"]));
       ids.set(file, set);
     }
     return set;
@@ -77,7 +68,7 @@ export function checkLinks(distDir: string): string[] {
     const pageUrl = `/${relative(distDir, page).split("\\").join("/")}`;
     const html = readFileSync(page, "utf8");
     for (const raw of attributes(html, ["href", "src"])) {
-      const link = decodeEntities(raw).trim();
+      const link = raw.trim();
       if (link === "" || external.test(link)) continue;
       const hash = link.indexOf("#");
       const beforeHash = hash === -1 ? link : link.slice(0, hash);
