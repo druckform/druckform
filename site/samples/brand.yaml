@@ -1,0 +1,14 @@
+# The colours and page size of the druckform brand.
+tokens:
+  colors:
+    cyan: "#00A0E3"
+    magenta: "#E5007E"
+    yellow: "#FFDD00"
+    text: "#231F20"
+    textQuiet: "#4D4A4B"
+    findingLabel: "#B0005F"
+    # Titles of callouts and the like. Cyan is too light for text.
+    accent: "#231F20"
+  page:
+    size: a4
+    margin: "25mm"

@@ -1,0 +1,8 @@
+lockfileVersion: 1
+kits:
+  '@druckform/consulting-kit':
+    version: 1.0.0
+    resolved: npm:@druckform/consulting-kit@1.0.0
+    registry: https://registry.npmjs.org/
+    integrity: sha512-ySGKsOVLTGrEpzi+m9+kJemGOv0MJnOh9PqYG2YJ7NQ3157kID6eRyFgf4Rk2KN+mGTHr3ts/ND6WS6nJd/e8Q==
+    permissions: {}

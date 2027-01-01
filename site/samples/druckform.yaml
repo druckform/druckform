@@ -1,0 +1,4 @@
+template: druckform
+style: brand.yaml
+kits:
+  "@druckform/consulting-kit": "^1.0.0"
