@@ -16,11 +16,12 @@ neutral and in a druckform design.
 
 ## Goals
 
-- A letter needs a recipient, a sender, a date and the text. Everything else is optional.
+- The kit defines the layout of a letter, not its content. Something is an element of its own only if
+  the layout treats it differently from the text, for example by its position.
 - The address is visible in the window of a German envelope, and the fold marks are in the right place.
 - A company template changes letterhead, footer, fonts and colours. It can't move the address by
   accident.
-- Adding the layout of another country means adding data, labels and tests to the kit. Letters
+- Adding the layout of another country means adding data and tests to the kit. Letters
   written before look the same afterwards.
 
 ## Non-goals
@@ -32,6 +33,7 @@ neutral and in a druckform design.
 
 ## Anti-goals
 
+- Checking or supplying what belongs into a correct letter, such as a salutation, a date or a closing.
 - A letter that looks right on the screen but has part of its address hidden in the window.
 - A company template that has to be changed when the kit gets a new field.
 - German rules baked into code that other countries would have to work around.
@@ -88,7 +90,7 @@ Errors and checks:
 | `druck preview-component` with a part | the same kind of refusal as for `document` today |
 
 `doctor` renders the layout once to check it. For this it now applies the default values of the
-template and puts sample text into required keys, so that a layout may stop on missing keys.
+template and puts sample text into required keys, as a real document would have them.
 
 Templates without parts behave as before. The docs pages on page layout, components and the command
 reference, and the skill `druckform-authoring`, describe parts. This is a minor version, 0.9.
@@ -100,7 +102,6 @@ reference, and the skill `druckform-authoring`, describe parts. This is a minor 
 ```markdown
 ---
 template: "@druckform/letter-kit"
-lang: en
 from: |
   Corner Café
   Market Street 4
@@ -109,47 +110,52 @@ to: |
   Jane Miller
   Garden Road 12
   20095 Hamburg
-date: 4 January 2027
+info: |
+  Your reference: Spring fair
+  Date: 4 January 2027
 subject: Your order for the spring fair
 ---
 
 Dear Ms Miller,
 
 thank you for your order. We deliver on 1 May at 7:00.
+
+Kind regards
+
+::signature
+
+Corner Café
 ```
 
-The names are invented. The salutation is the first paragraph of the text. Closing, signature space
-and name follow the text by themselves.
+The names are invented. Salutation, closing, name and a list of enclosures are ordinary text.
 
-### What can be set
+### Elements with a place of their own
 
-All keys are at the start of the document. A company or a person who writes many letters gives the
-ones that stay the same a default in their own template, under `frontmatter`.
+All keys are at the start of the document and none is required. A key that is missing prints nothing.
+A template of a company or a person can give a key a default value under `frontmatter`.
 
-| Key | Required | Prints |
-|---|---|---|
-| `to` | yes | the recipient, one line each, at most 6 lines |
-| `from` | yes | the sender. The first line is the name. Also the small return address in the window, in one line. |
-| `date` | yes | the date, as written |
-| `subject` | no | bold, above the text, without the word "subject" |
-| `postal-note` | no | a note above the recipient, such as "Einschreiben", at most 3 lines |
-| `your-reference`, `your-message`, `our-reference`, `our-message`, `contact`, `phone`, `email` | no | lines of the information block on the right, above the date. Only those that are set appear. |
-| `closing` | no | default "Mit freundlichen Grüßen" or "Kind regards" |
-| `signature` | no | name below the signature space, default the first line of `from` |
-| `enclosures` | no | a list, printed below the signature |
-| `company` | no | details in the footer of the first page, such as bank and register entry. Blank lines separate columns, at most 4. |
-| `format` | no | `din-b` (default) or `din-a` |
-| `marks` | no | `false` leaves out fold and hole marks, for letters sent by email |
+| Key | Prints |
+|---|---|
+| `to` | the recipient in the lower zone of the address field, at most 6 lines |
+| `from` | the sender in the letterhead, and in one small line above the recipient |
+| `postal-note` | a note above the recipient, such as "Einschreiben", at most 3 lines |
+| `info` | the information block on the right. In a line with a colon and a space, the part before the first one is the label. Other lines are printed as written, such as "Berlin, 4 January 2027". |
+| `subject` | bold, with its own distance to address and text. Also the title of the PDF. |
+| `footer` | text at the bottom of the first page, such as bank and register entry. Blank lines separate columns, at most 4. |
+| `format` | `din-b` (default) or `din-a` |
+| `marks` | `false` leaves out fold and hole marks, for letters sent by email |
 
-`to`, `from` and `company` are block texts (`|`), because default values in templates can only be text.
-Every optional text key has an empty default, and empty means "not set". Otherwise a YAML part would
-print the name of a missing key.
+`to`, `from`, `postal-note`, `info` and `footer` are block texts (`|`), because default values in
+templates can only be text. Every key has an empty default. Otherwise a YAML part would print the name
+of a missing key.
 
-Labels exist in German and English and follow `lang`; without `lang` they are English. The other
-languages that druckform knows stop the render with a message that names the two.
+`::signature` is the one component of the kit. It leaves three empty lines for signing by hand and keeps
+the paragraph before and after it on the same page. It belongs to the template, so documents need no
+`use:`.
 
+The kit prints no words of its own and so needs no translations. `lang` works as in every document.
 `watermark` works as in `base`. `title`, `subtitle`, `cover` and `toc` have no effect in a letter, and
-the README says so. The PDF's title is the subject.
+the README says so.
 
 ### Look of the neutral template
 
@@ -173,14 +179,14 @@ the README says so. The PDF's title is the subject.
 │                                              │
 │  Corner Café                                 │
 -                                              │  fold mark
-│  company details in up to 4 columns          │
+│  footer in up to 4 columns                   │
 └──────────────────────────────────────────────┘
 ```
 
 Black on white, in a sans serif font that works with Docker and with local tools, unless the style or
 `letterstyle` sets another. druckform's own default has serifs. 11 pt text, 8 to 9 pt for labels and footer.
-Following pages have no letterhead. They show the name of the recipient and the date at the top. If a
-letter has more than one page, each shows "Page 2 of 3" or "Seite 2 von 3" at the bottom right.
+Following pages have no letterhead. They show the first line of `to` at the top. If a letter has more
+than one page, each shows its number and the number of pages at the bottom right, as "2 / 3".
 Headings in the text have no numbers. All components of `base` work in a letter, such as tables.
 
 ### Measurements
@@ -200,8 +206,8 @@ All in mm from the top left corner of an A4 page.
 | Following pages: top of the text, lower margin | 30, 25 | 30, 25 |
 
 Text in the address field starts at 25, in line with the text. The subject starts 8.46 below the
-address field or the information block, whichever ends lower. Two empty lines follow the subject, one
-the salutation, one goes before the closing, three are left for the signature.
+address field or the information block, whichever ends lower. Two empty lines follow the subject.
+Paragraphs are one empty line apart, and `::signature` leaves three.
 
 Sources: address field, fold marks and return address from the KOMA-Script class option files
 `DIN` and `DINmtext`; zones, information block and empty lines from din-5008-richtlinien.de and
@@ -220,8 +226,7 @@ countries:
 - fold marks and hole mark, each optional
 - whether the return address is printed in the window
 
-The page layout reads only this row and contains no German measurement. Labels are in a second table,
-by language. To prove it, the tests contain a made-up format on US letter paper with the address on
+The page layout reads only this row and contains no German measurement. To prove it, the tests contain a made-up format on US letter paper with the address on
 the right and no hole mark, and render a letter with it. It isn't part of the published kit.
 
 A released format never changes its positions in a way that moves the address, except to correct a
@@ -232,7 +237,7 @@ mistake.
 | Part | Space | Neutral version |
 |---|---|---|
 | `letterhead` | from the top of the page to the address field, as wide as the text | sender, right aligned |
-| `letterfooter` | bottom of the first page, as wide as the text | `company` in columns |
+| `letterfooter` | bottom of the first page, as wide as the text | `footer` in columns |
 | `letterstyle` | not printed: LaTeX before the text, for fonts and links | empty |
 
 The footer is as high as its content, and the text of the first page ends above it. A letterhead or
@@ -246,13 +251,12 @@ layout of its own.
 
 The render stops with a message that names the key, and prints no PDF:
 
-- `to`, `from` or `date` is missing or empty
 - `to` has more than 6 lines or `postal-note` more than 3
 - a line of the address is wider than the field
 - the return address doesn't fit into one line at 6 pt (it is printed at 8 pt and shrinks down to 6)
 - an unknown `format`, or a value other than `true` and `false` for `marks`
 
-`druck lint` reports missing keys, because the template declares them. It can't report the others.
+`druck lint` can't report these, because only the render measures the text.
 
 ## Constraints
 
@@ -270,8 +274,8 @@ The render stops with a message that names the key, and prints no PDF:
   subject with `pdftotext -bbox`, fold and hole marks in the page image. Tolerance 0.5 mm.
 - The address is at the same position with the neutral template and with a template that redraws all
   three parts.
-- One letter of each kind: private with the required keys only; business with all keys; three pages
-  long; German and English; `marks: false`.
+- One letter of each kind: private with `to` and `from` only; business with all keys; no keys at all;
+  three pages long; `marks: false`; a closing that would end up alone at the bottom of a page.
 - Each message under "When something doesn't fit".
 - The made-up format.
 - By hand before 1.0.0: print `din-b` and `din-a` at 100%, fold them and look at the address in a window
@@ -297,6 +301,6 @@ The render stops with a message that names the key, and prints no PDF:
 
 ## Done when
 
-- A letter with the four keys of the example renders with `din-b` and passes the envelope test.
+- The example letter renders with `din-b` and passes the envelope test.
 - A company template with three small files renders the same letter in its own design.
 - `druck kit check` passes, and the kit's README leads from installation to the first letter.
