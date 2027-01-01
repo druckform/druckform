@@ -37,7 +37,13 @@ The block between the two `---` lines is the frontmatter. It holds the document'
 druck lint document.md
 ```
 
-`lint` reads the document without rendering it and reports problems, such as a component that lacks a required option. Remove `title="Units"` from the note and `lint` stops with an error that names the component, the line and the missing `title`. A clean document prints `✓ No issues found.`
+`lint` reads the document without rendering it and reports problems. If you write `:::notes` instead of `:::note`, for example, it prints this and fails:
+
+```
+[error] notes document.md:15: Unknown component 'notes'
+```
+
+A clean document prints `✓ No issues found.`
 
 Some problems are only warnings, such as a link to a heading that doesn't exist. `lint` prints them but still counts as successful. With `--strict` it fails on warnings too, which is useful in scripts.
 

@@ -3,7 +3,7 @@ title: Environment and files
 description: The environment variables druckform reads, and the files and folders it uses.
 ---
 
-You don't need any of these variables for normal work. Options on the command line count more than variables.
+You don't need any of these variables for normal work. If you set the same thing with an option on the command line, the option wins.
 
 ## Environment variables
 
@@ -22,7 +22,7 @@ For a single command, put the variable in front of it:
 DRUCK_ENGINE=docker druck render menu.md
 ```
 
-If `DRUCKFORM_TEMPLATES_DIR` is set, every command stops with an error. Templates belong into the folder `templates` of a [project](../design/projects.md).
+If `DRUCKFORM_TEMPLATES_DIR` is set, every command stops with an error. Templates belong in the folder `templates` of a [project](../design/projects.md).
 
 druckform also uses these general variables:
 

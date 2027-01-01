@@ -26,7 +26,7 @@ The fridge holds 9 °C. The limit is 7 °C.
 :::
 ```
 
-Check and render it as usual:
+Check and render it. `druck lint` [needs Node 26](#kits-with-code-need-node-26) for documents with this kit:
 
 ```bash
 druck lint check.md

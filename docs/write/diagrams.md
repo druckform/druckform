@@ -44,7 +44,7 @@ The [PlantUML website](https://plantuml.com/) explains the syntax. PlantUML diag
 
 ## Size
 
-A diagram is never wider than the text or higher than 82 % of the text area. To make one smaller, add its greatest height to the first line, as `maxheight`. `0.3` is 30 % of the text area:
+A diagram is never wider than the text or higher than 82% of the text area. To make one smaller, add its greatest height to the first line, as `maxheight`. `0.3` is 30% of the text area:
 
 ````markdown
 ```mermaid maxheight=0.3

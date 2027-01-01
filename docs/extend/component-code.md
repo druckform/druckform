@@ -132,7 +132,7 @@ The third argument of `render` gives access to the style and the document:
 | `ctx.plainContext` | for `inline` components, `true` in headings, table headers, captions of tables and links |
 | `ctx.profile`, `ctx.includeDrafts` | `"client"` or `"internal"`, and whether drafts are shown |
 | `ctx.glossary` | the terms of the [glossary](#terms-of-the-glossary) that the document uses |
-| `ctx.permissions` | [what the code may do](permissions.md#print-something-instead) |
+| `ctx.permissions` | [what the code may do](permissions.md#work-without-a-permission) |
 
 List every colour and length the code uses in `requiredTokens`. `druck lint` then reports a style that lacks one:
 

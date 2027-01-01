@@ -120,7 +120,7 @@ These settings are under `diagrams.mermaid`:
 
 If a style has the key `mermaid`, it replaces all of `mermaid` in weaker styles, not single values.
 
-`themeVariables` counts more than `themeVariablesRef`, and both count more than `theme`. The path of the file starts at the folder of the style file. For a style in a template, it starts at the folder of `--style`, or else at the folder of the images.
+`themeVariables` takes priority over `themeVariablesRef`, and both take priority over `theme`. The path of the file starts at the folder of the style file. For a style in a template, it starts at the folder of `--style`, or else at the folder of the images.
 
 ```json
 { "primaryColor": "#FFE0B2", "primaryBorderColor": "#C75B12", "lineColor": "#C75B12" }

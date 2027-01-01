@@ -155,7 +155,7 @@ It finds:
 
 - files and settings of components that are wrong or incomplete
 - words in double braces that stand for nothing
-- colours that the code uses and doesn't declare, or that the style lacks
+- colours and lengths that a component in TypeScript uses by name and doesn't list in `requiredTokens`. `druck lint` checks whether the style has them.
 - options that get into LaTeX without being made safe
 - names and options that druckform keeps for itself
 - changed components that [accept less than the original](../extend/override.md#redraw-a-component)

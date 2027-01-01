@@ -41,7 +41,7 @@ Every attribute is optional. A table without an attribute line has no caption an
 
 A table is always as wide as the text. Without `widths` all columns are equally wide, and long text wraps inside its cell. A single long word doesn't wrap and can run into the next column, so give such a column more width.
 
-Colons in the line below the header align a column: `:---` left, `:---:` centred, `---:` right. They take priority over `.numeric`. Numbers may have a sign, a decimal point or comma, and a unit, as in `82.0 %`.
+Colons in the line below the header align a column: `:---` left, `:---:` centred, `---:` right. They take priority over `.numeric`. Numbers may have a sign, a decimal point or comma, and a unit, as in `82.0%`.
 
 To align the number columns of every table, set this in the frontmatter:
 

@@ -304,7 +304,7 @@ No language, `text` or `plain` print plain; an unknown language prints plain wit
 :::
 ````
 
-Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. For data written with the other separator, `numberformat=point|comma` on the chart changes how that chart's data is read (printing keeps the document's format). `id` needs a `caption`. Generated words (risk-matrix titles, key) follow `lang`. Colours: style tokens `chart1`…`chart8`, `chartUp/Down/Total`, `riskLow/Mid/High`, all optional. Details in https://github.com/druckform/druckform/blob/main/docs/write/charts.md.
+Numbers use the document's decimal separator and no thousands separator (`1000`, never `1,000`): the other separator is a lint and render error with file, line and column. For data written with the other separator, `numberformat=point|comma` on the chart changes how that chart's data is read (printing keeps the document's format). `id` needs a `caption`. Generated words (risk-matrix titles, key) follow `lang`. Colours: `colors="danger,accent"` on the chart names colours of the style for its series; the style tokens `chartUp/Down/Total` (waterfall) and `riskLow/Mid/High` (risk matrix) are optional. Details in https://github.com/druckform/druckform/blob/main/docs/write/charts.md.
 
 ## Directory Layout
 

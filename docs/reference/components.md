@@ -391,7 +391,7 @@ A part that prints only in the internal version.
 
 ```markdown
 :::internal
-We earn 20 % on this offer.
+We earn 20% on this offer.
 :::
 ```
 

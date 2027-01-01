@@ -95,9 +95,11 @@ On Node 22 and 24, the code of a project can use the network without permission.
 
 Threads (`Worker`), native add-ons and WASI never work. A call that takes longer than 30 seconds, or more than 512 MB of memory, ends the render.
 
-## Print something instead
+## Work without a permission
 
-`druck lint`, `druck doctor` and `druck components` run without the permissions you declare. Code outside of `render` runs there too, so it must not fail without them. `render` itself can't wait for an answer, which means that a request to the network has to stand outside. Catch its error:
+`druck lint`, `druck doctor` and `druck components` run without the permissions you declare. Code outside of `render` runs there too, so it must not fail without them.
+
+`render` can't wait for a network request. Make the request at the top of the file, outside of `render`, and catch its error:
 
 ```ts
 const rate = await fetch("https://example.com/rate.txt")

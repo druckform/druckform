@@ -28,9 +28,9 @@ The path starts at the folder of the Markdown file. Keep images in the document'
 
 ## Image size
 
-An image prints at its own size. druckform shrinks it if it is wider than the text or higher than 82 % of the text area.
+An image prints at its own size. druckform shrinks it if it is wider than the text or higher than 82% of the text area.
 
-To make an image smaller, set its greatest height in quotation marks after the path. `0.3` is 30 % of the text area. The image keeps its proportions:
+To make an image smaller, set its greatest height in quotation marks after the path. `0.3` is 30% of the text area. The image keeps its proportions:
 
 ```markdown
 ![Floor plan](images/floor-plan.png "maxheight=0.3")

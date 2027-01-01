@@ -19,7 +19,7 @@ druck: engine=auto → docker (missing tools below)
 
 `druck kit check` renders the example of a kit, and chooses in the same way. If the kit contains code and your Node is older than version 26, it always uses Docker. All other commands, such as `druck lint`, run on your computer.
 
-Choose yourself with `--engine`, or with the variable `DRUCK_ENGINE` for all commands. `--engine` counts more. For `druck kit check`, only the variable works.
+Choose yourself with `--engine`, or with the variable `DRUCK_ENGINE` for all commands. If you use both, `--engine` wins. For `druck kit check`, only the variable works.
 
 ```bash
 druck render menu.md --engine docker

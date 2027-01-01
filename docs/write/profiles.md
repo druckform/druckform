@@ -67,7 +67,7 @@ Every component takes the option `audience`. This callout appears only in the in
 
 ```markdown
 :::note{title="Margin" audience=internal}
-We earn 20 % on this offer.
+We earn 20% on this offer.
 :::
 ```
 
@@ -83,7 +83,7 @@ If you need a note next to a paragraph, use a callout with `audience=internal`. 
 # Price
 
 :::note{title="Margin" audience=internal}
-We earn 20 % on this offer.
+We earn 20% on this offer.
 :::
 
 The price includes the coffee and the cups.
