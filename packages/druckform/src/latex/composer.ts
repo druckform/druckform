@@ -268,12 +268,15 @@ export function composeDocument(
       let text = node.content;
       const placeholders = new Map<string, string>();
       let idx = 0;
+      // Longer when the text itself contains it, which must be printed as written.
+      let stem = "DRUCKFORMDIAGRAM";
+      while (text.includes(stem)) stem += "X";
       for (const [fence, { pdfPath, maxHeight }] of diagramMap) {
         // Placeholder must survive mdToLatex's escapeTeX untouched: letters and
         // digits only (no `_` — escapeTeX turns `_` into `\_`, which would break
         // the post-pass replaceAll below). The `END` terminator keeps no index a
         // prefix of another (e.g. "...1END" never matches inside "...10END").
-        const placeholder = `DRUCKFORMDIAGRAM${idx++}END`;
+        const placeholder = `${stem}${idx++}END`;
         const heightArg = maxHeight ?? "\\druckDiagramMaxHeight";
         placeholders.set(
           placeholder,
@@ -299,7 +302,7 @@ export function composeDocument(
       });
       // Replace placeholders with actual LaTeX after escaping
       for (const [placeholder, latexCmd] of placeholders) {
-        latex = latex.replaceAll(placeholder, latexCmd);
+        latex = latex.replaceAll(placeholder, () => latexCmd);
       }
       trackLines(latex, "text", node.sourceLine, node.sourceFile);
       return latex;
@@ -486,7 +489,8 @@ export function composeDocument(
   }
 
   const body = renderNodes(doc.nodes);
-  const tex = full.replace(BODY_MARKER, body);
+  // Functions as replacements: in a string, `$$` or `$'` would have a meaning.
+  const tex = full.replace(BODY_MARKER, () => body);
 
   // Everything around the body comes from the page layout, its parts or a preamble.
   const bodyEnd = PREAMBLE_LINES + body.split("\n").length;
