@@ -49,9 +49,9 @@ We rate a finding by what an attacker gains and by what the attack requires.
 
 | Severity | Meaning |
 |---|---|
-| High | An attacker who gets into an account once can stay in it without a time limit. |
-| Medium | An attacker can get access or customer data, but first needs a leaked password, a stolen key or a second weakness. |
-| Low | The weakness reveals details or removes a protection, but gives no access. |
+| High | An attacker can take over an account or read travel data directly, or can stay in an account without a time limit. |
+| Medium | An attacker can get into an account or read travel data, but first needs a leaked password, a stolen key or a second weakness. |
+| Low | The weakness reveals limited details, such as email addresses or software versions, or removes a protection. It gives no access to accounts or travel data. |
 
 {widths="1,6"}
 
