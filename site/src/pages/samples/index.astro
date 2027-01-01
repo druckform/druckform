@@ -12,10 +12,10 @@ const sizes = `(min-width: 48rem) min(${93 / samples.length}vw, ${80 / samples.l
     <p class="lead">Each document comes with its PDF and the Markdown behind it.</p>
     <ul>
       {
-        samples.map(({ slug, name, summary, previewPage = 1, previewAlt }) => (
+        samples.map(({ slug, name, summary, previewPage = 1, previewAlt }, i) => (
           <li>
             <a href={`/samples/${slug}/`}>
-              <PageImage sample={slug} page={previewPage} alt={previewAlt} sizes={sizes} eager />
+              <PageImage sample={slug} page={previewPage} alt={previewAlt} sizes={sizes} eager={i === 0} />
               <h2>{name}</h2>
             </a>
             <p>{summary}</p>

@@ -21,6 +21,7 @@
     "@fontsource-variable/archivo": "^6.0.3",
     "@fontsource-variable/martian-mono": "^6.0.4",
     "astro": "7.5.8",
+    "astro-expressive-code": "0.44.4",
     "unist-util-visit": "^5.2.0"
   },
   "devDependencies": {

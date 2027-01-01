@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkPlaceholders } from "../scripts/check-placeholders.ts";
+import { checkPlaceholders, isPublishing } from "../scripts/check-placeholders.ts";
 
 function site(legal: string, docs = ""): string {
   const dist = mkdtempSync(join(tmpdir(), "placeholders-"));
@@ -15,6 +15,16 @@ function site(legal: string, docs = ""): string {
   }
   return dist;
 }
+
+describe("isPublishing", () => {
+  it.each(["true", "1", "yes", "TRUE"])("is on for %s", (value) => {
+    expect(isPublishing(value)).toBe(true);
+  });
+
+  it.each([undefined, "", "false", "0"])("is off for %s", (value) => {
+    expect(isPublishing(value)).toBe(false);
+  });
+});
 
 describe("checkPlaceholders", () => {
   it("names the page and every placeholder", () => {

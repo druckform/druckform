@@ -5,6 +5,8 @@ import { defineConfig } from "astro/config";
 import { codeTheme } from "./src/lib/code-theme.ts";
 import { rehypeMdLinks } from "./src/lib/rehype-md-links.ts";
 
+const copyIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="black" stroke-width="1.75"><path d="M7 7V3h10v10h-4M3 7h10v10H3z"/></svg>`;
+
 const docsDir = fileURLToPath(new URL("../docs", import.meta.url));
 
 export default defineConfig({
@@ -19,7 +21,7 @@ export default defineConfig({
     starlight({
       title: "druckform",
       disable404Route: true, // src/pages/404.astro
-      customCss: ["./src/styles/brand.css", "./src/styles/docs.css"],
+      customCss: ["./src/styles/brand.css", "./src/styles/code.css", "./src/styles/docs.css"],
       components: {
         Header: "./src/components/docs/Header.astro",
         Footer: "./src/components/docs/Footer.astro",
@@ -43,7 +45,17 @@ export default defineConfig({
           codePaddingBlock: "1rem",
           codePaddingInline: "1.25rem",
           uiFontFamily: "var(--font-text)",
-          frames: { frameBoxShadowCssValue: "none" },
+          frames: {
+            frameBoxShadowCssValue: "none",
+            // The copy button looks like the one in Command.astro.
+            copyIcon: `url("data:image/svg+xml,${encodeURIComponent(copyIcon)}")`,
+            inlineButtonForeground: "#bdb9ba",
+            inlineButtonBackgroundHoverOrFocusOpacity: "0",
+            inlineButtonBackgroundActiveOpacity: "0",
+            inlineButtonBorderOpacity: "0",
+            tooltipSuccessBackground: "#231f20",
+            tooltipSuccessForeground: "#ffffff",
+          },
         },
       },
       sidebar: [

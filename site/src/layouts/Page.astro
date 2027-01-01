@@ -8,9 +8,11 @@ import "../styles/page.css";
 interface Props {
   title: string;
   description: string;
+  /** False for the 404 page, which has no address of its own. */
+  hasAddress?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, hasAddress = true } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site);
 ---
 <!doctype html>
@@ -20,7 +22,7 @@ const url = new URL(Astro.url.pathname, Astro.site);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={url} />
+    {hasAddress && <link rel="canonical" href={url} />}
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href={archivo} as="font" type="font/woff2" crossorigin />
@@ -28,7 +30,7 @@ const url = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:site_name" content="druckform" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={url} />
+    {hasAddress && <meta property="og:url" content={url} />}
     <meta property="og:image" content={new URL("/preview.png", Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
   </head>

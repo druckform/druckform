@@ -36,14 +36,14 @@ h3 {
 }
 
 h1 {
-  font-size: var(--h1);
+  font-size: clamp(1.75rem, 1.25rem + 3vw, 4.875rem);
   font-weight: 900;
   line-height: 0.98;
   letter-spacing: -0.0256em; /* -2px at 78px */
 }
 
 h2 {
-  font-size: var(--h2);
+  font-size: clamp(1.5rem, 1.05rem + 2.3vw, 2.5rem);
   font-weight: 800;
   line-height: 1.05;
 }

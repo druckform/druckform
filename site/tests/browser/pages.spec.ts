@@ -52,10 +52,17 @@ for (const path of pages) {
 
   test(`${path} describes itself for shared links`, async ({ page, request }) => {
     await page.goto(path);
-    const url = `https://druckform.dev${path === missingPage ? "/404/" : path}`;
-    for (const [selector, attribute, value] of [
+    const url = `https://druckform.dev${path}`;
+    const address = [
       ["link[rel=canonical]", "href", url],
       ['meta[property="og:url"]', "content", url],
+    ] as const;
+    for (const [selector, attribute, value] of address) {
+      // The 404 page stands at every unknown address and has none of its own.
+      if (path === missingPage) await expect(page.locator(selector)).toHaveCount(0);
+      else await expect(page.locator(selector)).toHaveAttribute(attribute, value);
+    }
+    for (const [selector, attribute, value] of [
       ['meta[property="og:title"]', "content", /\S/],
       ['meta[property="og:description"]', "content", /\S/],
       ['meta[property="og:type"]', "content", /^(website|article)$/],
@@ -124,6 +131,59 @@ test("the Markdown source scrolls with the keyboard and keeps the page short", a
   await source.focus();
   await page.keyboard.press("End");
   await expect.poll(() => source.evaluate((e) => e.scrollTop)).toBeGreaterThan(500);
+});
+
+for (const [width, height] of [
+  [320, 640],
+  [1280, 800],
+] as const) {
+  test(`the Markdown source ends within a line at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/samples/security-audit/");
+    await page.evaluate(() => document.fonts.ready);
+    const source = page.getByRole("region", { name: "Markdown source" });
+    const cut = await source.evaluate((box) => {
+      const first = box.querySelector(".ec-line .code");
+      if (!first) throw new Error("no line");
+      const top = first.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      const line = Number.parseFloat(getComputedStyle(first).lineHeight);
+      return ((box.clientHeight - top) / line) % 1;
+    });
+    expect(cut).toBeGreaterThan(0.3);
+    expect(cut).toBeLessThan(0.7);
+  });
+}
+
+for (const [path, name] of [
+  ["/samples/security-audit/", /^Copy druck kit add/],
+  ["/samples/security-audit/", "Copy to clipboard"],
+  [docsPage, "Copy to clipboard"],
+] as const) {
+  test(`${path} shows the focus on the button "${name}"`, async ({ page }) => {
+    await page.goto(path);
+    const button = page.getByRole("button", { name }).first();
+    await page.keyboard.press("Tab"); // Focus from the keyboard, so that the ring shows.
+    await button.focus();
+    await expect(button).toHaveCSS("outline-style", "solid");
+    await expect(button).toHaveCSS("outline-color", "rgb(255, 255, 255)");
+    await expect(button).toHaveCSS("border-radius", "0px");
+  });
+}
+
+test("the styles of the docs stay in the docs", async ({ page }) => {
+  const docsStyle = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--sl-font"));
+  for (const path of pages) {
+    await page.goto(path);
+    if (path === docsPage) expect(await docsStyle()).not.toBe("");
+    else expect(await docsStyle(), path).toBe("");
+  }
+});
+
+test("the overview gives priority to its first image only", async ({ page }) => {
+  await page.goto("/samples/");
+  await expect(page.locator("img[fetchpriority=high]")).toHaveCount(1);
+  await expect(page.locator("main img").first()).toHaveAttribute("fetchpriority", "high");
 });
 
 test("copies the whole Markdown source", async ({ page, context }) => {

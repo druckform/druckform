@@ -2,6 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Whether `SITE_PUBLISH` asks for a site that can be published. */
+export function isPublishing(value: string | undefined): boolean {
+  return !["", "false", "0"].includes(value ?? "");
+}
+
 /**
  * Finds the details that are still missing on the legal page, written as `[name]`.
  * Returns one message per placeholder. Only a site that is to be published needs them.
@@ -20,7 +25,7 @@ export function checkPlaceholders(distDir: string, publish: boolean): string[] {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const problems = checkPlaceholders(
     process.argv[2] ?? "dist",
-    process.env.SITE_PUBLISH === "true",
+    isPublishing(process.env.SITE_PUBLISH),
   );
   for (const p of problems) console.error(p);
   if (problems.length > 0) {

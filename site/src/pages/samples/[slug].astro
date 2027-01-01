@@ -2,11 +2,13 @@
 import { root } from "astro:config/server";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { Code } from "@astrojs/starlight/components";
+// Not from Starlight, whose components bring the styles of the docs with them.
+import { Code } from "astro-expressive-code/components";
 import Command from "../../components/Command.astro";
 import PageImage from "../../components/PageImage.astro";
 import manifest from "../../generated/samples.json";
 import Page from "../../layouts/Page.astro";
+import "../../styles/code.css";
 import { type Manifest, type Sample, samples } from "../../samples.ts";
 
 export function getStaticPaths() {
@@ -119,10 +121,21 @@ const sizes = "(min-width: 62rem) min(31vw, 26rem), (min-width: 40rem) 46vw, cal
   }
 
   .scroll {
-    height: min(44rem, 80vh);
+    --line: 1.4875rem; /* 0.875rem with a line height of 1.7 */
+    height: 75vh;
+    /* Ends in the middle of a line, which shows that there is more. */
+    height: calc(1rem + min(26.5 * var(--line), round(down, 75vh, var(--line)) - 1.5 * var(--line)));
     overflow-y: auto;
-    color-scheme: dark; /* For the scrollbar */
     background: var(--text-secondary);
+  }
+
+  /* Always visible, also where the system hides scrollbars until you scroll. */
+  .scroll::-webkit-scrollbar {
+    width: 0.625rem;
+  }
+
+  .scroll::-webkit-scrollbar-thumb {
+    background: var(--text-on-dark);
   }
 
   .scroll :global(:is(.expressive-code, .frame)) {
@@ -137,6 +150,10 @@ const sizes = "(min-width: 62rem) min(31vw, 26rem), (min-width: 40rem) 46vw, cal
   .scroll :global(pre) {
     max-width: none;
     padding: 0;
+  }
+
+  .scroll :global(.copy) {
+    margin-inline-end: 0.625rem; /* Beside the scrollbar */
   }
 
   .scroll :global(.copy button) {
