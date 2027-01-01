@@ -59,14 +59,30 @@ const sizes = "(min-width: 62rem) min(31vw, 26rem), (min-width: 40rem) 46vw, cal
           </li>
         </ul>
       </div>
-      {
-        kitInstall && (
-          <div class="kit">
-            <p>{kitUse}</p>
-            <Command lines={[kitInstall]} />
-          </div>
-        )
-      }
+      <div class="use">
+        {
+          kitInstall && (
+            <div>
+              <p>{kitUse}</p>
+              <Command lines={[kitInstall]} />
+            </div>
+          )
+        }
+        <div>
+          <p>
+            This file renders only inside the samples project. You need <a href="/docs/start/install/">druckform and Docker</a>,
+            or Node 26 and LaTeX instead of Docker.
+          </p>
+          <Command
+            lines={[
+              "git clone https://github.com/druckform/druckform",
+              "cd druckform/site/samples",
+              "druck kit install",
+              `druck render ${slug}.md`,
+            ]}
+          />
+        </div>
+      </div>
       <div class="source">
         <div class="scroll" role="region" aria-label="Markdown source" tabindex="0">
           <Code code={source} lang="md" wrap />
@@ -108,10 +124,14 @@ const sizes = "(min-width: 62rem) min(31vw, 26rem), (min-width: 40rem) 46vw, cal
     list-style: none;
   }
 
-  .kit {
+  .use,
+  .use > div {
     display: grid;
     gap: 1rem;
-    align-self: end;
+  }
+
+  .use {
+    gap: 2.5rem;
   }
 
   /* The copy button is placed here, so it stays in view while the source scrolls. */

@@ -124,6 +124,8 @@ jobs:
       - name: Browser tests
         working-directory: site
         run: pnpm test:browser
+        env:
+          SITE_PUBLISH: ${{ github.event_name != 'pull_request' }} # the same as for the build
 
       - name: Upload the site
         uses: actions/upload-artifact@v7

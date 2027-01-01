@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { isPublishing } from "../../scripts/check-placeholders.ts";
 import { type Manifest, samples } from "../../src/samples.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -124,6 +125,18 @@ for (const { slug, name, summary, kitInstall } of samples) {
       "https://github.com/druckform/druckform/tree/main/site/samples",
     );
 
+    for (const command of [
+      "git clone https://github.com/druckform/druckform",
+      "cd druckform/site/samples",
+      "druck kit install",
+      `druck render ${slug}.md`,
+    ]) {
+      await expect(page.getByText(command, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: `Copy ${command}`, exact: true }),
+      ).toBeVisible();
+    }
+
     if (kitInstall) await expect(page.getByText(kitInstall, { exact: true })).toBeVisible();
     else await expect(page.locator("main")).not.toContainText("druck kit add");
   });
@@ -200,11 +213,12 @@ test("copies the whole Markdown source", async ({ page, context }) => {
     .toBe(read("samples/security-audit.md").trimEnd());
 });
 
-test("the legal page shows what is still missing", async ({ page }) => {
+test("the legal page names who is responsible", async ({ page }) => {
   await page.goto("/legal/");
-  for (const text of ["[name]", "[c/o company, street, postal code, city, country]", "[email]"]) {
-    await expect(page.locator("main")).toContainText(text);
-  }
+  const main = page.locator("main");
+  await expect(main.locator("address")).toContainText(/Email: \S/);
+  // Only a site that is published needs the details. See scripts/check-placeholders.ts.
+  if (isPublishing(process.env.SITE_PUBLISH)) await expect(main).not.toContainText(/\[[^\]]+\]/);
 });
 
 test("an unknown address leads back to the site", async ({ page }) => {
