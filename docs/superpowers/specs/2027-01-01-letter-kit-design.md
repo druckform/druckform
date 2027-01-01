@@ -286,9 +286,9 @@ The render stops with a message that names the key, and prints no PDF:
 1. Merge the website branch.
 2. Layout parts in druckform.
 3. The kit, tested against a packed build of step 2. druckform refuses kits that don't list its version,
-   so this build gets the version 0.9.0 in its `package.json`, in the kit's CI too.
-4. Release in the order of `.github/workflows/README.md`: letter kit 1.0.0 and a consulting kit that
-   lists 0.9 go to npm first, then druckform 0.9.0.
+   so this build gets the version 0.9.0 in its `package.json`.
+4. Release druckform 0.9.0 in the order of `.github/workflows/README.md`, with a consulting kit that
+   lists 0.9 first. Then publish the letter kit 1.0.0, so that its CI can install druckform from npm.
    Steps of the owner: create the repository, publish the kit by hand the first time and set up
    trusted publishing for it, print the letters for the envelope test.
 5. The letter sample and the launch of the website (task 11 of its plan).
