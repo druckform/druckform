@@ -11,6 +11,108 @@ fixed by a later step and need a quick look first.
 - Delete the leftover `.druckform-tmp-*.mjs` files in `packages/druckform/templates/base/components/`.
 - PlantUML `skinRef` has no effect (`!include` comes before `@startuml`). Fix on `main`.
 
+## Found while writing the website
+
+Seen with druckform 0.8.0. The pages describe the behaviour as it is, so when a bug is fixed, the
+sentence named after the arrow changes or goes. The most important ones come first.
+
+- A figure or chart with a caption between two paragraphs merges them into one. → `write/figures.md`,
+  "Figures between two paragraphs" (the whole section), and the last sentence of the introduction of
+  `write/charts.md`.
+- `druck kit check` fails for every kit on a Mac with Docker ("listed in … but not installed"): the lock
+  file has a path relative to `/private/var/…`, the container resolves it from `/var/…`. The same happens
+  to folder and `.tgz` kits if the project or `DRUCKFORM_HOME` is reached through a symlink. →
+  `kits/create.md`, "Check it" (`TMPDIR=/private/tmp`), and `kits/company-plugins.md`, "Pack and publish".
+- The colours `chart1` to `chart8`, and every other name with a digit or hyphen under `colors` and
+  `spacing`, stop the render with "Missing \begin{document}". Lint accepts them. → "Use only letters" in
+  `design/styles.md`, "Colours", `design/page-layout.md`, "Common changes", and `reference/style.md`,
+  "Colours" and "Spacing". `reference/style.md`, "Colours of charts", and "Charts" in the druckform
+  skill can then name `chart1` to `chart8`.
+- `:ref` to a figure that doesn't exist prints `??` without a warning. → `write/figures.md`, "Options", and
+  `reference/errors.md`, "Links and references".
+- Paragraphs run together at the edges of `:::internal`, `:::draft`, `::include` and every hidden
+  component. → `write/profiles.md`, "Where to place hidden parts", and the last rule in
+  `write/several-files.md`, "Rules".
+- Characters that the font lacks leave a gap without a warning. → `write/text.md`, "Special characters".
+- Straight double quotes print as two closing quotes. → `write/text.md`, "Special characters".
+- Lint misses missing images, and an SVG or WebP image in a document stops the render. → the introduction
+  of `write/figures.md`, and `reference/errors.md`, "Images and diagrams".
+- An unknown `accent` passes lint and stops the render with "Undefined control sequence". →
+  `write/components.md`, "Callouts", and `reference/errors.md`, "LaTeX".
+- An unknown colour under `defaults` in `template.yaml` passes lint and `doctor`. → `design/templates.md`,
+  "Check with druck doctor".
+- Pie charts, radar charts and risk matrices can run off the page without a warning. → `write/charts.md`,
+  "If a chart runs off the page".
+- A missing required option is reported as JSON. → `reference/errors.md`, "Components".
+- `{{fm.date}}` in a YAML component prints `fm.date` if the document has no date, and an option without a
+  value prints its name. → `design/page-layout.md`, "Header and footer", and `extend/first-component.md`,
+  "The component file" and "What you can write in emits".
+- A missing required key in the frontmatter is an error in lint, but `render` writes the PDF. →
+  `reference/errors.md`, "Beginning of the document".
+- The PlantUML colours from the style (`skinRef`) never work, and the key gives no warning. →
+  `write/diagrams.md`, "Colours", and `reference/style.md`, "Diagrams". The druckform skill still
+  recommends `skinRef`, under "Diagrams" and "Style File".
+- The image doesn't work with `docker run --user`, because druckform writes a temporary file into its own
+  template folder. On Linux the PDF belongs to `root`. → `reference/docker.md`, "Run the image yourself".
+- `druck kit check` accepts `--engine` and ignores it. → `reference/docker.md`, "When Docker is used", and
+  the table of common options at the top of `reference/commands.md`.
+- `druck kit install` moves a git branch kit to a newer commit than the lock file names. → `kits/use.md`,
+  "Share a project and its kits", and `contributing/internals.md`, "Installed kits".
+- `fancyhdr` isn't in the Docker image, so every render with a header downloads it. →
+  `design/page-layout.md`, the last paragraph of "Header and footer".
+- Axes print 10000 as 1 with the factor 10⁴. → `write/charts.md`, "How to write numbers".
+- `values` has no effect on a waterfall chart, and lint doesn't say so. → `write/charts.md`, "Waterfall".
+- `::glossary{pages=true}` prints "coffee., p. 1" after an explanation with a full stop. →
+  `write/glossary.md`, "Glossary".
+- `druck preview-component --params` fails if a value contains a quotation mark. →
+  `reference/commands.md`, "druck preview-component".
+- A style error always names `style.yaml`, and a missing `--style` file gives a raw `ENOENT`. →
+  `design/styles.md`, "Find mistakes", and `reference/errors.md`, "Style".
+- A `template.yaml` without `name` is listed as `undefined`. → `reference/errors.md`, "Start and project".
+- Consulting kit: its headings are English in every language. → `kits/consulting.md`, "Language".
+
+Not mentioned in the docs:
+
+- Rendering: a chart moved to the next page can push a later one over the footer; a document whose whole
+  content is hidden stops with "LaTeX compilation failed"; bar charts with small counts get steps of 0.2
+  or 0.5; Mermaid draws edges through their labels; diagrams can't use a project's own font.
+- Lint is silent about unknown options of a component, the wrong number of colons (`::badge`), a missing
+  `themeVariablesRef` file, a page layout without a place for the text and a `render` that returns a
+  number. An invalid `profile` hides other errors in the frontmatter.
+- Messages: a missing image names the first line of the text block; a Mermaid mistake prints a stack trace
+  twice; an invalid `DRUCK_ENGINE` prints the whole help and a stack trace; `--template` given twice says
+  "Template not found: 'base,base'"; a YAML component without `params` says "Cannot convert undefined or
+  null to object".
+- The hint of `doctor` recommends `tokenRef("accent")`. That adds a required option; only
+  `meta.requiredTokens` fits a colour that the code names itself.
+- Without Docker, code components below a `tsconfig.json` with an `extends` that can't be resolved print
+  an esbuild warning each. Everyone who renders `site/samples/` in a fresh clone sees them.
+- One broken template stops all documents of the project, also those that use another template.
+- Ending `preview-component --watch` with a signal leaves its container running.
+- `druck kit new`: the README it writes names a render command that fails outside a project, and the
+  plugin's `SKILL.md` says that `template:` is enough, but the kit's components also need `use:`.
+- Consulting kit 1.0.0: the line above a second finding is indented and runs into the margin, and the line
+  of the summary touches its title.
+
+## Website
+
+Put off until after the launch, unless an item says otherwise:
+
+- Before launch: look at the site once in Safari and in Firefox. So far only Chromium was tested.
+- Links from the sample pages to GitHub lead to `main` instead of the published release, and the clone
+  command gets `main` too.
+- No Content-Security-Policy in `site/public/_headers`.
+- `site.yml` builds and deploys in one job. With a separate deploy job, install scripts of npm packages
+  wouldn't run in the job that has the Cloudflare token.
+- `SITE_PUBLISH` has two meanings: the repository variable turns on publishing after a release, the
+  environment variable makes the build refuse placeholders. Rename one.
+- The alt text of the audit's first page is in `src/samples.ts` and in `src/pages/index.astro`.
+- No test compares the messages in `docs/reference/errors.md` with the source.
+- `site/` isn't in `.dockerignore`, so a local image build sends it to Docker.
+- `site/` has no `typecheck` script.
+- The Dockerfile downloads the PlantUML jar without checking a checksum.
+- The headline of the home page is larger at 900 px width than at 960 px.
+
 ## Kits — worth doing first
 
 - Docker probes (`docker info`, `docker image inspect`) have no timeout; a hung daemon blocks `kit add`,
