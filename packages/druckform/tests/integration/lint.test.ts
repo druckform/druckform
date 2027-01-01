@@ -2,10 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 // Capture stdout/stderr for --json assertions
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { lintCommand } from "../../src/commands/lint.js";
+import { templateProject } from "../helpers/template-project.js";
 
 const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
+// The fixture templates, with the fixture documents next to them.
+const PROJECT = templateProject(path.join(FIXTURES, "templates"), [
+  path.join(FIXTURES, "documents"),
+]);
+afterAll(() => fs.rmSync(PROJECT, { recursive: true, force: true }));
 
 describe("lint integration", () => {
   it("reports ok for a valid document", async () => {
@@ -15,7 +21,7 @@ describe("lint integration", () => {
       return true;
     });
 
-    process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
+    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     // Override bundled templates path via env for test isolation
     await lintCommand("base", path.join(FIXTURES, "documents/valid.md"), undefined, true);
 
@@ -280,7 +286,6 @@ describe("lint integration", () => {
 
   describe("residual leak paths", () => {
     async function lintWith(template: string, file: string) {
-      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
       const writes: string[] = [];
       vi.spyOn(process.stdout, "write").mockImplementation((s) => {
         writes.push(String(s));
@@ -291,11 +296,10 @@ describe("lint integration", () => {
         exits.push(n ?? 0);
         throw new Error("exit");
       });
-      await lintCommand(template, path.join(FIXTURES, "documents", file), undefined, true, false, {
+      await lintCommand(template, path.join(PROJECT, file), undefined, true, false, {
         profile: "client",
       }).catch(() => {});
       vi.restoreAllMocks();
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
       return { out: JSON.parse(writes.join("")), exits };
     }
 
@@ -387,7 +391,6 @@ describe("lint integration", () => {
     });
 
     it("reports leaf, container and aliased todos in the client profile", async () => {
-      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
       const writes: string[] = [];
       vi.spyOn(process.stdout, "write").mockImplementation((s) => {
         writes.push(String(s));
@@ -398,16 +401,10 @@ describe("lint integration", () => {
         exits.push(n ?? 0);
         throw new Error("exit");
       });
-      await lintCommand(
-        "aliasvis",
-        path.join(FIXTURES, "documents/todo-forms.md"),
-        undefined,
-        true,
-        false,
-        { profile: "client" },
-      ).catch(() => {});
+      await lintCommand("aliasvis", path.join(PROJECT, "todo-forms.md"), undefined, true, false, {
+        profile: "client",
+      }).catch(() => {});
       vi.restoreAllMocks();
-      process.env.DRUCKFORM_TEMPLATES_DIR = undefined;
       const out = JSON.parse(writes.join(""));
       expect(exits[0]).toBe(1);
       expect(

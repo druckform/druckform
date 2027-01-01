@@ -1,20 +1,23 @@
 import path from "node:path";
-import { loadComponent } from "../component/loader.js";
-import { legacyUses } from "../kit/legacy.js";
 import type { KitEntry } from "../kit/loader.js";
 import {
   assertNotKitComponent,
   buildKitLayer,
-  collectKitRefTypes,
-  ENGINE_REF_TYPES,
   extendsTarget,
   type KitLayer,
-  kitRefKind,
   kitWarnings,
   withPrefix,
 } from "../kit/merge.js";
 import { activeOverrides, readOverrides } from "../kit/overrides.js";
+import { collectKitRefTypes, ENGINE_REF_TYPES, kitRefKind } from "../kit/ref-types.js";
 import type { KitUse } from "../kit/use.js";
+import {
+  assertNotProjectComponent,
+  checkProjectRefTypes,
+  readProjectComponents,
+} from "../project/components.js";
+import { type Project, ProjectError } from "../project/project.js";
+import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   ComponentDef,
   FrontmatterSpec,
@@ -23,6 +26,7 @@ import type {
   StyleConfig,
 } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
+import { BUNDLED_TEMPLATES_DIR } from "./catalog.js";
 import { discoverComponents } from "./discover.js";
 import type { TemplateEntry } from "./loader.js";
 import type { AliasEntry, ConcreteEntry, MergedEntry } from "./merged-entry.js";
@@ -130,10 +134,10 @@ interface LoadedEntry {
  * prefix applies to the types its own files declare. A template's override of a kit
  * component always has the kit's type.
  */
-async function loadEntry(entry: ConcreteEntry): Promise<LoadedEntry> {
-  const def = await loadComponent(entry.sourcePath, "");
+async function loadEntry(entry: ConcreteEntry, sandbox: Sandbox): Promise<LoadedEntry> {
+  const def = await sandbox.load(entry);
   const inherited = entry.replaces ?? entry.refFallback;
-  const replaced = inherited ? await loadEntry(inherited) : undefined;
+  const replaced = inherited ? await loadEntry(inherited, sandbox) : undefined;
   const refType =
     def.meta.ref !== undefined && !entry.keepsRefType
       ? withPrefix(entry.sourceKit?.prefix, def.meta.ref)
@@ -167,14 +171,22 @@ function redraw(
 }
 
 /**
- * Resolves a template: `base`, then the kits named by `opts.use` in that order
- * (after those that a bundled template still activates itself), then the rest of the `extends` chain. `opts.externalStyle` (from `--style`) is not
- * merged; it only settles kits' token clashes, as a template's style does.
+ * Resolves a template: `base`, then the kits named by `opts.use` in that order, then the
+ * components of `opts.project`, then the rest of the `extends` chain. `opts.externalStyle` (from the
+ * project and `--style`) is not merged; it only settles kits' token clashes, as a
+ * template's style does. Components are loaded through `opts.sandbox`; without one, through a
+ * sandbox that grants no permissions, which is left open until druckform exits.
  */
 export async function resolveTemplate(
   name: string,
   allTemplates: Map<string, TemplateEntry>,
-  opts: { kits?: Map<string, KitEntry>; use?: KitUse[]; externalStyle?: StyleConfig } = {},
+  opts: {
+    kits?: Map<string, KitEntry>;
+    use?: KitUse[];
+    externalStyle?: StyleConfig;
+    project?: Project;
+    sandbox?: Sandbox;
+  } = {},
 ): Promise<ResolvedTemplate> {
   // 1. Linearize the inheritance chain
   const chain = linearize(name, allTemplates);
@@ -227,11 +239,13 @@ export async function resolveTemplate(
   const baseComponentNames = new Set<string>();
 
   const kits = opts.kits ?? new Map<string, KitEntry>();
-  const use = [...legacyUses(chain, allTemplates, opts.use ?? [], kits), ...(opts.use ?? [])];
+  const use = opts.use ?? [];
   // Set once `base` is processed, which is always first.
   let kitLayer: KitLayer | undefined;
   // `base` and the kits, before the rest of the chain changes anything.
   let kitDefinitions = new Map<string, MergedEntry>();
+  // Empty until `base` is processed: what `base` registers is checked when they are read.
+  let projectComponents = new Map<string, ConcreteEntry>();
 
   let mergedStyle: StyleConfig | undefined;
   let mergedFrontmatter: FrontmatterSpec | undefined;
@@ -255,6 +269,7 @@ export async function resolveTemplate(
         const source = path.relative(entry.dir, sourcePath).split(path.sep).join("/");
         assertNotKitComponent(kitLayer, tplName, name, { source });
       }
+      assertNotProjectComponent(projectComponents, tplName, name);
       mergedComponents.set(name, {
         kind: "concrete",
         sourcePath,
@@ -289,6 +304,7 @@ export async function resolveTemplate(
 
     for (const [compName, override] of Object.entries(entry.config.components ?? {})) {
       if (kitLayer) assertNotKitComponent(kitLayer, tplName, compName, override);
+      assertNotProjectComponent(projectComponents, tplName, compName);
       if (override === null) {
         if (baseComponentNames.has(compName)) {
           throw new Error(
@@ -341,6 +357,8 @@ export async function resolveTemplate(
               kits,
               mergedComponents,
               ownerTemplate !== undefined &&
+                // That name is then the project's, not the template's.
+                !projectComponents.has(writtenName) &&
                 (ownerTemplate.origin !== "kit" || chain.includes(ownerTemplate.config.name)),
             )
           : writtenName;
@@ -406,16 +424,35 @@ export async function resolveTemplate(
         });
         mergedFrontmatter = { ...mergedFrontmatter, ...kitLayer.frontmatter };
       }
+      if (opts.project) {
+        projectComponents = readProjectComponents(opts.project, baseComponentNames, kitLayer);
+        for (const [compName, entry] of projectComponents) mergedComponents.set(compName, entry);
+      }
     }
   }
 
   const resolvedComponents = resolveAliases(mergedComponents, name);
+  const sandbox =
+    opts.sandbox ??
+    new Sandbox({
+      bundledDirs: [BUNDLED_TEMPLATES_DIR],
+      kits: [...kits.values()],
+      ...(opts.project ? { project: opts.project } : {}),
+      mode: "none",
+    });
 
   // 3. Load all component defs
   const loaded = await Promise.all(
     [...resolvedComponents.entries()].map(async ([compName, concrete]) => {
       const { sourcePath, templateDir, defaults, description, example } = concrete;
-      const { def, refType, replaces } = await loadEntry(concrete);
+      const { def, refType, replaces } = await loadEntry(concrete, sandbox).catch(
+        (err: unknown) => {
+          // Also for a template's alias of a project component, whose load may fail first.
+          if (templateDir !== opts.project?.dir) throw err;
+          const message = err instanceof Error ? err.message : String(err);
+          throw new ProjectError(`${sourcePath} cannot be loaded: ${message}`);
+        },
+      );
       const entry: ResolvedComponentEntry = {
         def,
         defaults,
@@ -442,6 +479,12 @@ export async function resolveTemplate(
         : [concrete?.sourceKit, def];
       return kit && kitDef ? [{ name: compName, kit, def: kitDef }] : [];
     }),
+  );
+  checkProjectRefTypes(
+    projectComponents,
+    new Map(loaded.map(([compName, { def }]) => [compName, def])),
+    kitLayer?.refs ?? [],
+    kitRefTypes,
   );
   for (const [compName, entry] of loaded) {
     const kit = resolvedComponents.get(compName)?.refKindKit;
@@ -497,9 +540,10 @@ export function linearize(name: string, allTemplates: Map<string, TemplateEntry>
       throw new Error(`Circular template inheritance detected: ${[...chain, current].join(" → ")}`);
     }
     visited.add(current);
-    chain.unshift(current); // prepend so chain goes root → leaf
     const entry = allTemplates.get(current);
     if (!entry) throw new Error(`Template not found: ${current}`);
+    // A kit template's own address, also when it was named by the kit's alias.
+    chain.unshift(entry.origin === "kit" ? entry.config.name : current); // root → leaf
     current = entry.config.extends;
   }
 

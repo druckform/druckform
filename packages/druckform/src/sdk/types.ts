@@ -1,4 +1,5 @@
 import type { ZodObject, ZodRawShape } from "zod";
+import type { Permissions } from "../sandbox/permissions.js";
 
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
@@ -46,7 +47,19 @@ export interface KitsContract {
     components: string[];
     /** Addresses a document's `template:` takes. */
     templates: string[];
+    /** The source the kit list gives (such as `^1.2.0` or `file:./kit.tgz`). */
+    source: string;
+    /** The version in the kit's package.json; null when it has none. */
+    version: string | null;
+    /** The cache folder of an installed kit; null for folder kits. */
+    cachedAt: string | null;
+    /** What the kit's code components ask to be allowed. */
+    permissions: Permissions;
+    /** True when the kit needs no approval: none asked for, or approved for its origin. */
+    approved: boolean;
   }>;
+  /** Kits the project takes from the user-wide list that are not installed there. */
+  notes?: string[];
   /** Set when the kits or templates could not be loaded; `kits` is then empty. */
   error?: ContractError;
 }
@@ -102,6 +115,8 @@ export interface LintContract {
   ok: boolean;
   findings: Finding[];
   profile?: ProfileInfo;
+  /** Absolute path of the project's druckform.yaml; absent outside a project. */
+  project?: string;
 }
 
 export interface RenderContract {
@@ -109,8 +124,12 @@ export interface RenderContract {
   status: "ok" | "error";
   pdf: string | null;
   error?: ContractError;
+  /** Path of the LaTeX log; only after a failure in LaTeX. */
+  log?: string;
   warnings?: Finding[];
   profile?: ProfileInfo;
+  /** Absolute path of the project's druckform.yaml; absent outside a project. */
+  project?: string;
 }
 
 // ── Style ───────────────────────────────────────────────────────────────────
@@ -226,6 +245,12 @@ export interface RenderCtx {
   glossary: GlossaryView;
   /** For an inline directive: true in heading text, table header cells, table captions and link text. */
   plainContext?: boolean;
+  /**
+   * What this component's code may use in this run: what its process was started with.
+   * Bundled components get every flag and no `env`. A component can print a placeholder
+   * instead of failing when it lacks one.
+   */
+  permissions: Permissions;
 }
 
 // ── Components ──────────────────────────────────────────────────────────────
@@ -365,9 +390,31 @@ export interface ComponentMeta {
   ref?: string;
 }
 
+/** What zod reports about a rejected value, as plain data that can cross a process boundary. */
+export type SchemaIssues = Array<{
+  code: string;
+  expected?: string;
+  message: string;
+  path: PropertyKey[];
+}>;
+
+/** Questions about a component's params that do not need its zod schema in this process. */
+export interface SchemaChecks {
+  /** The params a document can write, or undefined unless the schema is a plain object (through pipe/readonly). */
+  paramNames(): string[] | undefined;
+  /** Why `param` rejects `value` ([]: accepted), or undefined when that can't be told (throws, async). */
+  issues(param: string, value: unknown): SchemaIssues | undefined;
+  /** Whether a document must write the param, or undefined when that can't be told. */
+  required(param: string): boolean | undefined;
+  /** Validates and transforms params; throws an Error with zod's message. */
+  parse(params: unknown): unknown;
+}
+
 export interface ComponentDef {
   meta: ComponentMeta;
-  schema: ZodObject<ZodRawShape>;
+  /** Absent for components running in a restricted process; use `checks` instead. */
+  schema?: ZodObject<ZodRawShape>;
+  checks: SchemaChecks;
   /** JSON Schema derived from zod schema, for contract output */
   jsonSchema: Record<string, unknown>;
   render: (
@@ -414,11 +461,6 @@ export interface TemplateConfig {
    * and/or `defaults`. Has no effect while the kit is not active.
    */
   overrides?: Record<string, Record<string, ComponentOverrideSpec>>;
-  /**
-   * Internal: kits that a bundled template activates because its components moved there.
-   * Ignored in all other templates.
-   */
-  legacyUse?: string[];
 }
 
 export interface ResolvedComponentEntry {

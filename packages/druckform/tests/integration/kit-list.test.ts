@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kitListCommand } from "../../src/commands/kit-list.js";
+import { NO_PERMISSIONS } from "../../src/sandbox/permissions.js";
 import type { KitsContract } from "../../src/sdk/types.js";
+import { addConsultingKit, consultingKitDir } from "../helpers/consulting-kit.js";
 import { componentYaml, writeKit } from "../helpers/temp-kit.js";
 
 const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
@@ -18,7 +20,11 @@ afterEach(() => {
 });
 
 /** What the command prints and its exit code. */
-function run(json: boolean, kitDirs?: string[]): { out: string; err: string; code: number } {
+function run(
+  json: boolean,
+  kitDirs?: string[],
+  cwd?: string,
+): { out: string; err: string; code: number } {
   const result = { out: "", err: "", code: 0 };
   vi.spyOn(process.stdout, "write").mockImplementation((s) => {
     result.out += String(s);
@@ -36,7 +42,7 @@ function run(json: boolean, kitDirs?: string[]): { out: string; err: string; cod
     throw stopped;
   });
   try {
-    kitListCommand(json, kitDirs ? { kitDirs } : {});
+    kitListCommand(json, { ...(kitDirs ? { kitDirs } : {}), ...(cwd ? { cwd } : {}) });
   } catch (err) {
     if (err !== stopped) throw err;
   } finally {
@@ -46,8 +52,24 @@ function run(json: boolean, kitDirs?: string[]): { out: string; err: string; cod
 }
 
 describe("druck kit list", () => {
-  it("--json lists the bundled kit", () => {
+  it("--json in a clean home lists no kit", () => {
     const { out, code } = run(true);
+    expect(code).toBe(0);
+    expect(JSON.parse(out) as KitsContract).toEqual({ schemaVersion: "1", kits: [] });
+  });
+
+  it("--json lists the consulting kit as installed once it is added", async () => {
+    // A home of its own: the other tests see no kit added.
+    const testHome = process.env.DRUCKFORM_HOME;
+    process.env.DRUCKFORM_HOME = path.join(root, "home");
+    let listed: { out: string; code: number };
+    try {
+      await addConsultingKit({ global: true, cwd: root });
+      listed = run(true);
+    } finally {
+      process.env.DRUCKFORM_HOME = testHome;
+    }
+    const { out, code } = listed;
     expect(code).toBe(0);
     expect(JSON.parse(out) as KitsContract).toEqual({
       schemaVersion: "1",
@@ -66,6 +88,11 @@ describe("druck kit list", () => {
             "recommendation",
           ],
           templates: [],
+          source: `file:${consultingKitDir()}`,
+          version: "1.0.0",
+          cachedAt: null,
+          permissions: NO_PERMISSIONS,
+          approved: true,
         },
       ],
     });
@@ -82,15 +109,29 @@ describe("druck kit list", () => {
       "@fixture/beta-kit",
       "@fixture/styled-kit",
     ]);
-    expect(kits[0]).toEqual({ name: "@acme/plain-kit", components: ["box"], templates: [] });
+    expect(kits[0]).toEqual({
+      name: "@acme/plain-kit",
+      components: ["box"],
+      templates: [],
+      source: "bundled",
+      version: null,
+      cachedAt: null,
+      permissions: NO_PERMISSIONS,
+      approved: true,
+    });
     expect(kits[1]?.templates).toEqual(["@fixture/alpha-kit", "@fixture/alpha-kit/letter"]);
   });
 
   it("prints one line per kit with the name that use: takes", () => {
-    const { out } = run(false, [path.resolve(import.meta.dirname, "../../kits"), FIXTURE_KITS]);
+    const name = "@druckform/plain-kit";
+    writeKit(root, "plain", name, {
+      "package.json": JSON.stringify({ name, description: "Plain things." }),
+      "components/box.component.yaml": componentYaml("box"),
+    });
+    const { out } = run(false, [root, FIXTURE_KITS]);
     const lines = out.trimEnd().split("\n");
     expect(lines).toHaveLength(4);
-    expect(lines[0]).toMatch(/^ {2}consulting \(@druckform\/consulting-kit\) — Consulting/);
+    expect(lines[0]).toBe("  plain (@druckform/plain-kit) — Plain things.");
     expect(lines[1]).toMatch(/^ {2}@fixture\/alpha-kit\b/);
   });
 
@@ -113,5 +154,22 @@ describe("druck kit list", () => {
     const plain = run(false, [root]);
     expect(plain.code).toBe(1);
     expect(plain.err).toContain("@acme/bad-kit");
+  });
+
+  it("notes a user-wide kit the project uses that is not installed, and lists the rest", () => {
+    const proj = path.join(root, "proj");
+    fs.mkdirSync(proj);
+    fs.writeFileSync(path.join(proj, "druckform.yaml"), 'kits:\n  "@acme/x-kit": user\n');
+    const note =
+      "The project uses '@acme/x-kit' from your own kits, but it is not installed. Install it with druck kit add -g @acme/x-kit, or through the skill that provides it.";
+    const text = run(false, undefined, proj);
+    expect(text.code).toBe(0);
+    expect(text.out).toBe("No kits are available.\n");
+    expect(text.err).toContain(note);
+    const json = run(true, undefined, proj);
+    expect(json.code).toBe(0);
+    const contract = JSON.parse(json.out) as KitsContract;
+    expect(contract.kits).toEqual([]);
+    expect(contract.notes).toEqual([note]);
   });
 });

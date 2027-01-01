@@ -18,6 +18,16 @@ Provenance attestations are generated automatically under OIDC (no `--provenance
 
 > **First publish was bootstrapped manually** (`npm login` + `npm publish`) because a trusted publisher can only be configured for a package that already exists. OIDC handles every release from now on.
 
+## Release order: the consulting kit first
+
+druckform's tests install `@druckform/consulting-kit` at the exact version pinned in `packages/druckform/package.json` (`devDependencies`), and a kit installs only into the druckform minors its `druckform.versions` lists. Before releasing druckform 0.N:
+
+1. Publish a kit version that lists `0.(N-1)` and `0.N` (its CI tests both), from the `druckform/consulting-kit` repository.
+2. Bump the pin in `packages/druckform/package.json` to that version (Dependabot opens the PR for a published version).
+3. Release druckform 0.N.
+
+Between releases the pinned kit therefore always lists the minor druckform reports.
+
 ## Other secrets
 
 | Secret | Used by | Notes |

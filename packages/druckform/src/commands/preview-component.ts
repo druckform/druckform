@@ -3,11 +3,14 @@ import path from "node:path";
 import { unknownComponentHint } from "../kit/hint.js";
 import { parseUseOption } from "../kit/use.js";
 import { parseMarkdownString } from "../parse/parser.js";
-import type { Finding, RenderContract, StyleConfig } from "../sdk/types.js";
+import { ensureKitsApproved, ensureProjectApproved, terminalAsker } from "../sandbox/approvals.js";
+import { Sandbox } from "../sandbox/sandbox.js";
+import type { Finding, RenderContract } from "../sdk/types.js";
 import { mergeStyle } from "../style/merge.js";
 import { loadStyle } from "../style/validate.js";
-import { BUNDLED_TEMPLATES_DIR, loadCatalog } from "../template/catalog.js";
+import { BUNDLED_TEMPLATES_DIR, type Catalog, loadCatalog } from "../template/catalog.js";
 import { resolveTemplate } from "../template/resolver.js";
+import { loadExternalStyle } from "./external-style.js";
 import { renderToFile } from "./render.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
@@ -52,7 +55,21 @@ function emit(contract: RenderContract, json: boolean): void {
     for (const f of contract.error?.findings ?? []) {
       console.error(`  [${f.severity}] ${f.component}${f.line ? `:${f.line}` : ""}: ${f.message}`);
     }
+    if (contract.log) console.error(`Log: ${contract.log}`);
   }
+}
+
+/**
+ * The folders whose files a preview depends on. Not the project folder itself: the PDF may
+ * be written there, and would start the next render.
+ */
+export function watchDirs({ kits, project }: Catalog): string[] {
+  const dirs = [
+    BUNDLED_TEMPLATES_DIR,
+    ...[...kits.values()].map((kit) => kit.dir),
+    ...(project ? [path.join(project.dir, "templates"), path.join(project.dir, "components")] : []),
+  ];
+  return [...new Set(dirs)].filter((dir) => fs.existsSync(dir));
 }
 
 export async function previewComponentCommand(
@@ -64,7 +81,12 @@ export async function previewComponentCommand(
   outPdf: string,
   json: boolean,
   watch: boolean,
-  options: { use?: string; kitDirs?: string[] } = {},
+  options: {
+    use?: string;
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+    cwd?: string;
+  } = {},
 ): Promise<void> {
   const failure = (summary: string, findings: Finding[] = []): RenderContract => ({
     schemaVersion: "1",
@@ -85,50 +107,84 @@ export async function previewComponentCommand(
   }
 
   let params: Record<string, string>;
-  let externalStyle: StyleConfig | undefined;
   try {
     params = paramsJson ? JSON.parse(paramsJson) : {};
-    externalStyle = stylePath ? loadStyle(stylePath) : undefined;
+    // Only checked here; `load` reads it together with the project's style.
+    if (stylePath) loadStyle(stylePath);
   } catch (err) {
     return fail(failure(err instanceof Error ? err.message : String(err)));
   }
-  const assetsDir = stylePath ? path.dirname(stylePath) : process.cwd();
+  const cwd = options.cwd ?? process.cwd();
+  const assetsDir = stylePath ? path.dirname(stylePath) : cwd;
+  const loadOwnCatalog = () => loadCatalog({ ...options, projectFrom: cwd });
 
-  /** Reads the templates and kits, and returns the function that renders the preview. */
-  const load = async (): Promise<(() => Promise<RenderContract>) | { error: RenderContract }> => {
+  const asker = terminalAsker();
+  type Loaded = { render: () => Promise<RenderContract>; sandbox: Sandbox };
+
+  /**
+   * Reads the project, templates and kits, asks for the permissions of the project and its
+   * installed kits when they are not approved, and returns the function that renders the
+   * preview together with the sandbox it runs the code in; the caller closes it.
+   */
+  const load = async (): Promise<Loaded | { error: RenderContract }> => {
+    let sandbox: Sandbox | undefined;
     try {
-      const catalog = loadCatalog(options);
+      const catalog = loadOwnCatalog();
       if (!catalog.templates.has(template)) {
         return { error: failure(`Template not found: '${template}'`) };
       }
+      const { project } = catalog;
+      if (project) await ensureProjectApproved(project, asker);
+      await ensureKitsApproved([...catalog.kits.values()], asker);
+      const external = loadExternalStyle(stylePath, project);
+      sandbox = Sandbox.fromCatalog(catalog, "granted", cwd);
       const resolved = await resolveTemplate(template, catalog.templates, {
         kits: catalog.kits,
         use: parseUseOption(options.use),
-        ...(externalStyle ? { externalStyle } : {}),
+        ...(external.style ? { externalStyle: external.style } : {}),
+        ...(project ? { project } : {}),
+        sandbox,
       });
       const entry = resolved.components[name];
       if (!entry) {
         const hint = unknownComponentHint(name, catalog, resolved, "option");
         const message = `Component '${name}' not found in template '${template}'`;
+        sandbox.close();
         return { error: failure(hint ? `${message}. ${hint}` : message) };
       }
       const { example, form } = entry.def.meta;
       const md = synthesizeComponentDoc(name, params, children, example, form ?? "container");
-      const styleConfig = mergeStyle(resolved.style, externalStyle);
-      return () => {
-        const doc = parseMarkdownString(md);
-        doc.findings.push(...resolved.warnings);
-        return renderToFile(doc, resolved, styleConfig, assetsDir, outPdf, assetsDir);
+      const styleConfig = mergeStyle(resolved.style, external.style);
+      const themeDirs = external.themeDirs(assetsDir);
+      return {
+        render: () => {
+          const doc = parseMarkdownString(md);
+          doc.findings.push(...resolved.warnings);
+          return renderToFile(doc, resolved, styleConfig, assetsDir, outPdf, themeDirs);
+        },
+        sandbox,
       };
     } catch (err) {
+      sandbox?.close();
       const finding = resolveErrorFinding(err);
       return { error: failure(finding.message, [finding]) };
     }
   };
 
-  const render = await load();
-  if ("error" in render) return fail(render.error);
-  const contract = await render();
+  /** Loads everything anew and renders, in a sandbox of its own that ends with the render. */
+  const preview = async (): Promise<{ contract: RenderContract } | { error: RenderContract }> => {
+    const loaded = await load();
+    if ("error" in loaded) return loaded;
+    try {
+      return { contract: await loaded.render() };
+    } finally {
+      loaded.sandbox.close();
+    }
+  };
+
+  const first = await preview();
+  if ("error" in first) return fail(first.error);
+  const { contract } = first;
   emit(contract, json);
 
   if (!watch) {
@@ -136,25 +192,32 @@ export async function previewComponentCommand(
     return;
   }
 
-  // --watch: re-render when files of the user's templates (or the bundled ones) or of a kit
-  // change. Everything is loaded anew, because the component itself may have changed.
+  // --watch: re-render when files of the bundled templates, of a kit
+  // or of the project change. Everything is loaded anew, because the component itself may
+  // have changed, and runs in a new sandbox: a changed druckform.yaml may ask again.
   // (recursive fs.watch is supported on macOS/Windows; on Linux it may be shallow.)
-  const watchDirs = [
-    process.env.DRUCKFORM_TEMPLATES_DIR ?? BUNDLED_TEMPLATES_DIR,
-    ...[...loadCatalog(options).kits.values()].map((kit) => kit.dir),
-  ];
-  console.error(`watching ${watchDirs.join(", ")} … (Ctrl-C to stop)`);
+  const catalog = loadOwnCatalog();
+  const dirs = watchDirs(catalog);
+  // druckform.yaml too, for its permissions; the project folder itself is not watched.
+  const projectFile = catalog.project?.file;
+  console.error(
+    `watching ${[...dirs, ...(projectFile ? [projectFile] : [])].join(", ")} … (Ctrl-C to stop)`,
+  );
   const renderAgain = async (): Promise<void> => {
-    const next = await load();
-    emit("error" in next ? next.error : await next(), json);
+    const next = await preview();
+    emit("error" in next ? next.error : next.contract, json);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  for (const dir of watchDirs) {
+  const changed = (): void => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void renderAgain(), 150);
+  };
+  for (const dir of dirs) {
     fs.watch(dir, { recursive: true }, (_event, file) => {
       // Loading a TypeScript component writes a hidden scratch file next to it.
       if (file !== null && path.basename(file).startsWith(".")) return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => void renderAgain(), 150);
+      changed();
     });
   }
+  if (projectFile) fs.watch(projectFile, changed);
 }

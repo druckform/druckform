@@ -27,6 +27,7 @@ import type {
   RenderContract,
   TemplatesContract,
 } from "../../src/sdk/types.js";
+import { run } from "../helpers/run-command.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
 const hasTectonic = spawnSync("tectonic", ["--version"]).status === 0;
@@ -55,30 +56,6 @@ afterEach(() => {
   Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   fs.rmSync(root, { recursive: true, force: true });
 });
-
-/** Runs a command with --json and returns its output and exit code. */
-async function run<T>(command: () => void | Promise<void>): Promise<{ out: T; code: number }> {
-  let written = "";
-  let code = 0;
-  const write = vi.spyOn(process.stdout, "write").mockImplementation((s) => {
-    written += String(s);
-    return true;
-  });
-  const stopped = new Error("exit");
-  const exit = vi.spyOn(process, "exit").mockImplementation((n) => {
-    code = Number(n ?? 0);
-    throw stopped;
-  });
-  try {
-    await command();
-  } catch (err) {
-    if (err !== stopped) throw err;
-  } finally {
-    write.mockRestore();
-    exit.mockRestore();
-  }
-  return { out: JSON.parse(written) as T, code };
-}
 
 function writeDoc(frontmatter: string, body: string, name = "doc.md"): string {
   writeFiles(root, { [name]: `---\n${frontmatter}\n---\n\n${body}\n` });
@@ -191,7 +168,7 @@ describe("errors in use:", () => {
   });
 
   it("a kit that clashes with the template's own component", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+    writeFiles(root, { "druckform.yaml": "" });
     writeFiles(path.join(root, "templates/mine"), {
       "template.yaml": "name: mine\nextends: base\n",
       "components/finding.component.yaml": componentYaml("finding"),
@@ -209,7 +186,7 @@ describe("errors in use:", () => {
   });
 
   it("a broken template is a finding", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+    writeFiles(root, { "druckform.yaml": "" });
     writeFiles(root, { "templates/mine/template.yaml": "name: mine\nextends: gone\n" });
     const error = await onlyError(writeDoc("template: mine", "x"));
     expect(error).toMatchObject({ component: "template", message: "Template not found: gone" });
@@ -496,11 +473,11 @@ describe("--use on commands without a document", () => {
   describe("doctor", () => {
     const doctor = (template: string, use?: string) =>
       run<LintContract>(() =>
-        doctorCommand(template, true, { kitDirs: [kits], ...(use ? { use } : {}) }),
+        doctorCommand(template, true, { cwd: root, kitDirs: [kits], ...(use ? { use } : {}) }),
       );
 
     it("checks the template with the kits active, in addition to without", async () => {
-      process.env.DRUCKFORM_TEMPLATES_DIR = path.join(root, "templates");
+      writeFiles(root, { "druckform.yaml": "" });
       writeFiles(path.join(root, "templates/mine"), {
         "template.yaml": "name: mine\nextends: base\n",
         "components/finding.component.yaml": componentYaml("finding").replace(

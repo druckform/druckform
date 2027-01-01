@@ -14,6 +14,71 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+describe("kit permissions", () => {
+  it("reads druckform.permissions from package.json", () => {
+    writeFiles(root, {
+      "k/package.json": JSON.stringify({
+        name: "@x/p-kit",
+        druckform: { permissions: { network: true } },
+      }),
+    });
+    const kit = loadAllKits([root]).get("@x/p-kit");
+    expect(kit?.permissions.network).toBe(true);
+    expect(kit?.permissions.programs).toBe(false);
+  });
+
+  it("has none by default", () => {
+    writeKit(root, "k", "@x/q-kit");
+    expect(loadAllKits([root]).get("@x/q-kit")?.permissions).toMatchObject({ network: false });
+  });
+
+  it("names package.json on a bad value", () => {
+    writeFiles(root, {
+      "k/package.json": JSON.stringify({
+        name: "@x/p-kit",
+        druckform: { permissions: { network: "yes" } },
+      }),
+    });
+    expect(() => loadAllKits([root])).toThrow(
+      /package\.json.*'permissions\.network' must be true or false/,
+    );
+  });
+});
+
+describe("kit latex packages", () => {
+  function kitWith(latex: unknown) {
+    writeFiles(root, {
+      "k/package.json": JSON.stringify({ name: "@x/l-kit", druckform: { latex } }),
+    });
+  }
+
+  it("reads druckform.latex from package.json", () => {
+    kitWith(["tikz", "pgfplots"]);
+    expect(loadAllKits([root]).get("@x/l-kit")?.latex).toEqual(["tikz", "pgfplots"]);
+  });
+
+  it("is empty when not declared", () => {
+    writeKit(root, "k", "@x/m-kit");
+    expect(loadAllKits([root]).get("@x/m-kit")?.latex).toEqual([]);
+  });
+
+  it("rejects an entry that is not a package name", () => {
+    kitWith(["tikz", "foo}\\input{x"]);
+    expect(() => loadAllKits([root])).toThrow(
+      "Kit '@x/l-kit', " +
+        path.join(root, "k", "package.json") +
+        ": 'druckform.latex' entry 'foo}\\input{x' is not a LaTeX package name (letters, digits and '-').",
+    );
+  });
+
+  it("rejects a value that is not a list", () => {
+    kitWith("tikz");
+    expect(() => loadAllKits([root])).toThrow(
+      /'druckform\.latex' must be a list of LaTeX package names\./,
+    );
+  });
+});
+
 describe("loadAllKits", () => {
   it("reads package.json, kit.yaml and the templates", () => {
     const kits = loadAllKits([FIXTURE_KITS]);
@@ -148,16 +213,14 @@ describe("loadCatalog", () => {
     }
   });
 
-  it("reads user templates from the option, else from DRUCKFORM_TEMPLATES_DIR", () => {
+  it("reads extra templates from the option only, never from DRUCKFORM_TEMPLATES_DIR", () => {
     writeFiles(root, { "mine/template.yaml": "name: mine\nextends: base\n" });
     expect(loadCatalog({ userTemplatesDir: root }).templates.get("mine")?.origin).toBe("user");
-    const before = process.env.DRUCKFORM_TEMPLATES_DIR;
     process.env.DRUCKFORM_TEMPLATES_DIR = root;
     try {
-      expect(loadCatalog().templates.has("mine")).toBe(true);
+      expect(loadCatalog().templates.has("mine")).toBe(false);
     } finally {
-      if (before === undefined) Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
-      else process.env.DRUCKFORM_TEMPLATES_DIR = before;
+      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     }
   });
 

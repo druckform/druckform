@@ -27,48 +27,66 @@ Run this preflight once at the start of a druckform task, before the first rende
    ```
    A row (a `Latest` newer than `Current`) means an update exists: tell the user both versions and offer to run `npm install -g @druckform/core@latest`. Do not update without asking. No output means it is current. If the command errors (offline, registry unreachable), skip the check and proceed. Updating the CLI also updates the Docker image tag it renders with, so no separate step is needed.
 
+**Where druckform renders.** In Claude Code (the terminal, the desktop app's Code tab, VS Code) the whole loop works. In claude.ai chat druckform installs, but rendering fails: the sandbox blocks the hosts Tectonic loads its LaTeX packages from. There, write the Markdown and check it with `druck lint`, and tell the user to render it in Claude Code or with the CLI on their own machine. Cowork is untested.
+
 ## CLI Commands
 
-| Command | Required flags | Optional flags | Output |
+| Command | Required | Optional flags | Output |
 |---------|----------------|-----------------|--------|
 | `druck templates` | — | `--json` | list of available templates |
-| `druck kit list` | — | `--json` | available kits (name, `shortName`, description, components, templates) |
+| `druck kit list` | — | `--json` | the kits documents here can use (name, `shortName`, description, components, templates, `approved`) |
+| `druck kit add <spec>` | the kit | `-g`, `--alias` | adds a kit to the project, or with `-g` (or outside a project) to the user-wide list |
+| `druck kit install` | — | `-g` | installs what `druckform.lock` (or the user-wide lock) lists, e.g. after a clone |
 | `druck components -t <template>` | `--template/-t` | `--use <kits>`, `--json` | resolved components for a template (name, description, params, `acceptsChildren`, `example`, `source`, `acceptsElement`, `form`, `contractVersion`, and `ref` / `kit` where they apply) |
-| `druck lint --in <md>` | `--in` | `--template/-t` (else from frontmatter), `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
+| `druck lint <md>` | the document | `--template/-t`, `--style`, `--json`, `--strict`, `--profile client\|internal`, `--include-drafts`, `--allow-todos` | `LintContract` — validates without rendering |
 | `druck doctor -t <template>` | `--template/-t` | `--use <kits>`, `--json` | `LintContract` — validates a template's components (exports, slots, declared tokens, overrides); no document or style needed |
-| `druck render` | `--in`, `--out` | `--template/-t`, `--style`, `--assets` (default `.`), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
+| `druck render <md>` | the document | `--template/-t`, `--style`, `--out` (default: next to the document, with `.pdf`), `--assets` (default: the document's folder), `--engine`, `--json`, `--profile client\|internal`, `--include-drafts` | `RenderContract` + PDF on disk |
 | `druck preview-component` | `--template/-t`, `--name`, `--out` | `--use <kits>`, `--params` (JSON), `--children`, `--style`, `--watch`, `--engine`, `--json` | `RenderContract` + PDF on disk — fast one-component preview |
-| `druck new component --template <t> --name <n>` | `--name`, `--template` | `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
-| `druck new template --name <n>` | `--name` | `--extends` | scaffolds a `template.yaml` |
+| `druck new component --name <n>` | `--name`; outside a project also `--template` | `--template`, `--format ts\|yaml`, `--accepts-children` | scaffolds component boilerplate |
+| `druck new template --name <n>` | `--name`; a project | `--extends` | scaffolds a `template.yaml` in the project's `templates/` |
 
-**`lint` vs `doctor`:** `lint` validates a *document* (`--in`) against a template. `doctor` validates a *template's components* (`--template/-t`) with no document or style. Author components against `doctor`; run `lint` before rendering a document.
+Without `--template`, `lint` and `render` take the template from the document's frontmatter, else from the project (see Projects below), else `base`. `--in <md>` still works instead of `<md>`.
+
+**`lint` vs `doctor`:** `lint` validates a *document* against a template. `doctor` validates a *template's components* (`--template/-t`) with no document or style. Author components against `doctor`; run `lint` before rendering a document.
 
 **Component authoring:** for authoring components or templates, invoke the `druckform-authoring` skill — it encodes the full component/template contract, the scaffold → doctor → preview loop, and the examples gallery.
 
 ## Workflow
 
-1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (kits with more components). If a kit fits the task, e.g. `consulting` for findings, plan to add it with `use:` (see Kits below). Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
+1. **Discover** — `druck templates` (list templates) and `druck kit list --json` (installed kits with more components). If a kit fits the task, plan to add it with `use:`; if the user needs one that isn't installed, see Kits below. If there is a `druckform.yaml` in the document's folder or above it, the document belongs to a project: read that file and run these commands in its folder. Then `druck components -t <template> --json`, with `--use <kit>` for the kit's components. Read every component's `example` field to understand syntax and required params.
 
-2. **Write the document** — a Markdown file with optional YAML frontmatter and `:::` component fences (see Document Format below). Put any images/diagram skins in an assets directory.
+2. **Write the document** — a Markdown file with optional YAML frontmatter and `:::` component fences (see Document Format below). Put images next to it, or in a folder below it; image paths are relative to the document's folder.
 
 3. **Validate (cheap, recommended)**:
    ```bash
-   druck lint --template report --in document.md --style style.yaml
+   druck lint document.md
    ```
    Fix any findings before rendering.
 
 4. **Render**:
    ```bash
-   druck render \
-     --template report \
-     --style   style.yaml \
-     --in      document.md \
-     --assets  ./assets \
-     --out     out.pdf
+   druck render document.md      # writes document.pdf next to it, replacing an older one
    ```
-   `--style` is optional if the template carries its own style — pass it only to override. `--template` is optional if the document's frontmatter declares `template:`.
+   Put the template into the frontmatter (`template: report`) or the project. Pass `--template`, `--style`, `--out` or `--assets` only to override something, and the same `--template` and `--style` to `lint`.
 
-That's the whole loop — `render` writes the PDF directly to `--out`; there is no separate upload/download step.
+That's the whole loop — `render` writes the PDF directly; there is no separate upload/download step.
+
+## Projects
+
+A folder with a `druckform.yaml` is a project. Set one up when the user has several documents in the same look, or needs own templates or components:
+
+```yaml
+# druckform.yaml: both keys are optional
+template: acme       # for documents that name none
+style: brand.yaml    # relative to this file
+```
+
+- `templates/<name>/` holds the project's templates, `components/` its components. Those work in every document of the project without `use:`. To write them, use the `druckform-authoring` skill.
+- `lint` and `render` search from the document's folder upwards and print `project: <path>` (`project` in the JSON). Commands without a document start in the current folder.
+- Template, weakest to strongest: `base`, project, frontmatter, `--template`. Style: kits, template, project, `--style`.
+- **Code in a project runs.** TypeScript and JavaScript components run when a document in the project is rendered, and also with `lint`, `components`, `doctor` and `preview-component`. If the folder comes from someone else, such as a download or an archive, read its `.ts`, `.js` and `.mjs` files before the first of these commands, and ask the user if something looks wrong.
+
+Details are in `docs/authoring.md` (Projects).
 
 ## Heading ids, links and section references
 
@@ -100,7 +118,7 @@ Documents render in the `client` profile by default: `:::internal`, `audience=in
 - `--engine docker` — relay the same command into a Docker container (default image `ghcr.io/druckform/druckform:<cli-version>`; override with `DRUCK_DOCKER_IMAGE`, or set `DRUCK_DOCKER_PLATFORM` such as `linux/amd64` to force the container platform).
 - `--engine auto` (default) — probe for the four local tools; if all are present, run locally, otherwise relay to Docker automatically. The `DRUCK_ENGINE` environment variable sets the same choice (`local`/`docker`/`auto`) when `--engine` isn't passed.
 
-In `auto` mode a boot report (which tools were found/missing and which engine was chosen) is printed to **stderr**, so `--json` output on stdout stays clean. When relaying to Docker, paths are mounted identically (same path inside the container as outside), so `--in`/`--out`/`--assets`/`--style` need no rewriting. This applies only to `render` and `preview-component` — all other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
+In `auto` mode a boot report (which tools were found/missing and which engine was chosen) is printed to **stderr**, so `--json` output on stdout stays clean. When relaying to Docker, paths are mounted identically (same path inside the container as outside), so the document, `--out`, `--assets`, `--style` and the paths in `druckform.yaml` need no rewriting. This applies only to `render` and `preview-component` — all other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
 ## Document Format
 
@@ -147,7 +165,7 @@ A container fence may have more than three colons; its closing line needs at lea
 
 ## Multi-file documents
 
-A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:
+A document can be split across several Markdown files. The root file (the one you render) carries the frontmatter and pulls the others in with `::include`:
 
 ```markdown
 ---
@@ -214,7 +232,7 @@ Run `druck components -t <template>` to get each component's exact parameter nam
 
 ## Kits
 
-A kit adds components to any template. Name it in the frontmatter of the main document:
+A kit adds components (and sometimes templates) to any template. druckform ships no kit: kits come from npm, a git repository, a `.tgz` file or a folder, and are installed with `druck kit add`. Name the kit in the frontmatter of the main document:
 
 ```markdown
 ---
@@ -223,40 +241,21 @@ use: [consulting]
 ---
 ```
 
-- `druck kit list` shows what is available. Today that is only the bundled `consulting`; kits from outside druckform can't be installed yet.
+- `druck kit list --json` shows the kits a document here can use: in a project the kits its `druckform.yaml` lists, elsewhere the user-wide list (`~/.druckform/kits.yaml`).
+- To add a kit: `druck kit add <spec>` in a project (writes `kits:` in `druckform.yaml` and `druckform.lock`), `druck kit add -g <spec>` for all of the user's documents. `<spec>` is an npm name (`@acme/legal-kit`), `git+<url>#<tag>`, `file:<path>.tgz` or a folder. Add only kits the user named or agreed to.
+- A kit from the user-wide list is used in a project with `druck kit add user:<name>` (writes `"<name>": user` under `kits:`), without repeating its source.
+- After a clone or pull, `druck kit install` installs what `druckform.lock` lists. A render never downloads a kit; a missing one is an error that names `druck kit install`.
 - The template decides the look, the kit the extra components. Choose them separately, and don't switch templates to get a component.
 - If lint says `Unknown component 'x'. It is part of …`, add the kit it names to `use:`.
 - With a prefix (`use: [{ kit: consulting, prefix: audit }]`) every component and `:ref` kind of the kit has it: `:::audit-finding`, `:ref[F-01]{kind=audit-finding}`. It is needed only when two kits share a name.
 - Commands without a document take `--use consulting` (several: separated by commas; no prefixes).
+- A kit with code components renders locally only on Node 26 or later. On older Node the render fails with `… Upgrade to Node 26, or render with --engine docker.` Render with `--engine docker` (needs a running Docker daemon), or ask the user to upgrade Node.
 
-## Consulting kit (findings)
+**Approvals are the user's.** Code components of a kit or a project run with the permissions their owner declares, once the user approved them. When `kit add`, `kit install`, `render` or `preview-component` says to run `druck approve`, tell the user to run `druck approve` themselves, in a terminal, in the project folder. Never run it for them, never answer its prompt, and never work around it. `lint`, `components` and `doctor` need no approval.
 
-For client-facing reports and assessments, add `use: [consulting]`. The centerpiece is `finding`: severity, an author-assigned id, a title, and a nested body — get this nested shape right, since it is what a real finding looks like:
+### Consulting kit (findings)
 
-```markdown
-:::finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
-:::impact
-Credentials are recoverable by anyone with read access.
-:::
-:::evidence
-- `.github/workflows/deploy.yml:42` echoes `$DEPLOY_TOKEN`
-:::
-:::recommendation
-Mask the variable in CI and rotate the token.
-:::
-:::
-```
-
-- `severity` is `critical` | `high` | `medium` | `low` (required) — each maps to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`, all with a default in the kit, so a style file never has to declare them).
-- `id` (required) is author-assigned, e.g. `F-01`, and is never renumbered when findings are added or removed. Cross-reference it inline with `:ref[F-01]{kind=finding}` — this renders the finding's id, not a page number. (`kind` defaults to `fig`; `druck components --json` shows the kind of each component as `ref`.)
-- `title` (required) is the finding's title.
-- `impact` / `evidence` / `recommendation` are meant to nest inside `:::finding` as shown above, but each also renders standalone; nothing enforces the nesting.
-
-`::findings-summary` (leaf, no params) generates an index of every `finding` in the document, with page numbers, from a LaTeX auxiliary file — so it may be placed before or after the findings themselves. It follows the same auxiliary-file contract as a table of contents: a stale `.fnd` left in your own build directory can show old titles until the next render, which a normal `druck render` already performs.
-
-`:::exec-summary` (container; optional `title`, default `"Executive Summary"`; optional `accent` token) is a full-width prose summary block. `::appendix` (leaf, no params) switches subsequent headings to lettered appendix sections.
-
-Run `druck components -t <template> --use consulting --json` for the authoritative param list and each component's `example`.
+For client-facing reports and assessments, the kit `@druckform/consulting-kit` (short name `consulting`) adds `finding` with `impact`, `evidence` and `recommendation` nested inside it, `findings-summary`, `exec-summary` and `appendix`. It is a kit like any other: `druck kit add @druckform/consulting-kit` (with `-g` for all documents), then `use: [consulting]`. `finding` is code, so it renders locally only on Node 26+, otherwise with `--engine docker`. Run `druck components -t <template> --use consulting --json` for the params and each component's `example`; the kit's README (github.com/druckform/consulting-kit) has the full description.
 
 ## Diagrams
 
@@ -277,7 +276,7 @@ Alice -> Bob: Hello
 ```
 ````
 
-Place any `.puml` skin files in `assets/` and reference them in `style.yaml` via `diagrams.plantuml.skinRef`.
+Place any `.puml` skin files next to `style.yaml` and reference them there via `diagrams.plantuml.skinRef`.
 
 ## Code
 
@@ -310,11 +309,20 @@ Numbers use the document's decimal separator and no thousands separator (`1000`,
 ## Directory Layout
 
 ```
-document.md       # the source document
-style.yaml        # optional — overrides the template's own style
-assets/           # optional
-├── logo.png
-└── skin.puml
+document.md       # the source document; document.pdf is written here
+style.yaml        # optional — overrides the template's own style, with --style
+images/           # optional — used as ![](images/logo.png)
+└── logo.png
+```
+
+For several documents, or with own templates and components, use a project:
+
+```
+druckform.yaml
+brand.yaml                              # named by `style:` in druckform.yaml
+templates/acme/template.yaml
+components/signature.component.yaml
+2026/offer.md
 ```
 
 ## Style File (style.yaml)
@@ -336,7 +344,7 @@ tokens:
     margin: "2.5cm"
 diagrams:
   mermaid:  { theme: "neutral" }
-  plantuml: { skinRef: "skin.puml" }  # path relative to assets/
+  plantuml: { skinRef: "skin.puml" }  # path relative to this file
 ```
 
 All color values must be `#RRGGBB` (6 hex digits). The `tokens` block is required. `diagrams` is optional. `page` is optional; `size` defaults to `a4` — bundled templates render US Letter only if you explicitly set `size: letter`. `margin` sets all four sides; per-side `top`/`bottom`/`left`/`right` override it individually. Page setup compiles to `\geometry{…}`; a custom `document` shell override must call `\geometry{...}` too, never `\usepackage[...]{geometry}` (LaTeX's "Option clash" — `druck doctor` reports it).
@@ -351,6 +359,6 @@ Common errors:
 - Missing required param → `druck lint` catches this before LaTeX runs
 - Unknown component name → `druck lint` reports it as an error finding, and names the kit to add to `use:` if one has it
 - Unknown reference type in `:ref{kind=…}` → error that lists the valid kinds
-- LaTeX compile failure → `druck render` returns findings attributed to source lines
+- LaTeX compile failure → `druck render` returns findings attributed to source lines. If they are not enough, read the full log in `<name>.druck.log` next to where the PDF would be (`log` in the JSON)
 
 Always run `druck lint` before `druck render` to catch authoring errors cheaply.

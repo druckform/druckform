@@ -1,10 +1,10 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM node:22-slim AS builder
+FROM node:26-trixie-slim AS builder
 
 WORKDIR /build
 
-# Install pnpm
-RUN corepack enable && corepack prepare pnpm@9.13.2 --activate
+# Install pnpm (Node 26 no longer ships corepack)
+RUN npm install -g --no-fund --no-audit pnpm@9.13.2
 
 # Copy workspace manifest files first for layer caching
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -16,6 +16,8 @@ RUN pnpm install --frozen-lockfile
 
 # Copy source and build
 COPY packages/ ./packages/
+# The build copies druckform's own skill into the package (for `druck kit new --plugin --standalone`).
+COPY claude-plugin/skills/druckform/ ./claude-plugin/skills/druckform/
 COPY turbo.json biome.json ./
 
 RUN pnpm turbo build
@@ -27,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
     && apt-get purge -y wget && rm -rf /var/lib/apt/lists/*
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
-FROM node:22-slim AS runtime
+FROM node:26-trixie-slim AS runtime
 
 # Layer 1: System packages (rarely change — thick layer but cached long-term)
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -85,11 +87,10 @@ RUN npm install -g --no-fund --no-audit @mermaid-js/mermaid-cli@11.16.0 \
 
 COPY --from=builder /build/plantuml.jar /usr/local/lib/plantuml.jar
 
-# Layer 4: Bundled templates, kits, styles, and schemas (change occasionally)
+# Layer 4: Bundled templates, styles, and schemas (change occasionally)
 # Placed at /app/packages/druckform/templates/ so the CLI's path probe
-# (../templates relative to dist/cli.js) resolves correctly; it looks for kits/ next to it.
+# (../templates relative to dist/cli.js) resolves correctly.
 COPY packages/druckform/templates/ /app/packages/druckform/templates/
-COPY packages/druckform/kits/      /app/packages/druckform/kits/
 COPY packages/druckform/styles/    /app/packages/druckform/styles/
 COPY packages/druckform/schemas/   /app/packages/druckform/schemas/
 
@@ -110,7 +111,9 @@ RUN ln -s /app/packages/druckform/dist/cli.js /usr/local/bin/druck \
 
 # Runtime environment
 ENV PLANTUML_JAR=/usr/local/lib/plantuml.jar
-ENV DRUCKFORM_TEMPLATES_DIR=/work/templates
+# Tectonic runs under Landlock (setpriv from util-linux): it reads only the system
+# folders and the files a render uses, and writes only to its work folder and cache.
+ENV DRUCKFORM_LATEX_CONTAINMENT=landlock
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Working directory for user mounts

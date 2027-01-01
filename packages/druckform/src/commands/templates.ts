@@ -3,10 +3,17 @@ import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { formatFinding } from "./finding-format.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
-export function templatesCommand(json: boolean, options: { kitDirs?: string[] } = {}): void {
+export function templatesCommand(
+  json: boolean,
+  options: {
+    /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+    kitDirs?: string[];
+    cwd?: string;
+  } = {},
+): void {
   let catalog: Catalog;
   try {
-    catalog = loadCatalog(options);
+    catalog = loadCatalog({ ...options, projectFrom: options.cwd ?? process.cwd() });
   } catch (err) {
     const finding = resolveErrorFinding(err);
     if (json) {
@@ -24,7 +31,8 @@ export function templatesCommand(json: boolean, options: { kitDirs?: string[] } 
 
   const contract: TemplatesContract = {
     schemaVersion: "1",
-    templates: [...catalog.templates.values()].map(({ config, origin }) => ({
+    // An installed kit's alias names the same template again; list it once.
+    templates: [...new Set(catalog.templates.values())].map(({ config, origin }) => ({
       name: config.name,
       extends: config.extends ?? null,
       origin,

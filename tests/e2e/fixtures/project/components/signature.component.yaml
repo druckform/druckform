@@ -1,0 +1,11 @@
+name: signature
+description: "Line for a signature."
+form: leaf
+params:
+  name: { type: string, required: true }
+  accent: { type: token, required: false, default: brand }
+emits: |
+  \par\vspace{2em}\noindent{{{accent}}\rule{6cm}{0.4pt}}\par
+  \noindent PROJECTSIGNATURE {{name}}\par
+example: |
+  ::signature{name="Ada Lovelace"}

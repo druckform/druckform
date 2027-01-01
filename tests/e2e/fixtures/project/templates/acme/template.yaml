@@ -1,0 +1,6 @@
+name: acme
+description: "The project's own template."
+extends: base
+components:
+  "block:hr":
+    source: components/block-hr.component.yaml

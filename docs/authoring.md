@@ -20,11 +20,17 @@ Children content — also Markdown.
 :::
 ```
 
-See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md`.
+See [Directive components](#directive-components) below for the full syntax and attribute model. Save the file as `document.md` and render it:
+
+```bash
+druck render document.md      # writes document.pdf next to it
+```
+
+The document gets the template `base` unless its frontmatter names another one (`template: report`). Images are looked up in the document's folder; `--assets <folder>` names another one. For your own template and style, set up a [project](#projects).
 
 ## Multi-file documents
 
-A document can be split across several Markdown files. The root file (the one passed to `--in`) carries the frontmatter and pulls the others in with `::include`:
+A document can be split across several Markdown files. The root file (the one you render) carries the frontmatter and pulls the others in with `::include`:
 
 ```markdown
 ---
@@ -451,13 +457,13 @@ Credentials are recoverable by anyone with read access.
 :::
 ```
 
-`druck kit list` shows the available kits, `druck kit list --json` also their components. Today that is one, which comes with druckform:
+druckform ships no kit. Kits are installed with `druck kit add` (in a project) or `druck kit add -g` (for all your documents) and kept current with `druck kit outdated` and `druck kit update`; see the [README](../README.md#installing-kits). A kit you installed for yourself can be used in a project with `druck kit add user:<name>`. `druck kit list` shows the kits a document can use, `druck kit list --json` also their components.
 
-| Kit | Short name | Components |
-|-----|------------|------------|
-| `@druckform/consulting-kit` | `consulting` | `finding`, `impact`, `evidence`, `recommendation`, `findings-summary`, `exec-summary`, `appendix` |
+The examples on this page use the kit `@druckform/consulting-kit` (short name `consulting`), see [below](#the-consulting-kit):
 
-Kits from outside druckform can't be installed yet.
+```bash
+druck kit add @druckform/consulting-kit
+```
 
 - `use:` takes a name or a list of names, short (`consulting`) or full. Put a full name in quotes, because YAML doesn't allow a plain value to start with `@`: `use: ["@druckform/consulting-kit"]`.
 - `use` is a reserved frontmatter key in every template. Don't use it for a field of your own; a template that declares one is an error.
@@ -489,20 +495,22 @@ The prefix applies to every component of that kit, also to nested ones, and to i
 
 ### Instead of `template: consulting`
 
-The kit's components used to be the template `consulting`. `template: consulting` still works, but is deprecated and gives a warning. Write this instead; the document looks the same:
+The kit's components used to be the template `consulting`. That template is gone: `template: consulting` is now an unknown template. Install the kit (`druck kit add @druckform/consulting-kit`) and write this instead; the document looks the same:
 
 ```yaml
 template: base
 use: [consulting]
 ```
 
-## Components of the `consulting` kit
+## The consulting kit
 
-Components for audit and assessment findings. They need `use: [consulting]` in the frontmatter.
+`@druckform/consulting-kit` (short name `consulting`) has components for audit and assessment findings: `finding` with `impact`, `evidence` and `recommendation` nested inside it, `findings-summary` (an index of the findings with page numbers), `exec-summary` and `appendix`. It lives in its own repository and is installed like any kit:
 
-### `finding`
-
-An audit finding: severity, an author-assigned id, a title, and a nested body (typically `impact`/`evidence`/`recommendation`). Container form.
+```bash
+druck kit add @druckform/consulting-kit                               # in a project
+druck kit add -g @druckform/consulting-kit                            # for all your documents
+druck kit add git+https://github.com/druckform/consulting-kit#v1.0.0  # from git
+```
 
 ```markdown
 :::finding{severity="high" id="F-01" title="Secrets recoverable from CI logs"}
@@ -512,72 +520,7 @@ Credentials are recoverable by anyone with read access.
 :::
 ```
 
-| Param | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `severity` | `critical` \| `high` \| `medium` \| `low` | yes | none | Severity, each mapped to its own colour token (`severityCritical`/`severityHigh`/`severityMedium`/`severityLow`) |
-| `id` | string | yes | none | Author-assigned identity, e.g. `F-01`. Findings keep the id the author assigns — inserting or removing a finding never renumbers the others, unlike a LaTeX counter. Referenced as `:ref[F-01]{kind=finding}`; it renders the finding's id, not a page number |
-| `title` | string | yes | none | Finding title |
-
-The `impact`/`evidence`/`recommendation` sub-components below are meant to go inside a `:::finding` block, but nothing enforces that — each also renders standalone.
-
-### `impact` / `evidence` / `recommendation`
-
-The consequence, the evidence, and the remediation for a finding. Container form, no params; each renders its own labelled paragraph.
-
-```markdown
-:::impact
-Credentials are recoverable by anyone with read access.
-:::
-```
-
-```markdown
-:::evidence
-- `.github/workflows/deploy.yml:42` echoes `$DEPLOY_TOKEN`
-:::
-```
-
-```markdown
-:::recommendation
-Mask the variable in CI and rotate the token.
-:::
-```
-
-### `findings-summary`
-
-A generated index of every `finding` in the document, with page numbers. Leaf form, no params.
-
-```markdown
-::findings-summary
-```
-
-`::findings-summary` may be placed before or after the findings it lists — it reads them back from a LaTeX auxiliary file rather than document order (`\@starttoc`/`\addcontentsline`, the same plain-LaTeX machinery behind `\listoffigures`). That also means it follows LaTeX's auxiliary-file contract: a `.fnd` left over in your own build directory from a previous run can show stale titles until the next render — the same property the table of contents has. Tectonic reruns automatically when that file changes, so a normal `druck render` already resolves it.
-
-Use exactly one `::findings-summary` per document. LaTeX reads the auxiliary file and truncates it in the same step, so a second one renders its heading with an empty list rather than reporting an error.
-
-### `exec-summary`
-
-A headed, full-width executive summary — body prose, not a boxed aside. Container form.
-
-```markdown
-:::exec-summary
-The engagement identified three issues, one of them high severity.
-:::
-```
-
-| Param | Type | Required | Default | Description |
-|-------|------|----------|---------|-------------|
-| `title` | string | no | `"Executive Summary"` | Heading text |
-| `accent` | token | no | `accent` | Style token name for the rule under the heading |
-
-### `appendix`
-
-Switches subsequent headings to lettered appendix sections (`\appendix`). Leaf form, no params.
-
-```markdown
-::appendix
-```
-
-`\appendix` on its own emits no visible mark on the page, so `druck preview-component` cannot render it standalone (the same known limitation applies to `pagebreak`); it renders fine as part of a real document.
+`finding` is a code component: it renders locally only on Node 26 or later; on older Node, render with `--engine docker`. The components and their params are described in the kit's [README](https://github.com/druckform/consulting-kit); `druck components --template base --use consulting --json` lists them with an example each.
 
 ## Tables
 
@@ -792,7 +735,7 @@ Bob --> Alice : Hi
 ```
 ````
 
-Place `.puml` skin files in the `assets/` folder and reference them in your style file via `diagrams.plantuml.skinRef`.
+Place `.puml` skin files next to your style file and reference them in it via `diagrams.plantuml.skinRef`.
 
 ## Code
 
@@ -974,13 +917,14 @@ The template decides how a document looks. Use `druck templates --json` to list 
 | `base` | none | Foundational components for all documents |
 | `report` | `base` | Extends base; defaults `infobox`'s accent to the `warning` token |
 | `examples` | `base` | Shows how to override tables, see the [examples gallery](examples-gallery.md) |
-| `consulting` | `base` | Deprecated: use another template with `use: [consulting]`, see [Kits](#kits) |
+
+In a [project](#projects) the list also has the project's own templates, and every list has the templates of the kits that `druck kit list` shows there. A template that documents outside a project need as well belongs in a kit: `druck kit new <name>`, move the template into its `templates/` folder, then `druck kit add -g file:<kit folder>` ([Publishing a kit](extending-druckform.md#publishing-a-kit)).
 
 Every template has all components of `base`, so a document that uses only those can switch to any template. A template can redraw them and add its own. Components for a special purpose come from [kits](#kits).
 
 ## Style file
 
-Every document needs a style YAML file. Create `style.yaml` next to your document:
+A style file sets colours, fonts, spacing and page size. It is optional, because a template can have a style of its own. Pass it with `--style`, or name it in the `druckform.yaml` of a [project](#projects):
 
 ```yaml
 $schema: "style-v1"
@@ -1005,7 +949,7 @@ diagrams:
   mermaid:
     theme: "neutral"           # mermaid theme name
   plantuml:
-    skinRef: "skin.puml"       # relative to assets/
+    skinRef: "skin.puml"       # relative to this style file
 ```
 
 **Token rules:**
@@ -1018,12 +962,129 @@ diagrams:
 - A font can also be `{ name, options }` instead of a bare string, e.g. `main: { name: "Noto Sans", options: "AutoFakeBold=2.2" }`, useful for variable fonts where `\bfseries` would otherwise render as Regular weight. See `docs/extending-druckform.md` §3.1 for details.
 - `page.size` is `a4` or `letter`, default **a4**. `page.margin` sets all four margins at once; the per-side `page.top`/`page.bottom`/`page.left`/`page.right` override it individually. All `page` fields are optional. This compiles to `\geometry{…}`, applied after the engine loads `geometry` bare — a custom document shell must call `\geometry{...}` too, never `\usepackage[...]{geometry}` (that raises LaTeX's "Option clash").
 
+## Projects
+
+A project is a folder with a `druckform.yaml`. It sets the template and the style for the documents in it, and has room for your own templates and components:
+
+```
+offers/
+  druckform.yaml
+  brand.yaml
+  templates/acme/template.yaml
+  components/signature.component.yaml
+  2026/offer.md
+```
+
+### Set up a project
+
+`druckform.yaml` has two keys, both optional. An empty file is enough to make a folder a project. Any other key is an error.
+
+```yaml
+template: acme       # for documents that name none
+style: brand.yaml    # a style file, relative to druckform.yaml
+```
+
+`brand.yaml` is a normal [style file](#style-file):
+
+```yaml
+tokens:
+  colors:
+    accent: "#7A1F7A"
+```
+
+Run this command in the folder `offers` to create the template. It writes `templates/acme/template.yaml`, which you can then [adapt](extending-druckform.md#5-creating--overriding-templates):
+
+```bash
+druck new template --name acme
+```
+
+`components/signature.component.yaml` is a component for all documents of the project:
+
+```yaml
+name: signature
+description: "Line for a signature."
+form: leaf
+params:
+  name: { type: string, required: true }
+emits: |
+  \par\vspace{2em}\noindent\rule{6cm}{0.4pt}\par
+  \noindent {{name}}\par
+example: |
+  ::signature{name="Ada Lovelace"}
+```
+
+`2026/offer.md` needs no frontmatter for any of this:
+
+```markdown
+# Offer
+
+:::callout{title="Scope"}
+Two workshops and a report.
+:::
+
+::signature{name="Ada Lovelace"}
+```
+
+Check and render it:
+
+```bash
+druck lint 2026/offer.md
+druck render 2026/offer.md      # writes 2026/offer.pdf
+```
+
+`render` replaces an existing PDF. To write it elsewhere, add `--out`. Missing folders are created:
+
+```bash
+druck render 2026/offer.md --out offer-final.pdf
+```
+
+### Which project is used
+
+`lint` and `render` look for `druckform.yaml` in the document's folder and then in the folders above it. The nearest one counts, so you can start them from any folder. Commands without a document, such as `druck templates` or `druck new`, start in the current folder.
+
+`lint` and `render` print the file they found as `project: <path>`. With `--json` it is in the field `project`.
+
+A style file that is missing or invalid is an error in every command that uses the style. `druck templates`, `druck kit list` and `druck new` don't read it.
+
+### What wins
+
+| | Weakest to strongest |
+|---|---|
+| Template | `base`, `druckform.yaml`, the document's frontmatter, `--template` |
+| Style | defaults of the kits, template, `druckform.yaml`, `--style` |
+
+Only one template is used. Styles are merged, so a stronger one replaces only the values it sets. The exceptions are `mermaid` and `plantuml` under `diagrams`: a style that has one of them replaces that whole section of the weaker style, not single values.
+
+A diagram theme file (`themeVariablesRef` or `skinRef`) that a style file names is looked up next to that style file. One that a template names is looked up in the assets folder, or next to the `--style` file if you pass one.
+
+### Components of a project
+
+The components in `components/` work in every document of the project, with any template and without `use:`. `druck new component --name <name>` creates one there. How to write them is in the [extending guide](extending-druckform.md#4-creating-a-component).
+
+Their names must be new:
+
+| A project component has the name of | What to do |
+|---|---|
+| a component of `base`, e.g. `callout` | Rename it, or move it into a template of the project, which then redraws `callout` |
+| a component of a kit the document uses, e.g. `finding` | Give the kit a [prefix](#prefixes), or delete the project component and redraw the kit's under [`overrides`](extending-druckform.md#58-overriding-a-kits-components) in a template |
+| a component of the document's template | Rename one of them |
+
+Names that druckform reserves are not allowed either: `document` (the page), `block:…` (Markdown elements) and the directives `raw`, `include`, `internal` and `draft`.
+
+The same goes for the `:ref` kinds they declare: a kind of druckform or of a kit in use is an error.
+
+### Projects from someone else
+
+TypeScript and JavaScript components are programs. They run on your computer when you render a document in the project, and also with `lint` and the other commands that load components. Before you use a folder from someone else, read the `.ts`, `.js` and `.mjs` files in it.
+
 ## Validate before rendering
 
 Run a lint pass to catch authoring errors before triggering the LaTeX pipeline:
 
 ```bash
-druck lint --template base --in document.md --style style.yaml --json
+druck lint document.md --style style.yaml --json
 ```
 
 A `findings` array with `severity: "error"` means the document will fail to render, and `druck lint` exits non-zero. Warnings are informational and do not change the exit code unless you pass `--strict`. In multi-file documents each finding carries a `file` (relative to the root document's directory) next to `line`.
+
+If LaTeX itself fails, `druck render` reports the errors as findings and writes the full log to `<name>.druck.log`, next to where the PDF would be. The output names it as `Log: <path>`, and with `--json` it is in the field `log`.

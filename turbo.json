@@ -8,7 +8,8 @@
     },
     "build": {
       "dependsOn": ["^build", "typecheck"],
-      "outputs": ["dist/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/claude-plugin/skills/**"],
+      "outputs": ["dist/**", "plugin-skill/**"]
     },
     "test": {
       "dependsOn": ["build"],

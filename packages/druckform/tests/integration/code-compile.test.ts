@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+
+// The real one; the spy gives the tests its return value.
+vi.mock("../../src/latex/tectonic.js", { spy: true });
+
 import { renderCommand } from "../../src/commands/render.js";
+import { runTectonic, type TectonicResult } from "../../src/latex/tectonic.js";
+import { templateProject } from "../helpers/template-project.js";
 
 // Real Tectonic compiles; skipped where Tectonic is not installed (the Docker e2e
 // document compiles highlighted code in CI).
@@ -12,7 +18,9 @@ const FIXTURES = path.resolve(import.meta.dirname, "../fixtures");
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "code-compile-"));
 afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
 
-async function render(file: string, template = "base") {
+const CODE_DOCUMENTS = path.join(FIXTURES, "documents/code");
+
+async function render(file: string, template = "base", dir = CODE_DOCUMENTS) {
   const writes: string[] = [];
   vi.spyOn(process.stdout, "write").mockImplementation((s) => {
     writes.push(String(s));
@@ -28,40 +36,41 @@ async function render(file: string, template = "base") {
     template,
     // No external style: the template's fonts are available wherever Tectonic is.
     undefined,
-    path.join(FIXTURES, "documents/code", file),
+    path.join(dir, file),
     FIXTURES,
     pdf,
     true,
   ).catch(() => {});
   vi.restoreAllMocks();
-  return { result: JSON.parse(writes.join("")), exits, pdf };
+  const tectonic = vi.mocked(runTectonic).mock.results.at(-1)?.value as TectonicResult | undefined;
+  return { result: JSON.parse(writes.join("")), exits, pdf, log: tectonic?.log };
 }
 
 describe.skipIf(!hasTectonic)("code blocks compile with Tectonic", () => {
   it.each(["compile-blocks.md"])(
     "%s",
     async (file) => {
-      const { result, exits, pdf } = await render(file);
+      const { result, exits, pdf, log } = await render(file);
       expect(result.error ?? null).toBeNull();
       expect(exits).toEqual([]);
       expect(result.status).toBe("ok");
       expect(fs.statSync(pdf).size).toBeGreaterThan(1000);
       // Nothing runs off the page: long coloured strings and comments wrap too.
-      const log = fs.readFileSync(pdf.replace(/\.pdf$/, ".log"), "utf8");
+      expect(log).toContain("Running TeX");
       expect(log).not.toMatch(/Overfull \\hbox/);
     },
     300_000,
   );
 
   it("compiles inline code and ::code with a block:codeblock override that defines no code macros", async () => {
-    process.env.DRUCKFORM_TEMPLATES_DIR = path.join(FIXTURES, "templates");
+    const project = templateProject(path.join(FIXTURES, "templates"), [CODE_DOCUMENTS]);
     try {
-      const { result, exits } = await render("override.md", "codeoverride");
+      const { result, exits } = await render("override.md", "codeoverride", project);
       expect(result.error ?? null).toBeNull();
       expect(exits).toEqual([]);
       expect(result.status).toBe("ok");
     } finally {
-      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
+      fs.rmSync(project, { recursive: true, force: true });
     }
   }, 300_000);
 });

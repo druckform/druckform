@@ -7,9 +7,10 @@
 # script covers what that one cannot:
 #   - the packed tarball actually installs and puts `druck` on PATH
 #   - the `files` allowlist ships the bundled templates
+#   - a kit added with `druck kit add -g` renders through the relay
 #   - engine=auto picks docker on a machine with no LaTeX toolchain
 #   - a real render produces a real PDF, diagrams included
-#   - an external DRUCKFORM_TEMPLATES_DIR survives the identity bind-mount
+#   - a project outside the cwd (its templates/) survives the identity bind-mount
 #
 #   ./tests/e2e/run-e2e.sh                  # full run
 #   ./tests/e2e/run-e2e.sh my-image:tag     # use an existing image tag
@@ -112,6 +113,12 @@ pnpm -w build
 # the literal "workspace:*" in the tarball, which `npm install -g` cannot parse.
 (cd "$REPO_ROOT/packages/druckform" && pnpm pack --pack-destination "$STAGING")
 node -p "require('./packages/druckform/package.json').version" > "$STAGING/packed-version.txt"
+# druckform ships no kit: the consulting kit at the version the tests pin is added in the
+# harness from this folder.
+CONSULTING_KIT="$(cd "$REPO_ROOT/packages/druckform" \
+  && node -p "require('node:path').dirname(require.resolve('@druckform/consulting-kit/package.json'))")"
+rm -rf "$STAGING/consulting-kit"
+cp -R "$CONSULTING_KIT/." "$STAGING/consulting-kit/"
 ls -la "$STAGING"
 
 # The nested daemon loads image.tar, not the local image, so reusing the tar

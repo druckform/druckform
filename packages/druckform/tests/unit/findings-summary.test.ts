@@ -1,12 +1,10 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadComponent } from "../../src/component/loader.js";
+import { consultingKitDir } from "../helpers/consulting-kit.js";
 import { renderComponent } from "../helpers/render-component.js";
 
-const SRC = path.resolve(
-  import.meta.dirname,
-  "../../kits/consulting/components/findings-summary.component.yaml",
-);
+const SRC = path.join(consultingKitDir(), "components/findings-summary.component.yaml");
 
 describe("findings-summary", () => {
   it("emits the list command", async () => {

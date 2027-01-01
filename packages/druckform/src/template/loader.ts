@@ -64,11 +64,18 @@ export function loadTemplateEntry(
   return { config, dir: templateDir, origin };
 }
 
-export function loadAllTemplates(bundledDir: string, userDir?: string): Map<string, TemplateEntry> {
+/** Bundled templates first, then each folder in `userDirs`; a later folder wins for an equal name. */
+export function loadAllTemplates(
+  bundledDir: string,
+  ...userDirs: Array<string | undefined>
+): Map<string, TemplateEntry> {
   const templates = new Map<string, TemplateEntry>();
 
-  for (const origin of ["bundled", "user"] as const) {
-    const dir = origin === "bundled" ? bundledDir : userDir;
+  const sources = [
+    { dir: bundledDir, origin: "bundled" as const },
+    ...userDirs.map((dir) => ({ dir, origin: "user" as const })),
+  ];
+  for (const { dir, origin } of sources) {
     if (!dir || !fs.existsSync(dir)) continue;
 
     for (const folder of fs.readdirSync(dir, { withFileTypes: true })) {

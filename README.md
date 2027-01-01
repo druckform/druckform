@@ -16,6 +16,8 @@ Under the hood it is a TypeScript monorepo, shipped as a Docker image and on npm
 - [Using with Claude Code](#using-with-claude-code)
 - [Install and run with npm](#install-and-run-with-npm)
 - [Running with Docker](#running-with-docker)
+- [Permissions for code components](#permissions-for-code-components)
+- [Installing kits](#installing-kits)
 - [CLI reference](#cli-reference)
 - [Documentation](#documentation)
 - [Development](#development)
@@ -35,6 +37,8 @@ This adds the `/druckform:druckform` skill, which gives Claude the authoring wor
 
 **Requirements:** the `druck` CLI on your `PATH` (see [Install and run with npm](#install-and-run-with-npm)). The CLI uses Docker as its rendering backend automatically, so you do not need to install the LaTeX toolchain yourself.
 
+**Where it renders.** The plugin works wherever Claude Code runs: in the terminal, in the desktop app's Code tab and in VS Code. In claude.ai chat druckform installs but cannot render, because the chat sandbox blocks the hosts Tectonic loads its LaTeX packages from; there Claude writes the Markdown and checks it with `druck lint`, and you render it elsewhere. Cowork is untested.
+
 See [docs/authoring.md](docs/authoring.md) for the document format and [the skill](claude-plugin/skills/druckform/SKILL.md) for the authoring workflow.
 
 ## Install and run with npm
@@ -48,12 +52,12 @@ npm install -g @druckform/core
 That puts the `druck` (and `druckform`) binary on your `PATH`. Render a document with:
 
 ```bash
-druck render --template base --style style.yaml --in document.md --out out.pdf
+druck render document.md      # writes document.pdf next to it
 ```
 
-The `--template` flag is optional; it falls back to the `template:` value in the document's frontmatter.
+`--template`, `--style`, `--assets` and `--out` change the template, the style, the folder of the images and the PDF's path. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](docs/authoring.md#projects).
 
-This route requires Node.js ≥ 22. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
+This route requires Node.js 22.13 or later. For the actual rendering, the CLI uses Docker as a backend automatically, so you do not need to install the LaTeX toolchain (Tectonic, PlantUML, Graphviz, mermaid, librsvg) yourself. If you would rather render fully locally without Docker, install those tools and see [System dependencies](#system-dependencies).
 
 ## Running with Docker
 
@@ -69,9 +73,191 @@ docker run --rm \
 
 Mount your working directory to `/work`. The `--template`, `--style`, `--in`, and `--out` paths should be absolute (inside the container).
 
+In the image, Tectonic runs under Landlock: it can read only the system folders and the files the render uses, and write only to its work folder and its package cache. Raw LaTeX that opens other files, such as `\input` of a file next to the document, fails there. Renders without Docker, on your own toolchain, are not contained. The Docker host needs Linux 5.13 or later with Landlock enabled. In a long-lived container (for example a CI job container, or one with a mounted cache), a document can change Tectonic's package cache and so affect later renders in that container; the CLI's relay starts a fresh `--rm` container for each command, which avoids this.
+
 **Apple Silicon (arm64):** the image is built multi-arch (linux/amd64 + linux/arm64), so it runs natively on Apple Silicon, both directly and via `druck --engine docker`. Older tags were amd64-only; if you pin one and Docker reports `no matching manifest for linux/arm64`, force emulation with `DRUCK_DOCKER_PLATFORM=linux/amd64` (when using the `druck` CLI) or `--platform linux/amd64` (with `docker run` directly). Emulated renders are slower, so prefer a multi-arch tag.
 
 See [docs/authoring.md](docs/authoring.md) for the document format and available components.
+
+## Permissions for code components
+
+TypeScript and JavaScript components that come from a project (its `components/` and
+`templates/*/components/`) or from a kit do not run inside druckform. Each owner of such code
+(the project, or the kit) gets its own Node process, started with Node's permission model. That process can read its own folder and nothing else. It cannot
+use the network, write files, start programs, or see environment variables, unless the project
+allows it in `druckform.yaml`:
+
+```yaml
+permissions:
+  network: true          # any host
+  readProject: true      # read files below the project folder
+  writeProject: true     # write files below the project folder
+  programs: true         # start other programs: the code can do anything you can
+  env: [EXCHANGE_API_KEY] # pass only these environment variables
+```
+
+A missing key, `false` and an empty `env` all mean "not allowed". A kit declares its
+permissions in its `package.json` (see [Installing kits](#installing-kits)). The bundled
+templates run inside druckform as before.
+
+**Approval.** `druck render` and `druck preview-component` use the permissions only after you
+approve them. In a terminal they show the list and ask `y/N`. Elsewhere, for example when Claude
+runs the command, they stop with an error that names `druck approve`. Run it yourself, in a
+terminal, in the project folder (or pass `--dir`):
+
+```bash
+druck approve
+```
+
+It shows each permission with what it means and asks. It has no `--yes`, and it and the
+prompt need a terminal, which keeps Claude and scripts from approving by accident. A program
+that fakes a terminal can still answer them. The approval is stored in
+`~/.druckform/approvals.yaml` under the project's real path. A smaller list keeps working; a
+list that asks for anything new asks again. `lint`, `doctor`, `components` and `templates` run
+the code with no permissions and need no approval. `doctor` notes permissions that are not
+approved yet, but does not fail because of them.
+
+**Docker.** When the CLI relays to Docker, it checks the approval on your machine first (and
+asks there if it can). The container gets your approvals file read-only and the approved `env`
+variables. The image runs Node 26, so the network is blocked there for code that did not declare
+it. If you call the image yourself, set `DRUCKFORM_HOME` to a folder holding `approvals.yaml`
+and mount it; the approval must name the project's path inside the container.
+
+**Node 22 and 24.** Project code also runs in the restricted process on Node 22.13 and 24, but
+their permission model cannot block the network. There, project code can use the network
+without declaring it. `ctx.permissions.network` still says `false` unless it was declared and
+approved. Kits with code need Node 26.
+
+**Limits.** The process makes mistakes and casual misuse fail. It is not a guarantee:
+
+- Node's permission model reliably blocks accidental and casual access. It does not stop
+  deliberately malicious code that finds a bug in it.
+- An approved permission gives more than its purpose: code with `network` can send the text it
+  is rendering anywhere.
+- `programs` means the code can do anything you can.
+- Signals to your other processes are not blocked.
+- On Node 22 and 24, project code can use the network without declaring it.
+- LaTeX produced by any code, and by YAML-only kits, is not covered. It is contained only in
+  Docker (see [Running with Docker](#running-with-docker)).
+- A call to a component that takes longer than 30 s stops the process, and the error says it
+  "did not finish within 30 s". The heap is capped at 512 MB. A stopped process is not started
+  again within the same command.
+
+## Installing kits
+
+A kit adds components (and sometimes templates) to any template; a document turns it on with
+`use:`. druckform itself ships no kit. You install kits from npm, from a git repository, from a
+packed `.tgz` file or from a folder:
+
+```bash
+druck kit add @acme/druckform-kit                      # npm, the latest version as ^x.y.z
+druck kit add @acme/druckform-kit@^1.2.0               # npm, a range
+druck kit add git+https://git.acme.dev/letters.git#v2.0.1   # git, a tag, branch or full commit
+druck kit add ./vendor/legal-kit-1.0.0.tgz             # a packed file
+druck kit add ../draft-kit --alias draft               # a folder, used in place
+druck kit remove @acme/druckform-kit
+druck kit install                                      # after a clone or pull
+druck kit add user:legal-kit                           # a kit from your own user-wide list
+```
+
+`kit add` fetches and checks the kit, lists it under `kits:` in `druckform.yaml` and writes
+`druckform.lock` next to it. Outside a project, or with `-g`, the kit goes into your user-wide
+list, `~/.druckform/kits.yaml` with `~/.druckform/kits.lock`, which applies wherever no project
+does. A project only sees the kits it lists. `--alias` gives a kit a short name for `use:` and
+`template:`. npm kits need `npm`, git kits need `git`. From the project's `.npmrc` druckform
+reads only `registry` and `@scope:registry`; everything else, including auth tokens, comes from
+your own `~/.npmrc`. A git kit names a tag, a branch or a full commit; `kit install` refuses a
+lockfile whose commit is not the one the tag names, and follows a branch to its current head.
+
+**The consulting kit.** The findings components (`finding`, `impact`, `evidence`,
+`recommendation`, `findings-summary`, `exec-summary`, `appendix`) are the kit
+`@druckform/consulting-kit`, installed like any other: `druck kit add @druckform/consulting-kit`
+in a project, `-g` for all your documents, or from git with
+`git+https://github.com/druckform/consulting-kit#v1.0.0`. Documents then name it with
+`use: [consulting]`. Its `finding` component is code, so it renders locally only on Node 26 or
+later; on older Node, render with `--engine docker`. See the kit's
+[README](https://github.com/druckform/consulting-kit).
+
+**Commit `druckform.lock`.** It pins each kit's exact version, where it came from and its
+checksum, plus the permissions it asks for, so a change shows in a review. `druck kit install`
+makes your machine match it: it fetches what is missing into `~/.druckform/kits/` and refuses a
+kit whose checksum differs. A render never downloads anything; a kit that is listed but not
+installed is an error that names `druck kit install`. `kit remove` takes a kit out of the list
+and the lockfile; the copy in `~/.druckform/kits/` stays, as other projects may use it.
+
+**Updates.** `druck kit outdated [-g] [--json]` lists the kits that have something newer.
+`druck kit update [name] [-g]` brings them up to date and rewrites the lockfile in one go; if one
+kit cannot be reached, nothing is changed. npm kits move to the newest version inside their
+range. A git kit that follows a branch moves to the branch's head (`Updated 'letters' 3f2a9c1 →
+8b7d0e4.`). A git tag or raw commit, a `.tgz` file and a folder stay where they are, and the
+command says so. Adding a kit that is already installed prints `'<name>' <version> is already
+installed.`, or `Updated …` / `Replaced …` when the version changed.
+
+**`.tgz` kits.** druckform keeps a copy of every `.tgz` kit it adds or installs, under
+`~/.druckform/tarballs/<checksum>.tgz`; the kit list keeps the path as you wrote it. `kit install`
+uses the copy when the file is gone, so a moved or deleted `.tgz` no longer breaks a re-install.
+Adding a `.tgz` whose content is already installed under that name does nothing, from whatever
+path, and asks for no approval: `'<name>' <version> is already installed.` A changed file
+replaces the kit as before and, from a new path, asks for approval again.
+
+**Your own kits in a project.** A kit you installed user-wide can be named in a project without
+repeating its source: `"legal-kit": user` or `{ source: user, alias: legal }` under `kits:`, or
+`druck kit add user:legal-kit`. The lockfile records that the kit comes from your own list, and
+each person resolves it from their own `~/.druckform/kits.yaml`. A teammate who does not have the
+kit gets a message that says how to install it. `user` is not allowed in the user-wide list itself.
+
+**LaTeX packages.** A kit that needs LaTeX packages lists them in its `package.json`:
+`"druckform": { "latex": ["lipsum"] }` (letters, digits and `-`). `kit add`, `kit install` and
+`kit update` then prepare a local Docker image, `druckform-latex:<hash>`, on top of the druckform
+image, with those packages already loaded, and warm the local Tectonic cache. Docker renders use
+that image, so they do not download packages; if it is missing, the render still works, prints a
+note, and downloads them. Without Docker, `kit add` says so and carries on; run `druck kit install`
+once Docker runs. `druck doctor` notes a missing image.
+
+**Housekeeping.** `druck kit prune [--dry-run]` removes cached kit copies, kept `.tgz` copies and
+prepared `druckform-latex` Docker images that no lockfile you have used needs any more, including leftover
+probe images and images built for another druckform base. druckform remembers those lockfiles in
+`~/.druckform/lockfiles.yaml`. `--dry-run` lists the folders, files and images without removing them.
+
+**Writing a kit.** `druck kit new <name> [--dir <folder>] [--skill]` creates a kit, `druck kit check`
+checks it and renders its `example.md`, and `druck kit pack` makes the file you publish or hand
+out. With `--skill` the kit sits in `kit/` and a `skill/SKILL.md` is added; `druck kit pack --skill
+<dir>` then writes `<dir>/kit.tgz`, so one skill folder carries the kit and installs it with
+`druck kit add -g file:<skill>/kit.tgz` before rendering. With `--plugin` the folder becomes a
+Claude Code plugin that hands a company's kit to its users; `druck kit pack --plugin <dir>` fills
+it (see [Company plugins](docs/extending-druckform.md#company-plugins)). Details are in the
+[extending guide](docs/extending-druckform.md#publishing-a-kit).
+
+**Approval.** A kit's code components run in their own restricted process, like a project's,
+with the permissions the kit declares (see
+[Permissions for code components](#permissions-for-code-components)). Each user approves them
+once, on their own machine; the lockfile never holds an approval. The approval is tied to the
+kit's name and where it came from: the npm registry, the git repository, the real path of the
+`.tgz` file or of the folder; a git kit pinned to a raw commit is approved for that commit
+alone. So a project can't point an approved name at a fork's commit or another registry without
+you being asked again. A newer version from the same place asks again only
+when it wants more than you approved. `kit add` and `kit install` ask right away in a terminal;
+elsewhere they finish and tell you to run `druck approve`, which also asks for the kits.
+`doctor` notes kits that are not approved yet without failing. A kit that grants nothing, or
+has no code components, needs no approval. Approving is always your step: Claude tells you to
+run `druck approve` and never answers the prompt for you.
+
+**Docker.** When the CLI relays to Docker, it checks the kits' approvals first, mounts the
+installed kits, your kit list and your approvals file read-only, and passes the approved `env`
+variables of the kits. Rendering locally adds a warning for each kit from outside druckform: its
+LaTeX is contained only in Docker.
+
+**Limits.**
+
+- Approving a kit trusts its author with what the permissions allow; the limits of the
+  restricted process above apply.
+- Rendering an untrusted repository locally is unsafe even without kits: its LaTeX can read and
+  write files. Use Docker.
+- Folder kits are not pinned: whatever is in the folder at render time runs.
+- For git kits, the checksum covers the checked-out files, not the repository history.
+
+How to build and publish a kit is in the
+[extending guide](docs/extending-druckform.md#publishing-a-kit).
 
 ## CLI reference
 
@@ -79,20 +265,37 @@ See [docs/authoring.md](docs/authoring.md) for the document format and available
 druck templates [--json]
 druck components --template <name> [--use <kits>] [--json]
 druck kit list  [--json]
-druck lint     --in <file> [--template <name>] [--style <file>] [--json]
+druck kit add <spec> [-g] [--alias <name>]
+#   spec: npm name[@range], git+<url>#<tag>, a .tgz file, a folder or user:<name>; -g: the user-wide list
+druck kit remove <name> [-g]
+druck kit install [-g]
+#   install what druckform.lock (or ~/.druckform/kits.lock) lists
+druck kit outdated [-g] [--json]
+druck kit update [name] [-g]
+druck kit prune [--dry-run]
+druck kit new <name> [--dir <folder>] [--skill | --plugin [--standalone]] [--json]
+druck kit check [folder] [--json]
+druck kit pack [folder] [--out <file>] [--skill <dir>]
+druck kit pack --plugin <dir>
+#   packs <dir>/kit to <dir>/kit.tgz and sets the plugin's version to the kit's
+druck lint     <document> [--template <name>] [--style <file>] [--json]
 druck doctor   --template <name> [--use <kits>] [--json]
-druck render            --in <file> --out <file> [--template <name>] [--style <file>] [--json]
-#   --template is optional: falls back to the document's `template:` frontmatter
+druck render            <document> [--template <name>] [--style <file>] [--assets <dir>] [--out <file>] [--json]
+#   without --template: the document's `template:`, else the project's, else base
 druck preview-component --template <name> --name <component> --out <file> [--use <kits>] [--params <json>] [--children <text>] [--style <file>] [--watch] [--json]
-druck new component     --name <name> --template <name> [--format ts|yaml] [--accepts-children]
+druck new component     --name <name> [--template <name>] [--format ts|yaml] [--accepts-children]
+#   without --template: writes to the project's components/
 druck new template      --name <name> [--extends <parent>]
+#   in a project: writes to the project's templates/
+druck approve           [--dir <folder>]
+#   approve the permissions in druckform.yaml and of the kits; needs a terminal
 ```
 
 Use `--json` to get machine-readable output on stdout.
 
 ## Documentation
 
-- [Authoring guide](docs/authoring.md): document format, components, kits, styles, templates
+- [Authoring guide](docs/authoring.md): document format, components, kits, styles, templates, projects
 - [Extending guide](docs/extending-druckform.md): adding components, templates, themes, contributing
 
 ## Development
@@ -103,7 +306,7 @@ pnpm turbo build
 pnpm turbo test
 ```
 
-Requires pnpm ≥ 9, Node.js ≥ 22.
+Requires pnpm ≥ 9, Node.js 22.13 or later. Some sandbox tests run only on Node 26.
 
 ## Testing the CLI locally with Claude Code
 
@@ -143,7 +346,7 @@ To try your local build with Claude Code instead of the published packages:
 
 4. **Start Claude Code** in that project, confirm the skill is picked up (`/druckform` or `/help`), and ask it to render a document. Rebuild (`pnpm turbo build`) after code changes.
 
-> Tip: to exercise the CLI directly without Claude, call the built binary, e.g. `node packages/druckform/dist/cli.js templates --json` or `... render --template base --style style.yaml --in document.md --out out.pdf`.
+> Tip: to exercise the CLI directly without Claude, call the built binary, e.g. `node packages/druckform/dist/cli.js templates --json` or `... render document.md`.
 
 ### System dependencies
 
@@ -151,7 +354,7 @@ Rendering shells out to external tools, so a local (non-Docker) setup needs thes
 
 | Tool                      | Used for                    | Binary           |
 | ------------------------- | --------------------------- | ---------------- |
-| Node.js ≥ 22, pnpm ≥ 9    | build & run                 | `node`, `pnpm`   |
+| Node.js ≥ 22.13, pnpm ≥ 9 | build & run                 | `node`, `pnpm`   |
 | Tectonic                  | LaTeX to PDF                | `tectonic`       |
 | JRE (Java) + PlantUML jar | PlantUML diagrams           | `java`           |
 | Graphviz                  | PlantUML layout             | `dot`            |
@@ -240,8 +443,9 @@ What that buys you, none of which the smoke test can check:
   `--engine local` fails with usable guidance instead of a stack trace
 - a missing `docker` binary exits 127 with the documented hint
 - real PDFs come out, with Mermaid and PlantUML diagrams that carry real text
-- a custom `DRUCKFORM_TEMPLATES_DIR` template survives the identity bind-mount,
-  including TypeScript components, auto-discovery and overrides
+- a kit added with `druck kit add -g` renders through the relay
+- a project outside the current folder, with its own template, survives the identity
+  bind-mount, including TypeScript components, auto-discovery and overrides
 - failures still exit non-zero and still emit the `--json` contract after the
   relay
 

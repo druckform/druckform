@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { tokenRefName } from "../sdk/token-ref.js";
 import type { ComponentDef, ComponentMeta } from "../sdk/types.js";
 import { paramsJsonSchema } from "./json-schema.js";
+import { localChecks } from "./schema-checks.js";
 
 // Monotonic counter ensuring temp filenames are unique even when many components
 // in the same directory are bundled concurrently (e.g. resolveTemplate's
@@ -14,7 +15,7 @@ import { paramsJsonSchema } from "./json-schema.js";
 let tmpCounter = 0;
 
 // The two deps every component may import are resolved against THIS package, so a
-// component in an external DRUCKFORM_TEMPLATES_DIR (which cannot resolve upward
+// component in a project or kit outside this package (which cannot resolve upward
 // to our node_modules) still finds them. @druckform/core is inlined; zod is
 // imported by absolute URL, so all components share one copy — inlining it costs
 // about 1 MB per component. Everything else stays external (see the plugin below).
@@ -99,6 +100,7 @@ export async function loadTypeScriptComponent(tsPath: string): Promise<Component
     return {
       meta: { ...mod.meta, form: mod.meta.form ?? "container" },
       schema: mod.schema,
+      checks: localChecks(mod.schema),
       jsonSchema,
       render: (params, children, ctx, element) => {
         const validated = mod.schema.parse(params);

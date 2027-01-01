@@ -32,13 +32,13 @@ druck components --template base       # components + their syntax/params
 druck kit list                        # kits: more components, added with `use:` in the document
 
 # 2. Validate before rendering (cheap — catches unknown components, missing params/tokens)
-druck lint --template report --style style.yaml --in document.md
+druck lint document.md
 
 # 3. Render to PDF
-druck render --template report --style style.yaml --in document.md --out out.pdf
+druck render document.md              # writes document.pdf next to it
 ```
 
-A document is Markdown with optional YAML frontmatter and `:::` component directives. `--template` is optional when the document's frontmatter declares `template:`; `--style` is optional when the template carries its own. See the [Authoring guide](https://github.com/druckform/druckform/blob/main/docs/authoring.md) for the full format and component reference.
+A document is Markdown with optional YAML frontmatter and `:::` component directives. `--template`, `--style` and `--out` are optional. To set template and style for a whole folder, or to use your own templates and components, create a project with a `druckform.yaml`: see [Projects](https://github.com/druckform/druckform/blob/main/docs/authoring.md#projects). See the [Authoring guide](https://github.com/druckform/druckform/blob/main/docs/authoring.md) for the full format and component reference.
 
 ## Rendering with an AI agent
 
@@ -57,8 +57,8 @@ The agent then follows a tight loop: **discover** (`druck templates`, `druck com
 
 ```bash
 druck components --template base --json      # component contracts to author against
-druck lint --template report --in doc.md --style style.yaml --json
-druck render --template report --in doc.md --style style.yaml --out out.pdf --json
+druck lint doc.md --json
+druck render doc.md --json
 ```
 
 ## Execution engines
@@ -69,11 +69,11 @@ druck render --template report --in doc.md --style style.yaml --out out.pdf --js
 - `--engine docker`: relay the command into a container (default `ghcr.io/druckform/druckform:<version>`, override with `DRUCK_DOCKER_IMAGE`).
 - `--engine auto` *(default)*: probe for the local tools; run locally if all are present, otherwise relay to Docker. Set `DRUCK_ENGINE=local|docker|auto` to change the default without a flag.
 
-Paths are mounted identically inside the container, so `--in`/`--out`/`--style`/`--assets` need no rewriting. All other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
+Paths are mounted identically inside the container, so the document, `--out`, `--style`, `--assets` and the paths in `druckform.yaml` need no rewriting. All other commands (`templates`, `components`, `kit list`, `lint`, `doctor`, `new`) always run locally.
 
 ## Documentation
 
-- [Authoring guide](https://github.com/druckform/druckform/blob/main/docs/authoring.md): document format, components, styles, templates
+- [Authoring guide](https://github.com/druckform/druckform/blob/main/docs/authoring.md): document format, components, styles, templates, projects
 - [Extending guide](https://github.com/druckform/druckform/blob/main/docs/extending-druckform.md): the full developer surface: CLI, authoring and overriding components/templates/styles
 - [Examples gallery](https://github.com/druckform/druckform/blob/main/docs/examples-gallery.md)
 

@@ -1,0 +1,6 @@
+name: "block:hr"
+description: "Horizontal rule with a label, to recognise the template in the PDF."
+params: {}
+emits: |
+  \par\noindent\rule{\linewidth}{1pt}\par
+  \noindent PROJECTTEMPLATE\par

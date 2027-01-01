@@ -1,6 +1,5 @@
-import { z } from "zod";
 import { isTodoDirective } from "../parse/visibility.js";
-import type { ComponentDef } from "../sdk/types.js";
+import type { ComponentDef, SchemaChecks } from "../sdk/types.js";
 
 // `doctor` fails on every problem found here, so each one must be certain. For param
 // values that means a text which the original accepts and the override rejects.
@@ -8,16 +7,10 @@ import type { ComponentDef } from "../sdk/types.js";
 type JsonSchema = Record<string, unknown>;
 
 interface Param {
-  schema: z.ZodType;
+  name: string;
+  checks: SchemaChecks;
   /** JSON Schema of what an author may write, without `null`, which no document can write. */
   json: JsonSchema;
-}
-
-/** The parts of a zod definition that lead to the schema it wraps. */
-interface WrapperDef {
-  type: string;
-  in?: z.ZodType;
-  innerType?: z.ZodType;
 }
 
 /** The registration under which the override runs. */
@@ -37,23 +30,15 @@ function withoutNull(json: JsonSchema): JsonSchema {
   return key === "anyOf" ? (rest[0] as JsonSchema) : { ...json, type: rest[0] };
 }
 
-/**
- * The params a document can write, or undefined when the schema is not an object with a
- * `shape`, read-only or transformed afterwards: any other wrapper may rename or fill them.
- */
+/** The params a document can write, or undefined when the schema does not say. */
 function readParams(def: ComponentDef): Map<string, Param> | undefined {
-  let schema: z.ZodType | undefined = def.schema;
-  while (schema && !("shape" in schema)) {
-    const { type, in: input, innerType } = schema.def as WrapperDef;
-    schema = type === "pipe" ? input : type === "readonly" ? innerType : undefined;
-  }
-  if (!schema) return undefined;
-  const { shape } = schema as z.ZodObject<z.ZodRawShape>;
+  const names = def.checks.paramNames();
+  if (!names) return undefined;
   const properties = (def.jsonSchema.properties ?? {}) as Record<string, JsonSchema>;
   return new Map(
-    Object.entries(shape as Record<string, z.ZodType>).map(([name, param]) => [
+    names.map((name) => [
       name,
-      { schema: param, json: withoutNull(properties[name] ?? {}) },
+      { name, checks: def.checks, json: withoutNull(properties[name] ?? {}) },
     ]),
   );
 }
@@ -71,27 +56,13 @@ function quoted(values: string[]): string {
   return values.map((v) => `'${v}'`).join(", ");
 }
 
-type Issues = z.ZodError["issues"];
-
-/** Why `schema` rejects `value` (empty: it doesn't), or undefined when that can't be told. */
-function issuesWith(schema: z.ZodType, value: unknown): Issues | undefined {
-  try {
-    return schema.safeParse(value).error?.issues ?? [];
-  } catch {
-    return undefined; // an async check, or a transform that throws
-  }
-}
-
-function accepts(schema: z.ZodType, value: unknown): boolean | undefined {
-  const issues = issuesWith(schema, value);
+function accepts({ checks, name }: Param, value: unknown): boolean | undefined {
+  const issues = checks.issues(name, value);
   return issues && issues.length === 0;
 }
 
-/** Whether a document must write the param. JSON Schema does not see a `catch` or preprocess. */
-function isRequired({ schema }: Param): boolean | undefined {
-  const filled = accepts(z.object({ param: schema }), {});
-  return filled === undefined ? undefined : !filled;
-}
+/** Whether a document must write the param. */
+const isRequired = ({ checks, name }: Param): boolean | undefined => checks.required(name);
 
 /** The values of the limits named by `keys`, also those zod nests in `allOf`. */
 function limits(params: Param[], keys: string[]): number[] {
@@ -141,8 +112,8 @@ const TYPES: Record<string, string> = {
 function paramProblem(name: string, original: Param, override: Param): string | undefined {
   const rejected = (texts: string[]) =>
     texts.flatMap((text) => {
-      if (!accepts(original.schema, text)) return [];
-      const issues = issuesWith(override.schema, text);
+      if (!accepts(original, text)) return [];
+      const issues = override.checks.issues(override.name, text);
       return issues?.length ? [{ text, issues }] : [];
     });
 
@@ -162,7 +133,7 @@ function paramProblem(name: string, original: Param, override: Param): string | 
 
   for (const { text, issues } of found) {
     const issue = issues[0];
-    if (issue?.code !== "invalid_type") continue;
+    if (issue?.code !== "invalid_type" || issue.expected === undefined) continue;
     const type = TYPES[issue.expected] ?? `a value of type ${issue.expected}`;
     const isNumber = issue.expected === "number" && !Number.isNaN(Number(text));
     const hint = isNumber ? ": attribute values are text, so use z.coerce.number()" : "";

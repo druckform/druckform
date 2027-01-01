@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { DOCUMENT_SLOTS } from "../component/declarative.js";
-import { legacyUses } from "../kit/legacy.js";
-import { findKit } from "../kit/loader.js";
+import { installedKits } from "../kit/install/installed.js";
+import { findLatexImage, type ProcRunner, realRunner } from "../kit/latex-image.js";
+import { findKit, type KitEntry } from "../kit/loader.js";
 import { KitClashError, OwnEntryClashError, withoutPrefix } from "../kit/merge.js";
 import { readOverrides } from "../kit/overrides.js";
 import { type KitUse, parseUseOption } from "../kit/use.js";
@@ -12,17 +13,25 @@ import { DocumentError } from "../parse/document-error.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
+import { ProjectClashError } from "../project/components.js";
+import type { Project } from "../project/project.js";
+import { ApprovalError, kitsNeedingApproval, needsApproval } from "../sandbox/approvals.js";
+import { ALL_PERMISSIONS } from "../sandbox/permissions.js";
+import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   DocumentLayout,
   Finding,
   LintContract,
   RenderCtx,
   ResolvedTemplate,
+  StyleConfig,
 } from "../sdk/types.js";
 import { colorName } from "../style/compiler.js";
+import { mergeStyle } from "../style/merge.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
 import { missingRefType } from "../template/ref-type.js";
 import { linearize, resolveTemplate } from "../template/resolver.js";
+import { loadExternalStyle } from "./external-style.js";
 import { resolveErrorFinding } from "./resolve-document.js";
 
 interface DeclYaml {
@@ -171,12 +180,16 @@ function checkHeadingOverride(resolved: ResolvedTemplate, findings: Finding[]): 
   });
 }
 
-function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): void {
+function checkDocumentShell(
+  resolved: ResolvedTemplate,
+  style: StyleConfig,
+  findings: Finding[],
+): void {
   const entry = resolved.components.document;
   if (!entry) return;
   const ctx: RenderCtx = {
     token: (n) => `\\druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
-    color: (n) => colorName(n, resolved.style?.tokens.colors ?? {}),
+    color: (n) => colorName(n, style.tokens.colors ?? {}),
     style: { colors: {}, fonts: {}, spacing: {}, page: {} },
     frontmatter: {},
     frontmatterData: {},
@@ -188,6 +201,7 @@ function checkDocumentShell(resolved: ResolvedTemplate, findings: Finding[]): vo
     label: (id) => `probe:${id}`,
     refTypes: resolved.refTypes,
     glossary: emptyGlossaryView(),
+    permissions: { ...ALL_PERMISSIONS, env: [] },
   };
   const layout: DocumentLayout = {
     kind: "document",
@@ -346,9 +360,9 @@ function aliasedKits(
 }
 
 /**
- * The kits to check the template with: those a bundled template in the chain activates,
- * and the available ones named in `overrides` or in `extends: <kit>.<component>`. Warns
- * about `overrides` for other kits; an alias of one is an error when the template is resolved.
+ * The kits to check the template with: the available ones named in `overrides` or in
+ * `extends: <kit>.<component>`. Warns about `overrides` for other kits; an alias of one is an
+ * error when the template is resolved.
  */
 function kitsToCheck(
   template: string,
@@ -360,10 +374,7 @@ function kitsToCheck(
     const entry = templates.get(name);
     return entry ? readOverrides(entry.config, kits).map(({ kit }) => kit) : [];
   });
-  const available = new Set(
-    legacyUses(chain, templates, [], kits).map(({ kit }) => findKit(kit, kits)?.name ?? kit),
-  );
-  for (const kit of aliasedKits(chain, templates, kits)) available.add(kit);
+  const available = new Set(aliasedKits(chain, templates, kits));
   for (const name of new Set(written)) {
     const kit = findKit(name, kits);
     if (kit) {
@@ -379,45 +390,98 @@ function kitsToCheck(
   return [...available];
 }
 
+interface DoctorOptions {
+  use?: string;
+  /** TEST ONLY: folders of kits to load in place. Never set from the command line. */
+  kitDirs?: string[];
+  cwd?: string;
+  /** Runs the Docker calls; for tests. */
+  run?: ProcRunner;
+  env?: NodeJS.ProcessEnv;
+}
+
+/**
+ * What a template is checked with: the catalog, the style of the project, if there is one, and
+ * the sandbox every check loads components through.
+ */
+interface Context {
+  catalog: Catalog;
+  externalStyle?: StyleConfig;
+  sandbox: Sandbox;
+}
+
+/** Doctor needs no approval: the project's code runs without permissions. */
+function loadContext(opts: DoctorOptions): Context {
+  const projectFrom = opts.cwd ?? process.cwd();
+  const catalog = loadCatalog({ ...opts, projectFrom, noteMissingUserKits: true });
+  const { style } = loadExternalStyle(undefined, catalog.project);
+  const sandbox = Sandbox.fromCatalog(catalog, "none", projectFrom);
+  return { catalog, ...(style ? { externalStyle: style } : {}), sandbox };
+}
+
+function resolveUsing(
+  template: string,
+  { catalog: { templates, kits, project }, externalStyle, sandbox }: Context,
+  use: KitUse[],
+): Promise<ResolvedTemplate> {
+  return resolveTemplate(template, templates, {
+    kits,
+    use,
+    ...(externalStyle ? { externalStyle } : {}),
+    ...(project ? { project } : {}),
+    sandbox,
+  });
+}
+
 /**
  * Resolves the template with every kit in `names` active. Kits that clash with each
- * other need prefixes in a document. Each of them is then tried without one in turn,
- * because a prefix would hide the template's own entry for one of its components.
+ * other or with the project need prefixes in a document. Each of them is then tried
+ * without one in turn, because a prefix would hide the template's own entry for one of
+ * its components. When the project clashes with each of them, all get a prefix.
  */
 async function resolveWithKits(
   template: string,
-  { templates, kits }: Catalog,
+  context: Context,
   names: string[],
 ): Promise<ResolvedTemplate> {
-  const resolveUsing = (use: KitUse[]) => resolveTemplate(template, templates, { kits, use });
+  const prefixed = names.map((kit, i) => ({ kit, prefix: `kit${i + 1}` }));
   try {
-    return await resolveUsing(names.map((kit) => ({ kit })));
+    return await resolveUsing(
+      template,
+      context,
+      names.map((kit) => ({ kit })),
+    );
   } catch (clash) {
-    if (!(clash instanceof KitClashError)) throw clash;
+    if (!(clash instanceof KitClashError || clash instanceof ProjectClashError)) throw clash;
     let resolved: ResolvedTemplate | undefined;
     let failure: unknown;
     for (const plain of names) {
-      const use = names.map((kit, i) => (kit === plain ? { kit } : { kit, prefix: `kit${i + 1}` }));
+      const use = prefixed.map((entry) => (entry.kit === plain ? { kit: plain } : entry));
       try {
-        const result = await resolveUsing(use);
+        const result = await resolveUsing(template, context, use);
         resolved ??= result;
       } catch (err) {
         if (err instanceof OwnEntryClashError) throw err;
         failure ??= err;
       }
     }
-    if (!resolved) throw failure;
-    return resolved;
+    if (resolved) return resolved;
+    if (failure instanceof ProjectClashError) return resolveUsing(template, context, prefixed);
+    throw failure;
   }
 }
 
-function checkResolved(resolved: ResolvedTemplate, findings: Finding[]): void {
+function checkResolved(
+  resolved: ResolvedTemplate,
+  { externalStyle }: Context,
+  findings: Finding[],
+): void {
   checkReservedNames(resolved, findings);
   checkEngineAttrParams(resolved, findings);
   checkMeta(resolved, findings);
   checkDeclarativeSlots(resolved, findings);
   checkTsSource(resolved, findings);
-  checkDocumentShell(resolved, findings);
+  checkDocumentShell(resolved, mergeStyle(resolved.style, externalStyle), findings);
   checkGeometryClash(resolved, findings);
   checkHeadingOverride(resolved, findings);
   checkOverrideCompat(resolved, findings);
@@ -430,13 +494,12 @@ interface Check {
 }
 
 /** What is wrong with the template together with the kits it overrides or activates. */
-async function checkWithOwnKits(template: string, opts: { kitDirs?: string[] }): Promise<Check> {
+async function checkWithOwnKits(template: string, context: Context): Promise<Check> {
   const findings: Finding[] = [];
   try {
-    const catalog = loadCatalog(opts);
-    const kits = kitsToCheck(template, catalog, findings);
-    const resolved = await resolveWithKits(template, catalog, kits);
-    checkResolved(resolved, findings);
+    const kits = kitsToCheck(template, context.catalog, findings);
+    const resolved = await resolveWithKits(template, context, kits);
+    checkResolved(resolved, context, findings);
     return { findings, resolved };
   } catch (err) {
     return { findings: [...findings, resolveErrorFinding(err)] };
@@ -444,19 +507,11 @@ async function checkWithOwnKits(template: string, opts: { kitDirs?: string[] }):
 }
 
 /** What is wrong with the template when a document uses exactly the kits in `use`. */
-async function checkWithUse(
-  template: string,
-  use: string,
-  opts: { kitDirs?: string[] },
-): Promise<Check> {
+async function checkWithUse(template: string, use: string, context: Context): Promise<Check> {
   try {
-    const { templates, kits } = loadCatalog(opts);
-    const resolved = await resolveTemplate(template, templates, {
-      kits,
-      use: parseUseOption(use),
-    });
+    const resolved = await resolveUsing(template, context, parseUseOption(use));
     const findings = [...resolved.warnings];
-    checkResolved(resolved, findings);
+    checkResolved(resolved, context, findings);
     return { findings, resolved };
   } catch (err) {
     return { findings: [resolveErrorFinding(err)] };
@@ -473,23 +528,113 @@ function problemKey({ component, message }: Finding, resolved: ResolvedTemplate 
 export async function doctorCommand(
   template: string,
   json: boolean,
-  opts: { use?: string; kitDirs?: string[] } = {},
+  opts: DoctorOptions = {},
 ): Promise<void> {
-  const { findings, resolved } = await checkWithOwnKits(template, opts);
-
-  if (opts.use !== undefined) {
-    const seen = new Set(findings.map((f) => problemKey(f, resolved)));
-    const more = await checkWithUse(template, opts.use, opts);
-    findings.push(...more.findings.filter((f) => !seen.has(problemKey(f, more.resolved))));
+  let context: Context;
+  try {
+    context = loadContext(opts);
+  } catch (err) {
+    return report(template, json, [resolveErrorFinding(err)]);
   }
+  let findings: Finding[];
+  try {
+    const own = await checkWithOwnKits(template, context);
+    findings = own.findings;
+    if (opts.use !== undefined) {
+      const seen = new Set(findings.map((f) => problemKey(f, own.resolved)));
+      const more = await checkWithUse(template, opts.use, context);
+      findings.push(...more.findings.filter((f) => !seen.has(problemKey(f, more.resolved))));
+    }
+  } finally {
+    context.sandbox.close();
+  }
+  const approval = approvalFindings(context.catalog.project, [...context.catalog.kits.values()]);
+  // A user-wide kit the project uses but this user has not installed: each user installs it.
+  const missing = (context.catalog.notes ?? []).map(
+    (message): Finding => ({ severity: "warning", component: "kit", message }),
+  );
+  const image = latexImageNotes(context.catalog.project, opts);
+  report(
+    template,
+    json,
+    [...findings, ...approval.problems],
+    [...missing, ...approval.notes, ...image],
+  );
+}
 
-  const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings };
+/**
+ * A note when the project's kits list LaTeX packages, Docker runs and the derived image for
+ * them is missing. Makes no Docker call without packages.
+ */
+function latexImageNotes(project: Project | undefined, opts: DoctorOptions): Finding[] {
+  if (!project) return [];
+  let kits: KitEntry[];
+  try {
+    kits = installedKits(project).kits.filter((k) => k.install !== undefined);
+  } catch {
+    return [];
+  }
+  const run = opts.run ?? realRunner;
+  const env = opts.env ?? process.env;
+  if (kits.every((k) => k.latex.length === 0)) return [];
+  const docker = run("docker", ["info"]);
+  if (docker.error !== undefined || docker.status !== 0) return [];
+  const { packages, image } = findLatexImage(kits, { env, run });
+  if (packages.length === 0 || image !== undefined) return [];
+  return [
+    {
+      severity: "warning",
+      component: "kit",
+      message:
+        "The LaTeX packages of your kits are not prepared for Docker; Docker renders download them. Run druck kit install to prepare them.",
+    },
+  ];
+}
+
+/**
+ * Whether the project's and the installed kits' permissions are approved. Not yet approved is a
+ * note: it does not fail doctor, since CI and agents cannot approve. An unusable approvals file
+ * is a problem.
+ */
+function approvalFindings(
+  project: Project | undefined,
+  kits: KitEntry[],
+): { problems: Finding[]; notes: Finding[] } {
+  const notes: Finding[] = [];
+  try {
+    if (project && needsApproval(project)) {
+      notes.push({
+        severity: "warning",
+        component: "project",
+        message: `The project's permissions are not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal in ${project.dir}.`,
+      });
+    }
+    for (const kit of kitsNeedingApproval(kits)) {
+      notes.push({
+        severity: "warning",
+        component: "kit",
+        message: `Kit '${kit.name}' from ${kit.install?.origin} is not approved yet, so its components ran without permissions. Run \`druck approve\` in a terminal.`,
+      });
+    }
+  } catch (err) {
+    if (!(err instanceof ApprovalError)) throw err;
+    return {
+      problems: [{ severity: "warning", component: "project", message: err.message }],
+      notes: [],
+    };
+  }
+  return { problems: [], notes };
+}
+
+/** `notes` are listed with the findings but do not make doctor fail. */
+function report(template: string, json: boolean, findings: Finding[], notes: Finding[] = []): void {
+  const all = [...findings, ...notes];
+  const contract: LintContract = { schemaVersion: "1", ok: findings.length === 0, findings: all };
   if (json) {
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
-  } else if (contract.ok) {
-    console.log(`✓ Template '${template}' looks healthy.`);
   } else {
-    for (const f of findings) console.error(`[${f.severity}] ${f.component}: ${f.message}`);
+    if (contract.ok) console.log(`✓ Template '${template}' looks healthy.`);
+    for (const f of all) console.error(`[${f.severity}] ${f.component}: ${f.message}`);
   }
   if (!contract.ok) process.exit(1);
 }

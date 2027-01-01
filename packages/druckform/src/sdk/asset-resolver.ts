@@ -35,6 +35,8 @@ export interface AssetResolverOptions {
   cache: Map<string, string>;
   /** Injectable for tests; defaults to convertSvgToPdf. */
   convertSvg?: (svgPath: string, outPath: string) => void;
+  /** Every path the resolver returns is added here: the files Tectonic may read. */
+  readable?: Set<string>;
 }
 
 /**
@@ -50,15 +52,20 @@ export function createAssetResolver(opts: AssetResolverOptions): (ref: string) =
       throw new Error(`Template asset not found: '${ref}' (looked in ${opts.templateDir})`);
     }
     if (!ref.toLowerCase().endsWith(".svg")) {
+      opts.readable?.add(resolved);
       return resolved;
     }
     const cached = opts.cache.get(resolved);
-    if (cached) return cached;
+    if (cached) {
+      opts.readable?.add(cached);
+      return cached;
+    }
     // `cache.size` is a monotonic counter for unique output names — the cache is
     // append-only within a render; never delete entries or names would collide.
     const outPath = path.join(opts.workDir, `asset-${opts.cache.size}.pdf`);
     convert(resolved, outPath);
     opts.cache.set(resolved, outPath);
+    opts.readable?.add(outPath);
     return outPath;
   };
 }

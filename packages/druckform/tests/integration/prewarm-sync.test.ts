@@ -1,16 +1,19 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { ENGINE_CORE } from "../../src/latex/composer.js";
 import { engineCore, LANGS } from "../../src/latex/document-settings.js";
+import { PREWARMED_PACKAGES } from "../../src/latex/prewarmed.js";
 import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
+import { addConsultingKit, RUNS_KIT_CODE } from "../helpers/consulting-kit.js";
 
 // The composer collects preamble blocks from EVERY component in a resolved
 // template, not only the ones a given document happens to use (see
 // composer.ts). That means adding a single component with a new
-// \usepackage anywhere in a bundled template or kit makes every document with
-// it pull that package at render time — which fails outright in the
+// \usepackage anywhere in a bundled template or the consulting kit makes every
+// document with it pull that package at render time — which fails outright in the
 // offline/sandboxed environment tectonic-prewarm.tex exists to avoid. This
 // test is the guard: it fails loudly, naming the missing package, before
 // that regression ever reaches a real (10-minute) Docker e2e run.
@@ -30,22 +33,27 @@ function extractPackageNames(tex: string): Set<string> {
   return names;
 }
 
+// The consulting kit declares no LaTeX packages of its own: the image has to have them.
+beforeAll(async () => {
+  await addConsultingKit({ global: true, cwd: os.tmpdir() });
+});
+
 describe("component preamble ↔ prewarm sync", () => {
-  it("every package the components of a bundled template or kit can pull in is prewarmed", async () => {
+  it("every package the components of a bundled template or the consulting kit can pull in is prewarmed", async () => {
     const prewarmTex = fs.readFileSync(PREWARM_TEX, "utf8");
     const prewarmedPackages = extractPackageNames(prewarmTex);
 
-    const { templates, kits } = loadCatalog({ userTemplatesDir: "" });
-    expect(kits.size).toBeGreaterThan(0);
+    const { templates, kits } = loadCatalog();
+    expect([...kits.keys()]).toEqual(["@druckform/consulting-kit"]);
     const requiredPreamble = new Set<string>([ENGINE_CORE]);
     for (const option of Object.values(LANGS)) requiredPreamble.add(engineCore(option));
 
     const toCheck = [
       ...["base", "report", "examples"].map((name) => resolveTemplate(name, templates)),
-      // Each kit on its own, because two kits may use the same component name.
-      ...[...kits.keys()].map((kit) =>
-        resolveTemplate("base", templates, { kits, use: [{ kit }] }),
-      ),
+      // Its code runs only on Node 26 or later; CI's Node 26 job checks it.
+      ...(RUNS_KIT_CODE
+        ? [resolveTemplate("base", templates, { kits, use: [{ kit: "consulting" }] })]
+        : []),
     ];
     for (const resolved of await Promise.all(toCheck)) {
       for (const entry of Object.values(resolved.components)) {
@@ -60,6 +68,11 @@ describe("component preamble ↔ prewarm sync", () => {
       missing,
       `Package(s) ${missing.join(", ")} are \\usepackage-d by a bundled component but absent from docker/tectonic-prewarm.tex — add them there (and exercise the feature they enable) or the offline Docker image cannot render documents that use this component.`,
     ).toEqual([]);
+  });
+
+  it("lists exactly the packages docker/tectonic-prewarm.tex warms", () => {
+    const prewarmTex = fs.readFileSync(PREWARM_TEX, "utf8");
+    expect(new Set(PREWARMED_PACKAGES)).toEqual(extractPackageNames(prewarmTex));
   });
 
   it("loads babel with every supported language option, english last", () => {

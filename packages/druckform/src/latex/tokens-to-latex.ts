@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { Token } from "markdown-it";
 import { codeOptions, INLINE_LANG_RE, parseFenceInfo } from "../code/attrs.js";
@@ -29,6 +30,8 @@ export interface EmitOpts {
   /** Context for one component (its own template folder and assets); `ctx` when absent. */
   ctxFor?: (entry: ResolvedComponentEntry) => RenderCtx;
   assetsRoot: string;
+  /** Collects the paths this text puts into the LaTeX, for the Tectonic sandbox. */
+  readable?: Set<string>;
   /** Absolute path of the file the text came from, when it is not the root. */
   sourceFile?: string;
   /** Directory of the root document; relative refs in other files rebase onto it. */
@@ -425,6 +428,8 @@ function renderInlineChildren(children: Token[], opts: EmitOpts): string {
         let src = ref;
         try {
           src = resolveAssetPath(opts.assetsRoot, ref);
+          // Only a file: an empty or folder src would let LaTeX read a whole folder.
+          if (fs.statSync(src, { throwIfNoEntry: false })?.isFile()) opts.readable?.add(src);
         } catch {
           src = ref;
         }

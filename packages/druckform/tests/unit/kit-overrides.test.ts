@@ -10,6 +10,10 @@ import { loadCatalog } from "../../src/template/catalog.js";
 import { resolveTemplate } from "../../src/template/resolver.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 
+const nodeMajor = Number(process.versions.node.split(".")[0]);
+/** For tests with `@fixture/beta-kit`: a kit's code needs Node 26 (on older Node it is refused). */
+const itKitCode = it.runIf(nodeMajor >= 26);
+
 const FIXTURE_KITS = path.resolve(import.meta.dirname, "../fixtures/kits");
 const ALPHA: KitUse = { kit: "@fixture/alpha-kit" };
 const BETA: KitUse = { kit: "@fixture/beta-kit" };
@@ -80,7 +84,7 @@ describe("overrides with a source", () => {
     expect(components.impact?.replaces).toBeUndefined();
   });
 
-  it("works with any prefix", async () => {
+  itKitCode("works with any prefix", async () => {
     writeOverrides(BETA.kit, SOURCE, FILE);
     const resolved = await resolve("mine", [ALPHA, { ...BETA, prefix: "p" }]);
     expect(resolved.components["p-finding"]).toMatchObject({
@@ -97,14 +101,17 @@ describe("overrides with a source", () => {
     expect(tex).toContain("\\ref{p-finding:F}");
   });
 
-  it.each(["bug", undefined])("keeps the kit's reference type when the file says %s", async (r) => {
-    const file = r ? findingYaml("mineFinding", r) : componentYaml("finding");
-    writeOverrides(BETA.kit, SOURCE, { "components/finding.yaml": file });
-    const { components, refTypes } = await resolve("mine", [{ ...BETA, prefix: "p" }]);
-    expect(components["p-finding"]?.refType).toBe("p-finding");
-    expect(components["p-issue"]?.refType).toBe("p-finding");
-    expect(refTypes).toEqual(["fig", "p-finding", "section", "tab"]);
-  });
+  itKitCode.each(["bug", undefined])(
+    "keeps the kit's reference type when the file says %s",
+    async (r) => {
+      const file = r ? findingYaml("mineFinding", r) : componentYaml("finding");
+      writeOverrides(BETA.kit, SOURCE, { "components/finding.yaml": file });
+      const { components, refTypes } = await resolve("mine", [{ ...BETA, prefix: "p" }]);
+      expect(components["p-finding"]?.refType).toBe("p-finding");
+      expect(components["p-issue"]?.refType).toBe("p-finding");
+      expect(refTypes).toEqual(["fig", "p-finding", "section", "tab"]);
+    },
+  );
 
   it("has no effect while the kit is inactive", async () => {
     writeOverrides(ALPHA.kit, "{ finding: { source: components/finding.component.yaml } }", {
@@ -212,7 +219,7 @@ describe("{{label}} in an override", () => {
 });
 
 describe("overrides with defaults only", () => {
-  it("keeps the kit's file", async () => {
+  itKitCode("keeps the kit's file", async () => {
     writeOverrides(BETA.kit, "{ finding: { defaults: { title: Mine } } }");
     const { components } = await resolve("mine", [{ ...BETA, prefix: "p" }]);
     expect(components["p-finding"]).toMatchObject({
@@ -225,7 +232,7 @@ describe("overrides with defaults only", () => {
     expect(components["p-finding"]?.replaces).toBeUndefined();
   });
 
-  it("keeps an alias of the kit an alias", async () => {
+  itKitCode("keeps an alias of the kit an alias", async () => {
     writeOverrides(
       BETA.kit,
       "{ issue: { defaults: { title: Mine } }, finding: { source: components/finding.yaml } }",
@@ -240,7 +247,7 @@ describe("overrides with defaults only", () => {
 });
 
 describe("overrides and aliases", () => {
-  it("aliases of the kit and of the template follow the override", async () => {
+  itKitCode("aliases of the kit and of the template follow the override", async () => {
     writeOverrides(BETA.kit, SOURCE, FILE, { yaml: "components: { key: { extends: p-finding } }" });
     const { components } = await resolve("mine", [{ ...BETA, prefix: "p" }]);
     for (const name of ["p-issue", "key"]) {
@@ -253,7 +260,7 @@ describe("overrides and aliases", () => {
     expect(components["p-issue"]?.defaults).toEqual({ title: "Issue" });
   });
 
-  it("an override of an alias changes only that alias", async () => {
+  itKitCode("an override of an alias changes only that alias", async () => {
     writeOverrides(BETA.kit, "{ issue: { source: components/finding.yaml } }", FILE);
     const { components } = await resolve("mine", [{ ...BETA, prefix: "p" }]);
     expect(components["p-issue"]).toMatchObject({
@@ -286,7 +293,7 @@ describe("overrides and aliases", () => {
 describe("overrides in a chain of templates", () => {
   beforeEach(() => writeOverrides(BETA.kit, SOURCE, FILE));
 
-  it("a child inherits its parent's override", async () => {
+  itKitCode("a child inherits its parent's override", async () => {
     writeFiles(path.join(templatesDir, "child"), {
       "template.yaml": "name: child\nextends: mine\n",
     });
@@ -294,7 +301,7 @@ describe("overrides in a chain of templates", () => {
     expect(components.finding?.sourcePath).toBe(inTemplate("components/finding.yaml"));
   });
 
-  it("the later source wins and replaces the kit's definition", async () => {
+  itKitCode("the later source wins and replaces the kit's definition", async () => {
     writeOverrides(
       BETA.kit,
       SOURCE,
@@ -306,7 +313,7 @@ describe("overrides in a chain of templates", () => {
     expect(components.finding?.replaces?.meta.description).toBe("Fixture: beta's finding.");
   });
 
-  it("later defaults refine the parent's override", async () => {
+  itKitCode("later defaults refine the parent's override", async () => {
     writeOverrides(
       BETA.kit,
       "{ finding: { defaults: { title: C } } }",
@@ -400,7 +407,7 @@ describe("one kit under two names", () => {
 });
 
 describe("replacedAliasDefaults", () => {
-  it("holds what the replaced alias sets, not what the override adds", async () => {
+  itKitCode("holds what the replaced alias sets, not what the override adds", async () => {
     writeOverrides(
       BETA.kit,
       "{ issue: { source: components/finding.yaml, defaults: { id: X } }, finding: { source: components/finding.yaml, defaults: { id: X } } }",

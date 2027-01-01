@@ -9,6 +9,23 @@ Author and validate custom components and templates for the druckform render pip
 
 Requires the `druck` CLI (`doctor`, `preview-component`). If it is missing or outdated, run the **druckform** skill's "Setup and updates" preflight (`npm install -g @druckform/core`) before starting.
 
+## Where Components and Templates Live
+
+Put them in a **project**, a folder with a `druckform.yaml` (an empty file is enough):
+
+```
+druckform.yaml                        # template: acme
+templates/acme/template.yaml          # a template, with its own components/
+components/signature.component.yaml   # for all documents of the project
+```
+
+- Run the commands below in the project's folder; they find `druckform.yaml` from the current folder upwards.
+- A component in the project's `components/` works with every template and without `use:`. Use it for something the documents need whatever they look like. Put it into the template if it belongs to that design.
+- A project component can't have the name of a component of `base`, of an active kit or of the document's template. To redraw one of `base` or of a kit, do it in a template.
+- **Code in a project runs.** TypeScript and JavaScript components run when a document in the project is rendered, and also with `lint`, `doctor`, `components` and `preview-component`. Read the `.ts`, `.js` and `.mjs` files of a folder from someone else before the first of these commands.
+
+Details are in `docs/authoring.md` (Projects). Templates live in a project or in a kit. For templates that documents outside a project need too, make a kit (see Kits below) and add it for the user with `druck kit add -g file:<kit folder>`.
+
 ## The Author Loop
 
 ```
@@ -17,7 +34,7 @@ scaffold → edit → doctor → preview → iterate
 
 | Step | Command |
 |------|---------|
-| Scaffold | `druck new component --template <t> --name <n>` |
+| Scaffold | `druck new template --name <t>` (in a project), `druck new component --template <t> --name <n>` (without `--template`: into the project's `components/`; outside a project into `./templates/<t>/components/`, the layout of a kit folder) |
 | Validate | `druck doctor --template <t>` |
 | Preview | `druck preview-component -t <t> --name <n> --out /tmp/p.pdf` |
 | Inspect | `druck components -t <t> --json` — returns `source`, `acceptsElement`, `form`, `contractVersion`, `ref` (reference type) and `kit` in addition to the consume fields |
@@ -37,12 +54,12 @@ isolation — iterate on them with a full `render` against a small test document
 To iterate on a `block:table` override, render a one-table document:
 
 ```bash
-cat > /tmp/t.md <<'EOF'
+cat > t.md <<'EOF'      # in the project's folder, so that the template is found
 | Name | Role |
 | --- | --- |
 | Ada | Author |
 EOF
-druck render -t <template> --in /tmp/t.md --out /tmp/t.pdf
+druck render t.md -t <template>
 ```
 
 For a `document` shell, give the test doc frontmatter (`title:` etc.) so the title block is exercised. `render` has no `--watch`, so re-run it after each edit. (Full `render` flags: see the `druckform` skill.)
@@ -141,7 +158,7 @@ Declarative: `bg: { type: color, default: calloutBg }` → `{{bg}}` emits `druck
 
 `.ts` components are bundled with esbuild and imported at load time, no separate build step. `z` and `tokenRef` are both re-exported from `@druckform/core`, so schema and helpers come from one import (`import { z } from "zod"` also works).
 
-**User templates:** `.ts` components load fine from an external `$DRUCKFORM_TEMPLATES_DIR` with no local `node_modules` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not the template dir. Two real constraints: only those two bare imports are resolved this way (anything else stays an external runtime import, so avoid other deps in standalone template dirs), and the templates dir must be **writable**, because each TS component is bundled to a temporary `.druckform-tmp-*.mjs` beside its source. A read-only templates dir loads YAML components but not TS ones.
+**User templates:** `.ts` components load fine from a project or a kit with no local `node_modules` — `zod` and `@druckform/core` are resolved against the installed `@druckform/core` package, not the template dir. Two real constraints: only those two bare imports are resolved this way (anything else stays an external runtime import, so avoid other deps), and the folder must be **writable**, because each TS component is bundled to a temporary `.druckform-tmp-*.mjs` beside its source. A read-only folder loads YAML components but not TS ones.
 
 ## Declarative Component Contract (`*.component.yaml`)
 
@@ -180,7 +197,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
 
 - The label is `<type>:<sanitised id>`, with the kit's prefix if there is one. Never write the type into the LaTeX yourself.
 - `ctx.label` / `{{label}}` without a type is an error. An override keeps the original's type, so it needs no `ref` of its own; for a kit's component the kit's type always applies.
-- `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `kits/consulting/components/finding.ts` does.
+- `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `finding` of the consulting kit does (`components/finding.ts` in github.com/druckform/consulting-kit).
 - **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum. To keep a restyled `ref`, use `kind: z.string().default("fig")` and throw when `ctx.refTypes` doesn't include it.
 - `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `3`).
 
@@ -190,6 +207,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
   **absolute** path (use directly in `\includegraphics`), auto-converts `.svg` → PDF.
   Requires `rsvg-convert` for SVG (hard error if missing — `brew install librsvg`).
   Memoized per render; throws if the file doesn't exist.
+- For a component in a project's `components/`, both start from the project folder.
 - `ctx.templateDir` — the raw absolute template root (for `\input`, a bundled `.sty`, fontspec `Path=...`).
 
 ```ts
@@ -260,9 +278,7 @@ Drop a file in a template's `components/` directory — no `template.yaml` edit 
 
 Explicit `template.yaml` entries win over auto-discovered files (use for `defaults:` or partial `extends:`). A file that `overrides:` names is not registered as the template's own component.
 
-User templates live in `$DRUCKFORM_TEMPLATES_DIR/<name>/template.yaml`. Scaffold with `druck new template --name acme` (writes `extends: base`).
-
-**Template rules:** every template extends `base`, directly or through another template. It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base` or declare a frontmatter field `use`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
+**Template rules:** every template extends `base`, directly or through another template (`druck new template` writes `extends: base`). It keeps all components of `base`: redraw them, but `<name>: null` on one is an error. It can't be named `base` or declare a frontmatter field `use`. An override must accept every param and value of the original; `doctor` checks that, so look at the original's params first.
 
 ## Quick Reference: Template Override Mechanisms
 
@@ -283,7 +299,22 @@ A kit adds components to any template; the document activates it with `use: [con
 
 **An override of `finding` must also** write its label (`{{label}}` / `ctx.label`, never a fixed `\label{finding:…}`, which breaks `:ref` under a kit prefix), set `\@currentlabel`, and add the `\addcontentsline{fnd}{finding}{…}` entry for `::findings-summary`. `doctor` can't check that: render a document with a finding, a `:ref` and the summary. It also can't compare two regex patterns or params behind `z.preprocess`.
 
-**Kit format** (today only for kits bundled in `packages/druckform/kits/`; kits from outside can't be installed yet): `package.json` (`name`, `version`, `description`), optional `kit.yaml` (`tokens.colors`, `tokens.spacing`, `frontmatter`, `components`), `components/`, optional `templates/<name>/`. A kit can't define `document`, `block:*`, reserved directives, or anything `base` has. It must not change the page through raw LaTeX, and should prefix its macros, environments and counters with its name. See `docs/extending-druckform.md` §5.7 and §5.8.
+**Kit format:** `package.json` (`name`, `version`, `description`, `druckform.versions` with the druckform minors it was tested with, optional `druckform.permissions` and `druckform.latex`), optional `kit.yaml` (`tokens.colors`, `tokens.spacing`, `frontmatter`, `components`), `components/`, optional `templates/<name>/`. A kit can't define `document`, `block:*`, reserved directives, or anything `base` has. It must not change the page through raw LaTeX, and should prefix its macros, environments and counters with its name. See `docs/extending-druckform.md` §5.7 and §5.8.
+
+**Making a kit:**
+
+| Step | Command |
+|------|---------|
+| Create | `druck kit new <name> [--dir <folder>]`: `package.json`, `kit.yaml`, a template, a component, `example.md`, README |
+| Check | `druck kit check [folder]`: the checks of `kit add`, then renders `example.md` |
+| Pack | `druck kit pack [folder] [--out <file>]`: the `.tgz` to publish (`npm publish <file>.tgz`) or hand out |
+| Try it | `druck kit add -g file:<kit folder>` (or the `.tgz`) and render a document with `use:` |
+
+- `--skill`: the kit goes into `kit/` and a `skill/SKILL.md` is added; `druck kit pack --skill <dir>` writes `<dir>/kit.tgz`. The skill runs `druck kit add -g file:<skill folder>/kit.tgz` before rendering.
+- `--plugin [--standalone]`: the kit goes into `kit/` and the folder becomes a Claude Code plugin (`.claude-plugin/plugin.json`, a one-plugin `marketplace.json`, the company skill in `skills/<short>/SKILL.md`). `druck kit pack --plugin <dir>` writes `<dir>/kit.tgz` and sets the plugin's version to the kit's, because Claude Code delivers new plugin files only when that version changes. Raise the version in `kit/package.json` for every change you ship.
+- A plugin without `--standalone` depends on the `druckform` plugin; that works in Claude Code (CLI, desktop Code tab, VS Code). `--standalone` copies druckform's own skill into `skills/druckform/` for other surfaces, and `pack --plugin` replaces that copy with the current one. Don't edit the copy; company rules go into the company skill.
+- An unchanged `kit.tgz` is recognised by its content, wherever it lies: adding it again installs nothing and asks for no approval. A kit with code asks each user once for approval of its permissions (`druck approve` in a terminal; Claude never approves).
+- Code components run locally only on Node 26+, otherwise with `--engine docker`.
 
 ## Common Mistakes
 

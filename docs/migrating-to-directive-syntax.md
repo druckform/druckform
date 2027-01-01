@@ -87,10 +87,10 @@ druck components --template <template-name> --json
 
 1. Render the document and confirm it succeeds with no parse/render errors:
    ```
-   druck render --template <t> --in <doc>.md --assets <dir> --out /tmp/out.pdf
+   druck render <doc>.md --template <t> --assets <dir> --out /tmp/out.pdf
    ```
 2. Open the PDF and confirm each component renders as before (title blocks, callouts, boxes, etc.).
-3. Optionally run `druck lint --template <t> --in <doc>.md` for a machine-readable check.
+3. Optionally run `druck lint <doc>.md --template <t>` for a machine-readable check.
 
 If a render error names an "Unknown component", the name was mistyped or the `:::`→`:::name{}` transform was missed on that line. If a block renders as plain text, its opening fence still has the old `::: name` (space) form.
 

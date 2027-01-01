@@ -1,0 +1,4 @@
+tokens:
+  colors:
+    # Only defined here: the signature component cannot render without the project's style.
+    brand: "#7A1F7A"

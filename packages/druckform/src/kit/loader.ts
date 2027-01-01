@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+import { LATEX_PACKAGE_NAME } from "../latex/prewarmed.js";
 import { RESERVED_DIRECTIVES } from "../parse/visibility.js";
 import { loadYaml, YAMLException } from "../parse/yaml.js";
+import { type Permissions, parsePermissions } from "../sandbox/permissions.js";
 import type { ComponentOverrideSpec, FrontmatterSpec } from "../sdk/types.js";
 import { scanComponentFiles } from "../template/discover.js";
 import { loadTemplateEntry, type TemplateEntry } from "../template/loader.js";
+import type { KitSource } from "./install/sources.js";
 
 /** The contents of `kit.yaml`. */
 export interface KitConfig {
@@ -20,10 +23,36 @@ export interface KitEntry {
   shortName?: string;
   version?: string;
   description?: string;
+  /** The druckform versions (`<major>.<minor>`) the kit says it supports. */
+  versions?: string[];
   dir: string;
+  /** What the kit's code components ask to be allowed; none when not declared. */
+  permissions: Permissions;
+  /** LaTeX packages the kit's components need; empty when not declared. */
+  latex: string[];
   config: KitConfig;
   /** The kit's templates, by the address a document uses. */
   templates: Map<string, TemplateEntry>;
+  /** Set for a kit installed from a project's or the user-wide list; absent for kits that tests load in place. */
+  install?: {
+    /**
+     * What an approval is tied to: registry URL, `git+<url>` or `file:<real path>`; for a
+     * `user` reference, the user-wide kit's.
+     */
+    origin: string;
+    /** `user` for a project's reference to the user-wide list; `user` then says the rest. */
+    source: KitSource["kind"];
+    /** The source as the list writes it. */
+    spec?: string;
+    /** For a `user` reference: the source kind and text the user-wide list gives. */
+    user?: { source: Exclude<KitSource["kind"], "user">; spec: string };
+    /** The short name the list gives the kit for `use:`. */
+    alias?: string;
+    /** Whether the kit has a code component, in a folder or named by a `source:`. */
+    hasCode: boolean;
+  };
+  /** Problems that do not stop loading, reported by renders that use the kit. */
+  warnings?: string[];
 }
 
 type YamlMap = Record<string, unknown>;
@@ -106,7 +135,14 @@ class KitYaml {
   }
 }
 
-function readPackage(dir: string): { name: string; version?: string; description?: string } {
+function readPackage(dir: string): {
+  name: string;
+  version?: string;
+  description?: string;
+  versions?: string[];
+  permissions: Permissions;
+  latex: string[];
+} {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) {
     throw new Error(`Kit folder ${dir} has no package.json. Add one with the kit's 'name'.`);
@@ -123,10 +159,40 @@ function readPackage(dir: string): { name: string; version?: string; description
       `Kit folder ${dir}: package.json has no 'name'. Add one, e.g. "name": "@acme/report-kit".`,
     );
   }
+  const declared = (
+    pkg as { druckform?: { permissions?: unknown; versions?: unknown; latex?: unknown } } | null
+  )?.druckform;
+  const versions = declared?.versions;
+  if (
+    versions !== undefined &&
+    (!Array.isArray(versions) ||
+      !versions.every((v) => typeof v === "string" && /^\d+\.\d+$/.test(v)))
+  ) {
+    throw new Error(
+      `Kit '${name}', ${file}: 'druckform.versions' must be a list of "<major>.<minor>" strings, e.g. ["0.8"].`,
+    );
+  }
+  const permissions = parsePermissions(declared?.permissions, `Kit '${name}', ${file}`);
+  const latex = declared?.latex ?? [];
+  if (!Array.isArray(latex) || !latex.every((p) => typeof p === "string")) {
+    throw new Error(
+      `Kit '${name}', ${file}: 'druckform.latex' must be a list of LaTeX package names.`,
+    );
+  }
+  for (const entry of latex as string[]) {
+    if (!LATEX_PACKAGE_NAME.test(entry)) {
+      throw new Error(
+        `Kit '${name}', ${file}: 'druckform.latex' entry '${entry}' is not a LaTeX package name (letters, digits and '-').`,
+      );
+    }
+  }
   return {
     name,
+    permissions,
+    latex: latex as string[],
     ...(typeof version === "string" ? { version } : {}),
     ...(typeof description === "string" ? { description } : {}),
+    ...(versions !== undefined ? { versions: versions as string[] } : {}),
   };
 }
 
@@ -157,16 +223,25 @@ export function kitComponentNames(kit: KitEntry): Set<string> {
   return new Set([...Object.keys(kit.config.components ?? {}), ...componentFileNames(kit)]);
 }
 
-/** Names no kit may define: the document shell, Markdown elements and the parser's directives. */
+/** The document shell and Markdown elements, which only a template can define. */
+function isTemplateOnly(name: string): boolean {
+  return name === "document" || name.startsWith("block:");
+}
+
+/** Names no kit or project may define: those only for templates and the parser's directives. */
+export function isReservedName(name: string): boolean {
+  return isTemplateOnly(name) || RESERVED_DIRECTIVES.has(name);
+}
+
 function checkComponentNames(kit: KitEntry): void {
   for (const name of kitComponentNames(kit)) {
-    if (name === "document" || name.startsWith("block:")) {
+    if (isTemplateOnly(name)) {
       throw new Error(
         `Kit '${kit.name}' cannot define '${name}': the page and Markdown elements belong to the ` +
           "template. Define it in one of the kit's templates instead.",
       );
     }
-    if (RESERVED_DIRECTIVES.has(name)) {
+    if (isReservedName(name)) {
       throw new Error(
         `Kit '${kit.name}' cannot define '${name}': it is a reserved directive name. Choose another name.`,
       );
@@ -192,6 +267,11 @@ function loadKitTemplates(kitDir: string, kit: string): Map<string, TemplateEntr
     if (entry) templates.set(address, entry);
   }
   return templates;
+}
+
+/** Loads one kit folder, wherever it is. */
+export function loadKitFolder(dir: string): KitEntry {
+  return loadKit(dir);
 }
 
 function loadKit(dir: string): KitEntry {
@@ -231,7 +311,14 @@ export function loadAllKits(dirs: string[]): Map<string, KitEntry> {
   return kits;
 }
 
-/** A kit by the short name of an official kit, which always wins, or by its full name. */
+/**
+ * A kit by the short name of an official kit, which always wins, by its full name, or by the
+ * alias its kit list gives it.
+ */
 export function findKit(name: string, kits: Map<string, KitEntry>): KitEntry | undefined {
-  return kits.get(`@druckform/${name}-kit`) ?? kits.get(name);
+  return (
+    kits.get(`@druckform/${name}-kit`) ??
+    kits.get(name) ??
+    [...kits.values()].find((k) => k.install?.alias === name)
+  );
 }

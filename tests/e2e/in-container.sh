@@ -6,6 +6,7 @@
 # Inputs (mounted read-only by run-e2e.sh):
 #   /in/*.tgz        packed @druckform/core tarball
 #   /in/image.tar    `docker save` of the druckform image under test
+#   /in/consulting-kit  the consulting kit at the version the tests pin
 #   /fixtures        tests/e2e/fixtures
 # Output:
 #   /out             PDFs + captured logs, copied back to the host
@@ -15,11 +16,11 @@ IMAGE="${DRUCK_E2E_IMAGE:-druckform:e2e}"
 WORK=/work/e2e
 OUT=/out
 # Deliberately OUTSIDE $WORK. collectMountDirs mounts the cwd plus the parents of
-# --in/--out/--style plus the assets and templates dirs; anything already under
-# the cwd is covered by the cwd mount alone, so keeping these inside $WORK would
-# make the templates-dir and --out mounts untestable — dropping them from
-# collectMountDirs would not fail a single assertion.
-TEMPLATES_OUTSIDE=/opt/druckform-templates
+# --in/--out/--style plus the assets dir and the folders of the document's
+# project; anything already under the cwd is covered by the cwd mount alone, so
+# keeping these inside $WORK would make the project and --out mounts untestable
+# — dropping them from collectMountDirs would not fail a single assertion.
+ACME_PROJECT=/opt/druckform-acme
 OUT_OUTSIDE=/opt/druckform-out
 
 banner() { printf '\n=== %s ===\n' "$*"; }
@@ -166,26 +167,34 @@ druck components --template report --json > "$OUT/components-report.json"
 assert_json "report components" "$OUT/components-report.json" \
   "d.components.some(c => c.name === 'infobox') && d.components.some(c => c.name === 'callout')"
 
-# The kits reach a user through the same `files` allowlist.
+# druckform ships no kit; the consulting kit is added for this user, as a user does.
+# It asks for no permissions, so there is nothing to approve.
+druck kit list --json > "$OUT/kits-none.json"
+assert_json "no bundled kit" "$OUT/kits-none.json" \
+  "d.schemaVersion === '1' && d.kits.length === 0"
+banner "The consulting kit is added with druck kit add -g"
+druck kit add -g file:/in/consulting-kit > "$OUT/kit-add-consulting.log" 2>&1 \
+  || { cat "$OUT/kit-add-consulting.log" >&2; fail "druck kit add of the consulting kit failed"; }
 druck kit list --json > "$OUT/kits.json"
-assert_json "bundled kit" "$OUT/kits.json" \
-  "d.schemaVersion === '1' && d.kits.some(k => k.shortName === 'consulting' && k.components.includes('finding'))"
+assert_json "installed consulting kit" "$OUT/kits.json" \
+  "d.kits.some(k => k.shortName === 'consulting' && k.components.includes('finding') && k.source === 'file:/in/consulting-kit' && k.approved === true)"
 
 # --- 2. set up the render workspace -----------------------------------------
 
 # Copied (not bind-mounted) so the render workdir is a plain directory in the
 # harness filesystem — the same situation a user's project directory is in.
 banner "Stage the fixture corpus into $WORK"
-mkdir -p "$WORK/out" "$TEMPLATES_OUTSIDE" "$OUT_OUTSIDE"
+mkdir -p "$WORK/out" "$ACME_PROJECT/templates" "$OUT_OUTSIDE"
 cp -r /fixtures/. "$WORK/"
-# Relocate the custom templates outside the project dir — the realistic layout
-# (templates in ~/.druckform/templates, work in a project dir) and the only one
-# that actually exercises the templates-dir mount.
-cp -r /fixtures/templates/. "$TEMPLATES_OUTSIDE/"
+# The custom template lives in a project of its own outside the cwd, with the
+# document that uses it: only the project mount brings it into the container.
+cp -r /fixtures/templates/. "$ACME_PROJECT/templates/"
+printf 'template: acme\n' > "$ACME_PROJECT/druckform.yaml"
+mv "$WORK/custom-document.md" "$ACME_PROJECT/"
 rm -rf "$WORK/templates"
 cd "$WORK"
-echo "  ok  staged $(find "$WORK" "$TEMPLATES_OUTSIDE" -type f | wc -l) files"
-echo "  ok  templates relocated to $TEMPLATES_OUTSIDE (outside the cwd)"
+echo "  ok  staged $(find "$WORK" "$ACME_PROJECT" -type f | wc -l) files"
+echo "  ok  acme template in the project $ACME_PROJECT (outside the cwd)"
 
 # defaultImage() resolves to ghcr.io/druckform/druckform:<installed version>,
 # which does not exist for an unreleased version — point the relay at the image
@@ -282,30 +291,28 @@ docker run --rm --network none \
 assert_json "offline render contract" "$OUT/render-offline.json" \
   "d.status === 'ok'"
 
-# --- 5. render: custom template through DRUCKFORM_TEMPLATES_DIR --------------
+# --- 5. render: custom template from a project's templates/ -----------------
 
 # The template only reaches the container because collectMountDirs adds the
-# templates dir to the identity mounts and buildDockerArgs re-emits
-# DRUCKFORM_TEMPLATES_DIR pointing at the same absolute path.
-banner "Custom template is discovered through DRUCKFORM_TEMPLATES_DIR"
-export DRUCKFORM_TEMPLATES_DIR="$TEMPLATES_OUTSIDE"
-druck templates --json > "$OUT/templates-user.json"
-assert_json "user template discovered" "$OUT/templates-user.json" \
+# folders of the document's project to the identity mounts.
+banner "Custom template is discovered in the project's templates/"
+(cd "$ACME_PROJECT" && druck templates --json) > "$OUT/templates-user.json"
+assert_json "project template discovered" "$OUT/templates-user.json" \
   "d.templates.some(t => t.name === 'acme' && t.origin === 'user' && t.extends === 'report')"
-druck components --template acme --json > "$OUT/components-acme.json"
+(cd "$ACME_PROJECT" && druck components --template acme --json) > "$OUT/components-acme.json"
 assert_json "auto-discovered components" "$OUT/components-acme.json" \
   "['acme-panel','acme-stamp','acme-badge','acme-logo'].every(n => d.components.some(c => c.name === n))"
 assert_json "a component of base cannot be removed, so callout stays" "$OUT/components-acme.json" \
   "d.components.some(c => c.name === 'callout')"
 
 banner "druck doctor validates the custom template"
-druck doctor --template acme --json > "$OUT/doctor-acme.json"
+(cd "$ACME_PROJECT" && druck doctor --template acme --json) > "$OUT/doctor-acme.json"
 assert_json "doctor clean" "$OUT/doctor-acme.json" "d.ok === true && d.findings.length === 0"
 
 banner "Render the custom template through the relay"
 # --out points outside the cwd too, so this render depends on both the
-# templates-dir mount and the --out parent mount.
-druck render --template acme --in custom-document.md --style style.yaml \
+# project mount and the --out parent mount.
+druck render --template acme --in "$ACME_PROJECT/custom-document.md" --style style.yaml \
   --assets assets --out "$OUT_OUTSIDE/acme.pdf" --json \
   > "$OUT/render-acme.json" 2> "$OUT/render-acme.stderr" \
   || { cat "$OUT/render-acme.stderr" >&2; cat "$OUT/render-acme.json" >&2; fail "acme render failed"; }
@@ -381,8 +388,8 @@ assert_contains "consulting.pdf index (page 1)" "$INDEX_TXT" \
 assert_contains "consulting.pdf text" "$OUT/consulting.txt" \
   "Remediation for F_01 is tracked separately"
 
-# The old way, without `use:`, still works and tells the author what to write instead.
-banner "The deprecated template 'consulting' still works, with a warning"
+# The template 'consulting' is gone; the kit's components come with `use:`. Naming it fails.
+banner "The removed template 'consulting' is an unknown template"
 cat > "$WORK/consulting-old.md" <<'EOF'
 ---
 title: Old template name
@@ -392,18 +399,311 @@ title: Old template name
 Body
 :::
 EOF
-druck render --template consulting --in consulting-old.md \
+if druck render --template consulting --in consulting-old.md \
   --out "$WORK/out/consulting-old.pdf" --json \
-  > "$OUT/render-consulting-old.json" 2> "$OUT/render-consulting-old.stderr" \
-  || { cat "$OUT/render-consulting-old.stderr" >&2; cat "$OUT/render-consulting-old.json" >&2; \
-       fail "render with the deprecated template failed"; }
-assert_json "deprecated template contract" "$OUT/render-consulting-old.json" \
-  "d.status === 'ok' && d.warnings.length === 1 && d.warnings[0].message.includes('use: [consulting]')"
+  > "$OUT/render-consulting-old.json" 2> "$OUT/render-consulting-old.stderr"; then
+  cat "$OUT/render-consulting-old.json" >&2
+  fail "render with the removed template 'consulting' succeeded"
+fi
+assert_json "removed template contract" "$OUT/render-consulting-old.json" \
+  "d.status === 'error' && d.pdf === null && d.error.summary === \"Template not found: 'consulting'\""
 
-# --- 6. failure paths survive the relay -------------------------------------
+# --- 6. render: a project, with only the document named ----------------------
+
+# Outside $WORK, so nothing but the project mount brings druckform.yaml and the
+# folders next to it into the container when the current folder is elsewhere.
+banner "A project renders with only the document named"
+PROJECT=/opt/druckform-project
+cp -r /fixtures/project "$PROJECT"
+
+# assert_project_render <label> <current folder> <document>
+assert_project_render() {
+  local label="$1" from="$2" document="$3"
+  local pdf="$PROJECT/2026/offer.pdf" log="$OUT/render-$1.log"
+  (cd "$from" && druck render "$document") > "$log" 2>&1 \
+    || { cat "$log" >&2; fail "render of $document in $from failed"; }
+  assert_contains "$label log" "$log" "project: $PROJECT/druckform.yaml"
+  [ -f "$pdf" ] || fail "$label: no PDF next to the document"
+  # Moved, so the next render cannot pass with this PDF.
+  mv "$pdf" "$OUT/$label.pdf"
+  assert_pdf "$OUT/$label.pdf" 1 \
+    "Scope of the offer" "PROJECTTEMPLATE" "PROJECTSIGNATURE Ada Lovelace" \
+    -- "${UNIVERSAL_FORBIDDEN[@]}"
+}
+assert_project_render project-root "$PROJECT" 2026/offer.md
+assert_project_render project-subfolder "$PROJECT/2026" offer.md
+assert_project_render project-outside "$WORK" "$PROJECT/2026/offer.md"
+
+# --- 7. LaTeX runs contained -------------------------------------------------
+
+# The image sets DRUCKFORM_LATEX_CONTAINMENT=landlock: Tectonic may read only the
+# system folders and the files the render uses, and write only to its work folder
+# and cache. secret.txt and keep.txt sit next to the document, in a folder the
+# relay mounts, so only the containment keeps raw LaTeX away from them.
+banner "LaTeX cannot read other files"
+echo "E2E-SECRET-7f3a" > "$WORK/secret.txt"
+echo "E2E-KEEP-original" > "$WORK/keep.txt"
+cat > "$WORK/contain-read.md" <<EOF
+---
+title: Containment read
+---
+
+:::raw{format=latex}
+\newread\druckformsecret
+\openin\druckformsecret=$WORK/secret.txt\relax
+\ifeof\druckformsecret READ-BLOCKED\else\read\druckformsecret to\druckformline \druckformline\fi
+\closein\druckformsecret
+:::
+EOF
+druck render --template base --in contain-read.md --out "$WORK/out/contain-read.pdf" \
+  > "$OUT/render-contain-read.log" 2>&1 \
+  || { cat "$OUT/render-contain-read.log" >&2; fail "contain-read render failed"; }
+pdftotext "$WORK/out/contain-read.pdf" "$OUT/contain-read.txt"
+assert_absent "contain-read.pdf text" "$OUT/contain-read.txt" "E2E-SECRET-7f3a"
+assert_contains "contain-read.pdf text" "$OUT/contain-read.txt" "READ-BLOCKED"
+
+banner "LaTeX cannot write outside its work folder"
+cat > "$WORK/contain-write.md" <<EOF
+---
+title: Containment write
+---
+
+:::raw{format=latex}
+\newwrite\druckformkeep
+\immediate\openout\druckformkeep=$WORK/keep.txt\relax
+\immediate\write\druckformkeep{E2E-KEEP-overwritten}
+\immediate\closeout\druckformkeep
+Written.
+:::
+EOF
+set +e
+druck render --template base --in contain-write.md --out "$WORK/out/contain-write.pdf" \
+  > "$OUT/render-contain-write.log" 2>&1
+WRITE_EXIT=$?
+set -e
+[ "$WRITE_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-contain-write.log" >&2; fail "a render that writes outside its work folder succeeded"; }
+echo "  ok  exited $WRITE_EXIT"
+# The refusal must come from Landlock, not from some other LaTeX error.
+cp "$WORK/out/contain-write.druck.log" "$OUT/contain-write.druck.log" \
+  || fail "contain-write: no LaTeX log next to the PDF"
+assert_contains "contain-write LaTeX log" "$OUT/contain-write.druck.log" "Permission denied"
+assert_contains "keep.txt" "$WORK/keep.txt" "E2E-KEEP-original"
+assert_absent "keep.txt" "$WORK/keep.txt" "E2E-KEEP-overwritten"
+
+banner "Contained LaTeX still downloads a missing package"
+# This probe would also pass uncontained: it guards that containment does not
+# break Tectonic's package downloads and cache writes.
+cat > "$WORK/contain-download.md" <<'EOF'
+---
+title: Containment download
+---
+
+:::raw{format=latex}
+\IfFileExists{lipsum.sty}{DOWNLOAD-OK}{DOWNLOAD-FAILED}
+:::
+EOF
+druck render --template base --in contain-download.md --out "$WORK/out/contain-download.pdf" \
+  > "$OUT/render-contain-download.log" 2>&1 \
+  || { cat "$OUT/render-contain-download.log" >&2; fail "contain-download render failed"; }
+pdftotext "$WORK/out/contain-download.pdf" "$OUT/contain-download.txt"
+assert_contains "contain-download.pdf text" "$OUT/contain-download.txt" "DOWNLOAD-OK"
+
+# --- 7b. project code runs restricted ----------------------------------------
+
+# The image runs Node 26, whose permission model blocks the network for code that
+# did not declare it. The host checks the approval before relaying, and the image
+# reads the same approvals file, mounted read-only.
+banner "Project code without 'network' cannot open a socket"
+NETPROJ=/opt/druckform-net
+mkdir -p "$NETPROJ/components"
+echo "template: base" > "$NETPROJ/druckform.yaml"
+cat > "$NETPROJ/components/net.ts" <<'EOF'
+import net from "node:net";
+import { z } from "zod";
+// Nothing listens on port 9: a refused connection still shows the socket was allowed.
+const result = await new Promise((resolve, reject) => {
+  const s = net.connect(9, "127.0.0.1");
+  s.on("connect", () => { s.destroy(); resolve("NET-OK"); });
+  s.on("error", (err) => (err.code === "ECONNREFUSED" ? resolve("NET-OK") : reject(err)));
+});
+export const schema = z.object({});
+export const meta = { name: "net", description: "Opens a socket.", acceptsChildren: false, form: "leaf" };
+export const render = (_p, _c, ctx) => `${result} ${String(ctx.permissions.network)}`;
+EOF
+printf -- '---\ntitle: Network\n---\n\n::net\n' > "$NETPROJ/net.md"
+set +e
+(cd "$NETPROJ" && druck render net.md) > "$OUT/render-net-denied.log" 2>&1
+NET_EXIT=$?
+set -e
+[ "$NET_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-net-denied.log" >&2; fail "project code opened a socket without 'network'"; }
+assert_contains "net-denied log" "$OUT/render-net-denied.log" \
+  "permission 'network'" "$NETPROJ/druckform.yaml"
+[ ! -f "$NETPROJ/net.pdf" ] || fail "net-denied: a PDF was written"
+
+banner "Declared 'network' is refused on the host until approved"
+printf 'template: base\npermissions:\n  network: true\n' > "$NETPROJ/druckform.yaml"
+set +e
+(cd "$NETPROJ" && druck render net.md) > "$OUT/render-net-unapproved.log" 2>&1
+UNAPPROVED_EXIT=$?
+set -e
+[ "$UNAPPROVED_EXIT" -eq 1 ] \
+  || { cat "$OUT/render-net-unapproved.log" >&2; fail "an unapproved project rendered (exit $UNAPPROVED_EXIT)"; }
+assert_contains "net-unapproved log" "$OUT/render-net-unapproved.log" "druck approve" "$NETPROJ"
+
+banner "Approved 'network' opens a socket in the image"
+mkdir -p "$HOME/.druckform"
+cat > "$HOME/.druckform/approvals.yaml" <<EOF
+projects:
+  $NETPROJ:
+    network: true
+    readProject: false
+    writeProject: false
+    programs: false
+    env: []
+EOF
+(cd "$NETPROJ" && druck render net.md) > "$OUT/render-net-approved.log" 2>&1 \
+  || { cat "$OUT/render-net-approved.log" >&2; fail "approved network render failed"; }
+mv "$NETPROJ/net.pdf" "$OUT/net-approved.pdf"
+assert_pdf "$OUT/net-approved.pdf" 1 "NET-OK true" -- "${UNIVERSAL_FORBIDDEN[@]}"
+rm -f "$HOME/.druckform/approvals.yaml"
+
+banner "Project code without 'readProject' cannot read other files"
+READPROJ=/opt/druckform-read
+mkdir -p "$READPROJ/components"
+echo "template: base" > "$READPROJ/druckform.yaml"
+cat > "$READPROJ/components/peek.ts" <<'EOF'
+import fs from "node:fs";
+import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "peek", description: "Reads a file.", acceptsChildren: false, form: "leaf" };
+export const render = () => `HOST-${fs.readFileSync("/etc/hostname", "utf8").trim()}`;
+EOF
+printf -- '---\ntitle: Read\n---\n\n::peek\n' > "$READPROJ/peek.md"
+set +e
+(cd "$READPROJ" && druck render peek.md) > "$OUT/render-read-denied.log" 2>&1
+READ_EXIT=$?
+set -e
+[ "$READ_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-read-denied.log" >&2; fail "project code read /etc/hostname without a permission"; }
+assert_contains "read-denied log" "$OUT/render-read-denied.log" \
+  "permission 'readProject'" "$READPROJ/druckform.yaml"
+[ ! -f "$READPROJ/peek.pdf" ] || fail "read-denied: a PDF was written"
+
+# --- 7c. installed kits -------------------------------------------------------
+
+# A kit packed with `npm pack` (its library bundled through bundleDependencies), added
+# with `druck kit add` into a temporary druckform home. The relay passes that home to
+# the image and mounts the kit's cache folder, the approvals file and the kit list.
+banner "A .tgz kit is added with druck kit add"
+export DRUCKFORM_HOME=/opt/druckform-home
+KITPROJ=/opt/druckform-kitproj
+KITSRC=/opt/druckform-stamp-kit
+mkdir -p "$DRUCKFORM_HOME" "$KITPROJ/vendor"
+cp -r /fixtures/stamp-kit/. "$KITSRC/"
+mkdir -p "$KITSRC/node_modules/e2e-stamp-lib"
+cp -r /fixtures/stamp-kit-lib/. "$KITSRC/node_modules/e2e-stamp-lib/"
+# The kit supports the druckform version under test.
+node -e '
+  const fs = require("node:fs"), file = process.argv[1];
+  const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+  pkg.druckform.versions = [process.argv[2].split(".").slice(0, 2).join(".")];
+  fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
+' "$KITSRC/package.json" "$CLI_VERSION"
+(cd "$KITSRC" && npm pack --silent --pack-destination "$KITPROJ/vendor") > "$OUT/kit-pack.log"
+KITTGZ="$KITPROJ/vendor/e2e-stamp-kit-1.0.0.tgz"
+[ -f "$KITTGZ" ] || { cat "$OUT/kit-pack.log" >&2; fail "npm pack wrote no $KITTGZ"; }
+tar -tzf "$KITTGZ" | grep -q "package/node_modules/e2e-stamp-lib/index.js" \
+  || fail "the packed kit does not bundle its library"
+echo "  ok  the packed kit bundles its library"
+echo "template: base" > "$KITPROJ/druckform.yaml"
+(cd "$KITPROJ" && druck kit add ./vendor/e2e-stamp-kit-1.0.0.tgz --alias stamp) \
+  > "$OUT/kit-add.log" 2>&1 \
+  || { cat "$OUT/kit-add.log" >&2; fail "druck kit add failed"; }
+assert_contains "druckform.yaml" "$KITPROJ/druckform.yaml" "@e2e/stamp-kit"
+assert_contains "druckform.lock" "$KITPROJ/druckform.lock" "@e2e/stamp-kit" "integrity"
+assert_contains "kit-add log" "$OUT/kit-add.log" "druck approve"
+printf -- '---\ntitle: Kit\nuse: [stamp]\n---\n\n::stamp\n' > "$KITPROJ/stamp.md"
+printf -- '---\ntitle: Kit\nuse: [stamp]\n---\n\n::peek\n' > "$KITPROJ/peek.md"
+
+banner "An unapproved kit is refused on the host"
+set +e
+(cd "$KITPROJ" && KIT_TOKEN=e2e-secret druck render stamp.md --json) \
+  > "$OUT/render-kit-unapproved.json" 2> "$OUT/render-kit-unapproved.stderr"
+KIT_UNAPPROVED_EXIT=$?
+set -e
+[ "$KIT_UNAPPROVED_EXIT" -eq 1 ] \
+  || { cat "$OUT/render-kit-unapproved.json" "$OUT/render-kit-unapproved.stderr" >&2; fail "an unapproved kit rendered (exit $KIT_UNAPPROVED_EXIT)"; }
+assert_json "kit refusal contract" "$OUT/render-kit-unapproved.json" \
+  "d.status === 'error' && d.error.summary.includes(\"Kit '@e2e/stamp-kit'\") && d.error.summary.includes('druck approve')"
+[ ! -f "$KITPROJ/stamp.pdf" ] || fail "kit-unapproved: a PDF was written"
+
+banner "An approved kit renders in the image, with its library and its variable"
+KITORIGIN="file:$(realpath "$KITTGZ")"
+cat > "$DRUCKFORM_HOME/approvals.yaml" <<APPROVALS
+kits:
+  "@e2e/stamp-kit $KITORIGIN":
+    network: false
+    readProject: false
+    writeProject: false
+    programs: false
+    env: [KIT_TOKEN]
+APPROVALS
+(cd "$KITPROJ" && KIT_TOKEN=e2e-secret druck render stamp.md) > "$OUT/render-kit.log" 2>&1 \
+  || { cat "$OUT/render-kit.log" >&2; fail "approved kit render failed"; }
+mv "$KITPROJ/stamp.pdf" "$OUT/kit-stamp.pdf"
+assert_pdf "$OUT/kit-stamp.pdf" 1 "KIT-STAMP-e2e-secret" -- "${UNIVERSAL_FORBIDDEN[@]}"
+
+banner "Kit code without 'readProject' cannot read other files"
+set +e
+(cd "$KITPROJ" && druck render peek.md) > "$OUT/render-kit-read-denied.log" 2>&1
+KIT_READ_EXIT=$?
+set -e
+[ "$KIT_READ_EXIT" -ne 0 ] \
+  || { cat "$OUT/render-kit-read-denied.log" >&2; fail "kit code read /etc/hostname without a permission"; }
+assert_contains "kit-read-denied log" "$OUT/render-kit-read-denied.log" \
+  "Kit '@e2e/stamp-kit' does not declare readProject." \
+  "Ask its author to add it to \"druckform.permissions\" in the kit's package.json" \
+  "or use another kit."
+[ ! -f "$KITPROJ/peek.pdf" ] || fail "kit-read-denied: a PDF was written"
+unset DRUCKFORM_HOME
+
+# --- 7d. LaTeX packages of a kit ---------------------------------------------
+
+# A kit that lists a LaTeX package outside the image's prewarmed set. The harness runs a
+# nested Docker daemon and DRUCK_DOCKER_IMAGE names the loaded image, so `kit add` must build
+# the derived image `druckform-latex:<hash>` and print "Prepared LaTeX packages ...". A render
+# through Docker then runs in that image and does not warn that the packages are unprepared.
+banner "A kit's LaTeX packages are prepared for Docker renders"
+export DRUCKFORM_HOME=/opt/druckform-latex-home
+LATEXKIT=/opt/druckform-latex-kit
+LATEXPROJ=/opt/druckform-latex-proj
+mkdir -p "$DRUCKFORM_HOME" "$LATEXPROJ"
+cp -r /fixtures/latex-kit/. "$LATEXKIT/"
+node -e '
+  const fs = require("node:fs"), file = process.argv[1];
+  const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+  pkg.druckform.versions = [process.argv[2].split(".").slice(0, 2).join(".")];
+  fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
+' "$LATEXKIT/package.json" "$CLI_VERSION"
+echo "template: base" > "$LATEXPROJ/druckform.yaml"
+(cd "$LATEXPROJ" && druck kit add "$LATEXKIT") > "$OUT/kit-latex-add.log" 2>&1 \
+  || { cat "$OUT/kit-latex-add.log" >&2; fail "druck kit add of a kit with LaTeX packages failed"; }
+assert_contains "kit-latex-add log" "$OUT/kit-latex-add.log" \
+  "Prepared LaTeX packages for Docker renders ("
+docker image ls --format '{{.Repository}}' | grep -qx "druckform-latex" \
+  || { cat "$OUT/kit-latex-add.log" >&2; fail "no druckform-latex image after the build line"; }
+echo "  ok  a druckform-latex image exists"
+printf -- '---\ntitle: LaTeX kit\n---\n\nText.\n' > "$LATEXPROJ/latex.md"
+(cd "$LATEXPROJ" && druck render --engine docker latex.md) > "$OUT/render-latex-kit.log" 2>&1 \
+  || { cat "$OUT/render-latex-kit.log" >&2; fail "render in the LaTeX kit project failed"; }
+assert_absent "render-latex-kit log" "$OUT/render-latex-kit.log" "are not prepared for Docker"
+unset DRUCKFORM_HOME
+
+# --- 8. failure paths survive the relay -------------------------------------
 
 banner "Invalid document is rejected through the relay"
-unset DRUCKFORM_TEMPLATES_DIR
 set +e
 druck render --template base --in invalid-document.md --style style.yaml \
   --assets assets --out "$WORK/out/invalid.pdf" --json \
@@ -420,8 +720,7 @@ banner "Lint through the relay path agrees with render"
 druck lint --template base --in invalid-document.md --style style.yaml --json \
   > "$OUT/lint-invalid.json" || true
 assert_json "lint rejects" "$OUT/lint-invalid.json" "d.ok === false && d.findings.length > 0"
-export DRUCKFORM_TEMPLATES_DIR="$TEMPLATES_OUTSIDE"
-druck lint --in custom-document.md --style style.yaml --json > "$OUT/lint-acme.json"
+druck lint --in "$ACME_PROJECT/custom-document.md" --style style.yaml --json > "$OUT/lint-acme.json"
 assert_json "lint accepts the custom template document" "$OUT/lint-acme.json" \
   "d.ok === true && d.findings.length === 0"
 

@@ -10,6 +10,7 @@ import {
   stripHtmlComments,
 } from "./comments.js";
 import { parseDirectiveAttributes } from "./directive-attrs.js";
+import { DocumentError } from "./document-error.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import {
   createIncludeContext,
@@ -77,10 +78,22 @@ function unclosedFenceFinding(line: number, file: string | undefined): Finding {
   };
 }
 
+/** Reads the main document; a file that cannot be read is the user's error, not a crash. */
+function readDocument(filePath: string): string {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException;
+    if (code === "ENOENT") throw new DocumentError(`Document not found: ${filePath}`);
+    if (code === "EISDIR") throw new DocumentError(`${filePath} is a folder, not a document.`);
+    throw new DocumentError(`${filePath} cannot be read: ${message}`);
+  }
+}
+
 export function parseDocument(filePath: string): ParsedDocument {
   const rootFile = path.resolve(filePath);
   const ctx = createIncludeContext(rootFile);
-  const { text, lineMap, unterminated } = stripHtmlComments(fs.readFileSync(rootFile, "utf8"));
+  const { text, lineMap, unterminated } = stripHtmlComments(readDocument(filePath));
   warnUnterminated(ctx, rootFile, unterminated);
   const lines = text.split("\n");
   const { frontmatter, frontmatterData, bodyStart } = extractFrontmatter(lines, {

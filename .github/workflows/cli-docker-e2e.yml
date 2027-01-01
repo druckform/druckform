@@ -9,7 +9,7 @@ name: CLI + Docker Backend E2E
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, kits]
     paths:
       - Dockerfile
       - .dockerignore

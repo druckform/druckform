@@ -29,25 +29,6 @@ const HEADINGS: Record<string, string> = {
   metadata: "## metadata",
   badge: "## badge",
   footnote: "## footnote",
-  finding: "## finding",
-  impact: "## impact",
-  evidence: "## evidence",
-  recommendation: "## recommendation",
-  "findings-summary": "## findings-summary",
-  "exec-summary": "## exec-summary",
-  appendix: "## appendix",
-};
-
-// Components of a bundled kit aren't part of the `examples` template, so it is
-// resolved with that kit to check their gallery snippet.
-const KIT_FOR: Record<string, string> = {
-  finding: "consulting",
-  impact: "consulting",
-  evidence: "consulting",
-  recommendation: "consulting",
-  "findings-summary": "consulting",
-  "exec-summary": "consulting",
-  appendix: "consulting",
 };
 
 function extractFence(markdown: string, heading: string): string {
@@ -71,17 +52,10 @@ describe("examples gallery: no drift from meta.example", () => {
       const markdown = fs.readFileSync(GALLERY, "utf8");
       const gallerySnippet = extractFence(markdown, HEADINGS[name] as string).trim();
 
-      const kit = KIT_FOR[name];
-      const { templates, kits } = loadCatalog({ userTemplatesDir: "" });
-      const resolved = await resolveTemplate("examples", templates, {
-        kits,
-        use: kit ? [{ kit }] : [],
-      });
+      const { templates } = loadCatalog();
+      const resolved = await resolveTemplate("examples", templates);
       const entry = resolved.components[name];
-      if (!entry)
-        throw new Error(
-          `component '${name}' not found in 'examples' with the kit '${kit ?? "none"}'`,
-        );
+      if (!entry) throw new Error(`component '${name}' not found in 'examples'`);
       const resolvedExample = (entry.example ?? entry.def.meta.example ?? "").trim();
 
       expect(gallerySnippet).toBe(resolvedExample);

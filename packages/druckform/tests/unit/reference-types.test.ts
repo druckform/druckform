@@ -16,6 +16,8 @@ const BUNDLED = path.resolve(import.meta.dirname, "../../templates");
 const style: StyleConfig = { $schema: "style-v1", tokens: { colors: { accent: "#111111" } } };
 const v: Visibility = { profile: "client", includeDrafts: false };
 
+// A project; its templates/ folder is `userDir`.
+let projectDir: string;
 let userDir: string;
 let templates: Map<string, import("../../src/template/loader.js").TemplateEntry>;
 const resolved: Record<string, ResolvedTemplate> = {};
@@ -27,7 +29,9 @@ function write(rel: string, content: string): void {
 }
 
 beforeAll(async () => {
-  userDir = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-reftypes-"));
+  projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-reftypes-"));
+  fs.writeFileSync(path.join(projectDir, "druckform.yaml"), "");
+  userDir = path.join(projectDir, "templates");
   // A declarative component that declares its own reference type.
   write(
     "legal/template.yaml",
@@ -79,12 +83,12 @@ beforeAll(async () => {
   );
   templates = loadAllTemplates(BUNDLED, userDir);
   const { kits } = loadCatalog();
-  for (const name of ["base", "consulting", "legal", "plainfig", "untyped"]) {
+  for (const name of ["base", "legal", "plainfig", "untyped"]) {
     resolved[name] = await resolveTemplate(name, templates, { kits });
   }
 });
 
-afterAll(() => fs.rmSync(userDir, { recursive: true, force: true }));
+afterAll(() => fs.rmSync(projectDir, { recursive: true, force: true }));
 
 function tex(md: string, template = "base"): string {
   const doc = parseMarkdownString(md);
@@ -101,7 +105,7 @@ function tex(md: string, template = "base"): string {
 }
 
 async function lint(md: string, template: string) {
-  const file = path.join(userDir, "doc.md");
+  const file = path.join(projectDir, "doc.md");
   fs.writeFileSync(file, md);
   const writes: string[] = [];
   vi.spyOn(process.stdout, "write").mockImplementation((s) => {
@@ -111,14 +115,12 @@ async function lint(md: string, template: string) {
   vi.spyOn(process, "exit").mockImplementation((() => {
     throw new Error("exit");
   }) as never);
-  process.env.DRUCKFORM_TEMPLATES_DIR = userDir;
   try {
     await lintCommand(template, file, undefined, true);
   } catch {
     // lint exits non-zero on errors
   } finally {
     vi.restoreAllMocks();
-    Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
   }
   return JSON.parse(writes.join("")).findings as Array<{ severity: string; component: string }>;
 }
@@ -129,7 +131,7 @@ describe("reference types", () => {
   });
 
   it("accepts a type that a template component declares", () => {
-    expect(tex(":ref[F-01]{kind=finding}", "consulting")).toContain("\\ref{finding:F-01}");
+    expect(tex(":ref[C-1]{kind=clause}", "legal")).toContain("\\ref{clause:C-1}");
   });
 
   it("rejects a type no component of the template declares, listing the valid ones", () => {
@@ -140,7 +142,6 @@ describe("reference types", () => {
 
   it("collects the types of the template plus fig, tab and section", () => {
     expect(resolved.base?.refTypes).toEqual(expect.arrayContaining(["fig", "tab", "section"]));
-    expect(resolved.consulting?.refTypes).toContain("finding");
     expect(resolved.legal?.refTypes).toContain("clause");
   });
 
@@ -152,7 +153,7 @@ describe("reference types", () => {
   });
 
   it("lint accepts a declared kind", async () => {
-    const findings = await lint(":ref[F-01]{kind=finding}\n", "consulting");
+    const findings = await lint(":ref[C-1]{kind=clause}\n", "legal");
     expect(findings.filter((f) => f.component === "ref")).toEqual([]);
   });
 
@@ -220,14 +221,12 @@ describe("doctor and {{label}}", () => {
     vi.spyOn(process, "exit").mockImplementation((() => {
       throw new Error("exit");
     }) as never);
-    process.env.DRUCKFORM_TEMPLATES_DIR = userDir;
     try {
-      await doctorCommand(template, true);
+      await doctorCommand(template, true, { cwd: projectDir });
     } catch {
       // doctor exits non-zero on errors
     } finally {
       vi.restoreAllMocks();
-      Reflect.deleteProperty(process.env, "DRUCKFORM_TEMPLATES_DIR");
     }
     return JSON.parse(writes.join("")).findings as Array<{ message: string }>;
   }
