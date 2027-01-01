@@ -1,0 +1,7 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# These files have a hash in their name.
+/_astro/*
+  Cache-Control: public, max-age=31556952, immutable

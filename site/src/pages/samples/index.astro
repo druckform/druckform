@@ -1,8 +1,82 @@
 ---
+import PageImage from "../../components/PageImage.astro";
 import Page from "../../layouts/Page.astro";
+import { samples } from "../../samples.ts";
+
+// One row of all samples from 48rem up, a list with small images below.
+const sizes = `(min-width: 48rem) min(${93 / samples.length}vw, ${80 / samples.length}rem), 40vw`;
 ---
-<Page title="Samples | druckform" description="Documents written in Markdown and typeset with druckform.">
-  <div class="wrap">
+<Page title="Samples | druckform" description="Documents written in Markdown and typeset with druckform. Each one comes with its PDF and its source.">
+  <div class="wrap page">
     <h1>Samples</h1>
+    <p class="lead">Each document comes with its PDF and the Markdown behind it.</p>
+    <ul>
+      {
+        samples.map(({ slug, name, summary, previewPage = 1, previewAlt }) => (
+          <li>
+            <a href={`/samples/${slug}/`}>
+              <PageImage sample={slug} page={previewPage} alt={previewAlt} sizes={sizes} eager />
+              <h2>{name}</h2>
+            </a>
+            <p>{summary}</p>
+          </li>
+        ))
+      }
+    </ul>
   </div>
 </Page>
+
+<style>
+  ul {
+    display: grid;
+    gap: 2rem var(--gap);
+    margin: clamp(2rem, 5vw, 4rem) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* The link's image and name are laid out together with the summary. */
+  li {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto 1fr;
+    column-gap: var(--gap);
+  }
+
+  a {
+    display: contents;
+  }
+
+  a :global(img) {
+    grid-row: 1 / -1;
+  }
+
+  h2 {
+    font-size: 1.375rem;
+    line-height: 1.2;
+    text-decoration: inherit;
+  }
+
+  p {
+    margin-top: 0.5rem;
+  }
+
+  @media (min-width: 48rem) {
+    ul {
+      grid-auto-columns: 1fr;
+      grid-auto-flow: column;
+    }
+
+    li {
+      display: block;
+    }
+
+    a {
+      display: block;
+    }
+
+    h2 {
+      margin-top: 1.25rem;
+    }
+  }
+</style>

@@ -15,6 +15,12 @@
   --font-text: "Archivo Variable", Arial, sans-serif;
   --font-code: "Martian Mono Variable", monospace;
 
+  /* Headings shrink on small screens, so that no word breaks. */
+  --h1: clamp(1.75rem, 1.25rem + 3vw, 4.875rem);
+  --h2: clamp(1.5rem, 1.05rem + 2.3vw, 2.5rem);
+
+  --measure: 25.5em; /* At most 64 characters per line. */
+
   --margin: clamp(1rem, 4vw, 2rem);
   --gap: clamp(1rem, 3vw, 1.5rem);
   --section: clamp(3.5rem, 7vw, 6rem);

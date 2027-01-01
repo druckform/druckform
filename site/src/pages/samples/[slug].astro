@@ -1,0 +1,163 @@
+---
+import { root } from "astro:config/server";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { Code } from "@astrojs/starlight/components";
+import Command from "../../components/Command.astro";
+import PageImage from "../../components/PageImage.astro";
+import manifest from "../../generated/samples.json";
+import Page from "../../layouts/Page.astro";
+import { type Manifest, type Sample, samples } from "../../samples.ts";
+
+export function getStaticPaths() {
+  return samples.map((sample) => ({ params: { slug: sample.slug }, props: { sample } }));
+}
+
+const { sample } = Astro.props as { sample: Sample };
+const { slug, name, summary, kitInstall, kitUse } = sample;
+const pages = (manifest as Manifest)[slug]?.pages ?? [];
+const source = await readFile(fileURLToPath(new URL(`samples/${slug}.md`, root)), "utf8");
+const sizes = "(min-width: 62rem) min(31vw, 26rem), (min-width: 40rem) 46vw, calc(100vw - 2rem)";
+---
+<Page title={`${name} | druckform`} description={summary}>
+  <div class="wrap page">
+    <h1>{name}</h1>
+    <div class="columns">
+      <div class="side">
+        <p class="lead">{summary}</p>
+        <div class="buttons">
+          <a class="button primary" href={`/samples/${slug}/${slug}.pdf`}>Open the PDF</a>
+          <a class="button" href="#source">See the Markdown</a>
+        </div>
+      </div>
+      <div class="pages">
+        {
+          pages.map((_, i) => (
+            <PageImage
+              sample={slug}
+              page={i + 1}
+              alt={`Page ${i + 1} of ${name}`}
+              sizes={sizes}
+              eager={i === 0}
+            />
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <section id="source">
+    <div class="wrap columns">
+      <div>
+        <h2>Markdown</h2>
+        <ul>
+          <li><a href={`/samples/${slug}/${slug}.md`} download>Download the file</a></li>
+          <li>
+            <a href="https://github.com/druckform/druckform/tree/main/site/samples">Whole project on GitHub</a>
+          </li>
+        </ul>
+      </div>
+      {
+        kitInstall && (
+          <div class="kit">
+            <p>{kitUse}</p>
+            <Command lines={[kitInstall]} />
+          </div>
+        )
+      }
+      <div class="source">
+        <div class="scroll" role="region" aria-label="Markdown source" tabindex="0">
+          <Code code={source} lang="md" wrap />
+        </div>
+      </div>
+    </div>
+  </section>
+</Page>
+
+<style>
+  .page .columns {
+    margin-top: clamp(1.25rem, 2.5vw, 2rem);
+  }
+
+  .columns {
+    display: grid;
+    gap: 2.5rem var(--gap);
+  }
+
+  .columns > * {
+    min-width: 0;
+  }
+
+  .pages {
+    display: grid;
+    gap: var(--gap);
+  }
+
+  section {
+    padding-block: var(--section);
+    background: var(--shade);
+  }
+
+  ul {
+    display: grid;
+    gap: 0.75rem;
+    margin: 1.5rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .kit {
+    display: grid;
+    gap: 1rem;
+    align-self: end;
+  }
+
+  /* The copy button is placed here, so it stays in view while the source scrolls. */
+  .source {
+    position: relative;
+    grid-column: 1 / -1;
+  }
+
+  .scroll {
+    height: min(44rem, 80vh);
+    overflow-y: auto;
+    color-scheme: dark; /* For the scrollbar */
+    background: var(--text-secondary);
+  }
+
+  .scroll :global(:is(.expressive-code, .frame)) {
+    position: static;
+  }
+
+  .scroll :global(figure) {
+    margin: 0;
+  }
+
+  /* Expressive Code calls it .wrap, which is a class of page.css too. */
+  .scroll :global(pre) {
+    max-width: none;
+    padding: 0;
+  }
+
+  .scroll :global(.copy button) {
+    opacity: 1;
+  }
+
+  @media (min-width: 40rem) {
+    .pages {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (min-width: 62rem) {
+    .columns {
+      grid-template-columns: 1fr 2fr;
+    }
+
+    .page .side {
+      position: sticky;
+      top: 2rem;
+      align-self: start;
+    }
+  }
+</style>

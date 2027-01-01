@@ -56,11 +56,14 @@ for (const width of [320, 1280]) {
   });
 }
 
-test("describes each sample's page without repeating its name", async ({ page }) => {
+test("links each sample to its page and describes the image without repeating the name", async ({
+  page,
+}) => {
   await page.goto("/");
   const links = page.locator("section li a");
   await expect(links).toHaveCount(samples.length);
-  for (const [i, { name, previewAlt }] of samples.entries()) {
+  for (const [i, { slug, name, previewAlt }] of samples.entries()) {
+    await expect(links.nth(i)).toHaveAttribute("href", `/samples/${slug}/`);
     await expect(links.nth(i)).toHaveAccessibleName(`${previewAlt} ${name}`);
     expect(previewAlt.toLowerCase()).not.toContain(name.toLowerCase());
   }

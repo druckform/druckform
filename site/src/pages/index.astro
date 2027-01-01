@@ -15,7 +15,7 @@ const sampleSizes = `(min-width: 40rem) min(${93 / samples.length}vw, ${80 / sam
     <div class="hero">
       <h1><span>Markdown in.</span> <span>Typeset PDF out.</span></h1>
       <div class="intro">
-        <p>Claude writes the document. druckform sets it in your company's design.</p>
+        <p class="lead">Claude writes the document. druckform sets it in your company's design.</p>
         <div class="buttons">
           <a class="button primary" href="#install">Install</a>
           <a class="button" href="/samples/">See samples</a>
@@ -41,7 +41,7 @@ const sampleSizes = `(min-width: 40rem) min(${93 / samples.length}vw, ${80 / sam
         {
           samples.map(({ slug, name, previewPage = 1, previewAlt }) => (
             <li>
-              <a href={`/samples/${slug}/${slug}.pdf`}>
+              <a href={`/samples/${slug}/`}>
                 <PageImage sample={slug} page={previewPage} alt={previewAlt} sizes={sampleSizes} />
                 <span>{name}</span>
               </a>
@@ -94,37 +94,6 @@ const sampleSizes = `(min-width: 40rem) min(${93 / samples.length}vw, ${80 / sam
 
   .intro p {
     max-width: 24em;
-    color: var(--text-secondary);
-    font-size: 1.25rem;
-    line-height: 1.55;
-    text-wrap: balance;
-  }
-
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 2rem;
-  }
-
-  .button {
-    padding: 0.75rem 1.5rem;
-    border: 2px solid var(--key);
-    font-size: 1.0625rem;
-    font-weight: 600;
-    line-height: 1.4;
-    text-decoration: none;
-  }
-
-  .primary,
-  .button:hover {
-    background: var(--key);
-    color: var(--paper);
-  }
-
-  .primary:hover {
-    border-color: var(--text-quiet);
-    background: var(--text-quiet);
   }
 
   .preview span {

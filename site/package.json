@@ -10,7 +10,7 @@
     "dev": "astro dev",
     "samples": "node scripts/render-samples.ts",
     "build": "pnpm run samples && pnpm run build:pages",
-    "build:pages": "astro build && node scripts/check-links.ts dist",
+    "build:pages": "astro build && node scripts/check-links.ts dist && node scripts/check-placeholders.ts dist",
     "check-links": "node scripts/check-links.ts dist",
     "test": "vitest run --exclude \"tests/browser/**\"",
     "test:browser": "playwright test"

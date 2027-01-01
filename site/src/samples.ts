@@ -6,6 +6,8 @@ export interface Sample {
   summary: string;
   /** Command that installs the kit the sample needs. */
   kitInstall?: string;
+  /** What the document takes from the kit. Shown above the command. */
+  kitUse?: string;
   /** The page shown in overviews, 1 if absent. */
   previewPage?: number;
   /** What that page looks like. Leave out the sample's name, which stands below the image. */
@@ -31,6 +33,7 @@ export const samples: Sample[] = [
     name: "Security audit",
     summary: "Nine findings with severity and recommendation, and a schedule for the fixes.",
     kitInstall: "druck kit add @druckform/consulting-kit",
+    kitUse: "The findings and their summary come from the consulting kit. Add it to your project:",
     previewAlt: "First page with a summary, a framed finding and a list of nine findings.",
   },
   {
