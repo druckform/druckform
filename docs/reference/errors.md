@@ -123,6 +123,7 @@ A link or section that can't be found prints as plain text. A wrong `:ref` to a 
 | Message | Cause and fix |
 |---|---|
 | `cannot read '…'` | `src` starts at the folder of the Markdown file. |
+| `code needs src="file"` | Name the file: `::code{src="scripts/prices.py"}`. |
 | `unknown language '…'; the code is printed without colours` | A typing mistake, or a language without colours. |
 | `unknown attribute '…' (known: highlight, numbers, start)` | Code blocks take only these three. |
 | `'…' is not a list of line numbers and ranges (e.g. 3,5-7)` | Write `highlight` with numbers, commas and hyphens only. |
@@ -153,6 +154,8 @@ A link or section that can't be found prints as plain text. A wrong `:ref` to a 
 | `a pie chart needs exactly one value column …` | Choose the column with `y`. |
 | `a … chart cannot show negative values …` | Use a bar chart. |
 | `a … chart needs at least one value column` | The data has only the column with the names. Add a column with numbers. |
+| `…: the series has no values` | The column named in the message is empty. Fill it in or remove it. |
+| `…: the pie values add up to 0` | A pie needs at least one value above 0. |
 | `a radar chart needs at least 3 rows …` | Add rows, or use a bar chart. |
 | `a waterfall cannot start with a total row` | The first row is the start value. Give it another name. |
 | `a risk matrix needs a likelihood column …` | Name the columns with `likelihood` and `impact`, or use the [words](components.md#chart) for your language. |
@@ -260,6 +263,8 @@ These messages are for people who write templates, components or kits.
 | `Kit '…' exists twice …`, `Kit '…' provides the template '…', but … already has that name.` | Remove or rename one of the two. |
 | `… has no reference type …`, `it does not declare a reference type …` | `ctx.label` and `{{label}}` need [`ref`](../extend/first-component.md#refer-to-a-component) in the component. |
 | `component file … is not valid YAML`, `'name' must be text` | A mistake in a `.component.yaml` file. Look at the indentation below `emits`. |
+| `The 'document' component must include the body marker …` | The page layout of the template has no place for the text. Add [`{{body}}`](../design/page-layout.md#header-and-footer), or `DRUCKFORM_BODY` in TypeScript. |
+| `the 'chart' component must be a TypeScript component that accepts chart data` | Your own `chart` has to follow [Charts](../extend/override.md#charts). |
 | `Cannot read component file …`, `ENOENT: no such file or directory, open '….component.yaml'` | The file after `source` doesn't exist. The path starts at the folder of `template.yaml` or `kit.yaml`. |
 | `Unknown component file extension: …` | Components end in `.ts`, `.js`, `.mjs`, `.yaml` or `.yml`. |
 | `Component … must export schema, meta, and render` | The file lacks one of the [three exports](../extend/component-code.md#what-the-file-exports). |

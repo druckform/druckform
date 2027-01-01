@@ -98,4 +98,4 @@ If the project uses kits, install them first. This needs Node and the `druck` co
       - run: druck render offer.md
 ```
 
-`druck render` then uses Docker by itself. Kits and components that [ask for permissions](../extend/permissions.md#in-ci) need an approval. The link explains how to give it in a CI job.
+`druck render` then uses Docker by itself. This works for kits that need no approval, such as the consulting kit. For a project without kits whose own components ask for permissions, see [Permissions](../extend/permissions.md#in-ci).

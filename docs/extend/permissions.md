@@ -121,21 +121,22 @@ if (!ctx.permissions.readProject) return "(no price)";
 
 No one can answer a question there. Kits and components that ask for nothing work without further steps, so prefer an import over `readProject` where you can.
 
-If you run the [Docker image yourself](../reference/docker.md#run-the-image-yourself), you can give it approvals in a file. druckform reads `approvals.yaml` in the folder that `DRUCKFORM_HOME` names. Put the file there and list what you allow. The path is that of the project inside the container:
+For the code of a project without kits, you can give the approval in a file if you run the [Docker image yourself](../reference/docker.md#run-the-image-yourself). druckform reads `approvals.yaml` in the folder that `DRUCKFORM_HOME` names. Put the file there and list what you allow. The path is that of the project inside the container:
 
 ```yaml
 projects:
   /work:
     readProject: true
-    env: [MENU_KEY]
 ```
 
 ```bash
 docker run --rm -v "$PWD:/work" \
-  -v "$HOME/ci-approvals:/approvals:ro" -e DRUCKFORM_HOME=/approvals -e MENU_KEY \
+  -v "$HOME/ci-approvals:/approvals:ro" -e DRUCKFORM_HOME=/approvals \
   ghcr.io/druckform/druckform:0.8.0 render offer.md
 ```
 
-The file has to allow everything that `permissions` in `druckform.yaml` asks for. Otherwise the render stops. Approvals for kits stand under `kits`, by the name and the source of the kit.
+The file has to allow everything that `permissions` in `druckform.yaml` asks for. Otherwise the render stops.
 
 This file takes the place of your answer, for every change that anyone makes to the code later. Allow only what you would allow in the terminal, and keep the file outside the project, so that a change to the project can't change it too.
+
+This page doesn't cover kits that need approval in CI. The [consulting kit](../kits/consulting.md) needs none.
