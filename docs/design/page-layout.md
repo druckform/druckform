@@ -164,7 +164,7 @@ Put the font files into a folder `fonts` in the template and load them in `docum
 "  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-Italic]",
 ```
 
-`*` stands for the name in the first braces. `\\setmonofont` does the same for the font of code. Use one file for each weight, because variable fonts don't work reliably. Check that the licence of the font lets you pass the files on.
+`*` stands for the name in the first braces. `\\setmonofont` does the same for the font of code. Use one file for each weight, because LaTeX often finds no bold in a variable font. If you only have a variable font, [`AutoFakeBold`](../reference/style.md#fonts) helps. Check that the licence of the font lets you pass the files on.
 
 ## Common changes
 

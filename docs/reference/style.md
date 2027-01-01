@@ -82,7 +82,17 @@ The colours between the three of the risk matrix are mixed from them. The other 
 | `fonts.main` | Latin Modern | text and headings |
 | `fonts.mono` | Latin Modern Mono | code |
 
-Write the name of an installed font, or `name` and `options`. `options` takes the options of the LaTeX package [fontspec](https://ctan.org/pkg/fontspec). [Styles](../design/styles.md#fonts) lists the fonts in the Docker image.
+Write the name of an installed font, or `name` and `options`. `options` takes the options of the LaTeX package [fontspec](https://ctan.org/pkg/fontspec). [Styles](../design/styles.md#fonts) lists the fonts in the Docker image. There is no setting for a third font.
+
+If bold text prints in normal weight, the font is a variable font, with all weights in a single file. `AutoFakeBold` thickens the letters instead:
+
+```yaml
+tokens:
+  fonts:
+    main: { name: "Noto Sans", options: "AutoFakeBold=2.2" }
+```
+
+The fonts in the Docker image don't need this. They have a bold of their own, which looks better.
 
 ## Page
 
@@ -107,6 +117,8 @@ These settings are under `diagrams.mermaid`:
 | `theme` | `default` | `default`, `neutral`, `forest` or `dark` |
 | `themeVariables` | none | your own colours, by the [names that Mermaid uses](https://mermaid.js.org/config/theming.html) |
 | `themeVariablesRef` | none | a JSON file with the same content, for colours that several styles share |
+
+If a style has the key `mermaid`, it replaces all of `mermaid` in weaker styles, not single values.
 
 `themeVariables` counts more than `themeVariablesRef`, and both count more than `theme`. The path of the file starts at the folder of the style file. For a style in a template, it starts at the folder of `--style`, or else at the folder of the images.
 

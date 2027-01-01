@@ -188,4 +188,10 @@ The log has the full output of LaTeX. [Errors](../reference/errors.md#latex) exp
 
 A component in a project needs a name that `base` doesn't have. To change a component of `base`, [redraw it in a template](override.md).
 
+### Reserved names
+
+These names belong to druckform, so a component can't have them: `raw`, `include`, `internal` and `draft`. `document` is the [page layout](../design/page-layout.md), and names that start with `block:` are [Markdown elements](override.md#markdown-elements).
+
+The options `audience` and `draft` work on [every component](../reference/components.md#how-to-write-them), and a component can't declare options with these names. `druck doctor` reports it if yours does.
+
 If the component needs a condition, a calculation or a file, write it [in TypeScript](component-code.md).

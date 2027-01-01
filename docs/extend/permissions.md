@@ -76,7 +76,7 @@ The next `druck render` asks for approval in the terminal. You approve the permi
 | `network: true` | connections to every address |
 | `readProject: true` | reading all files in the folder of the project |
 | `writeProject: true` | writing files in the folder of the project |
-| `programs: true` | starting programs. They can do everything that the user can do. |
+| `programs: true` | starting programs, and the variable `PATH` to find them. They can do everything that the user can do. |
 | `env: [MENU_KEY]` | reading these environment variables, and no others |
 
 Relative paths such as `data/prices.json` start at the folder of the project, also for code in a kit. Without a project, it is the folder of the document.
@@ -120,3 +120,22 @@ if (!ctx.permissions.readProject) return "(no price)";
 ## In CI
 
 No one can answer a question there. Kits and components that ask for nothing work without further steps, so prefer an import over `readProject` where you can.
+
+If you run the [Docker image yourself](../reference/docker.md#run-the-image-yourself), you can give it approvals in a file. druckform reads `approvals.yaml` in the folder that `DRUCKFORM_HOME` names. Put the file there and list what you allow. The path is that of the project inside the container:
+
+```yaml
+projects:
+  /work:
+    readProject: true
+    env: [MENU_KEY]
+```
+
+```bash
+docker run --rm -v "$PWD:/work" \
+  -v "$HOME/ci-approvals:/approvals:ro" -e DRUCKFORM_HOME=/approvals -e MENU_KEY \
+  ghcr.io/druckform/druckform:0.8.0 render offer.md
+```
+
+The file has to allow everything that `permissions` in `druckform.yaml` asks for. Otherwise the render stops. Approvals for kits stand under `kits`, by the name and the source of the kit.
+
+This file takes the place of your answer, for every change that anyone makes to the code later. Allow only what you would allow in the terminal, and keep the file outside the project, so that a change to the project can't change it too.

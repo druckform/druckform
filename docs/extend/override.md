@@ -150,6 +150,8 @@ Your version has to accept everything the original accepts: all options, all the
 [error] badge: the override does not accept everything the original component accepts: missing param 'accent'
 ```
 
+If people can refer to the original with `:ref`, your version keeps the same `kind`, also if it has no `ref` of its own.
+
 [The component reference](../reference/components.md) lists the options. To start from the code of the original, look into the folder [`templates/base/components`](https://github.com/druckform/druckform/tree/main/packages/druckform/templates/base/components) of druckform.
 
 It also reports an option that your version requires and the original doesn't, fewer allowed values, missing content and another `form`.
@@ -256,13 +258,21 @@ export function render(
 }
 ```
 
-`highlighted` is the code with colours, for a `Verbatim` of the LaTeX package `fvextra` with the option `commandchars` as above. `code` is the plain text. `highlight` counts from `firstLine`, so you can pass both on unchanged.
+`highlighted` is the code with colours, for a `Verbatim` of the LaTeX package `fvextra` with the option `commandchars` as above. `code` is the plain text. In `highlighted`, every coloured word stands in `\druckCode{Keyword}{...}`, with the group as the first argument. The groups are `Keyword`, `String`, `Comment`, `Number`, `Function`, `Type`, `Meta`, `Variable`, `Added` and `Removed`. The characters `\`, `{` and `}` are the commands `\druckCodeBS{}`, `\druckCodeLB{}` and `\druckCodeRB{}`. druckform defines all of these commands. `highlight` counts from `firstLine`, so you can pass both on unchanged.
 
 To change only the colours, you need no component. [The style](../reference/style.md#colours-of-code) has a setting for each. Code in a sentence uses `\druckInlineCode`, which you can redefine in a `preamble`:
 
 ```latex
 \renewcommand{\druckInlineCode}[1]{\textcolor{druckAccent}{\texttt{#1}}}
 ```
+
+Each group of words in a code block has a command too, such as `\druckCodeStyleComment`. This one prints comments upright instead of in italics:
+
+```latex
+\renewcommand{\druckCodeStyleComment}[1]{\textcolor{druckCodeComment}{\druckCodeWrap{#1}}}
+```
+
+`\druckCodeWrap` lets long lines wrap.
 
 ### Images
 
@@ -329,7 +339,7 @@ overrides:
     finding: { source: components/finding.component.yaml }
 ```
 
-An entry takes `source`, `defaults`, `description` and `example`. It works only in documents that use the kit, and it doesn't disturb others. Write the kit's own names, even if a document gives the kit a prefix.
+An entry takes `source`, `defaults`, `description` and `example`. It works only in documents that use the kit, and it doesn't disturb others. Write the kit's own names, even if a document gives the kit a prefix. If a parent template has an entry for the same component, an entry without `source` adds to it.
 
 This `components/finding.component.yaml` prints a finding of the [consulting kit](../kits/consulting.md) on one line:
 

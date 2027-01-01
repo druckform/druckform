@@ -210,7 +210,7 @@ If a component loads a LaTeX package with `\usepackage`, list the package in `pa
 
 ## Kits with code
 
-[Components in TypeScript](../extend/component-code.md) can import npm packages. If they need more than the files of the kit, they have to [ask for permission](../extend/permissions.md). List them under `dependencies`, run `npm install`, and then `druck kit pack`, which puts them into the file. Publish that file instead of the folder. For a git kit, commit the folder `node_modules` with the packages it needs.
+[Components in TypeScript](../extend/component-code.md) can import npm packages. List them under `dependencies`, run `npm install`, and then `druck kit pack`, which puts them into the file. Publish that file instead of the folder. For a git kit, commit the folder `node_modules` with the packages it needs.
 
 Code can read the files of the kit. It can't write files, start programs, use the network or read environment variables ([all limits](use.md#what-asks-for-your-approval)). If it needs more, ask for it in `package.json`:
 

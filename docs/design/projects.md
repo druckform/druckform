@@ -88,7 +88,7 @@ The folders `templates` and `components` next to `druckform.yaml` hold your own 
 | Template | `--template`, the document's frontmatter, `druckform.yaml`, `base` |
 | Style | `--style`, `druckform.yaml`, the template, the kits |
 
-A document has one template. Styles are combined: a stronger one replaces only the values it sets.
+A document has one template. Styles are combined: a stronger one replaces only the values it sets. The settings for [Mermaid](../reference/style.md#diagrams) are replaced as a whole.
 
 ## Which project counts
 

@@ -23,7 +23,7 @@ Every command also takes these options:
 |---|---|
 | `--help` | shows the options of the command |
 | `--version` | shows the version of druckform |
-| `--engine local`, `docker` or `auto` | where [`render` and `preview-component`](docker.md#when-docker-is-used) typeset. The other commands don't use it. |
+| `--engine local`, `docker` or `auto` | where [`render`, `preview-component` and `kit check`](docker.md#when-docker-is-used) typeset. For `kit check`, set the variable `DRUCK_ENGINE` instead. The other commands don't typeset. |
 
 Commands end with the exit code 0 if all went well, and with another number if something failed.
 

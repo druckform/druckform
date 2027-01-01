@@ -9,7 +9,7 @@ You don't need any of these variables for normal work. Options on the command li
 
 | Variable | Default | Effect |
 |---|---|---|
-| `DRUCK_ENGINE` | `auto` | where `render` and `preview-component` typeset: `auto`, `local` or [`docker`](docker.md#when-docker-is-used) |
+| `DRUCK_ENGINE` | `auto` | where `render`, `preview-component` and `kit check` typeset: `auto`, `local` or [`docker`](docker.md#when-docker-is-used) |
 | `DRUCK_DOCKER_IMAGE` | the image of your version | another Docker image |
 | `DRUCK_DOCKER_PLATFORM` | your computer's | the platform of the image, such as `linux/amd64` |
 | `DRUCKFORM_HOME` | `~/.druckform` | another place for the [folder with your kits and approvals](#in-your-home-folder) |

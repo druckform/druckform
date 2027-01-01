@@ -275,7 +275,7 @@ The :term[API] is documented.
 |---|---|---|
 | `key` | the marked word | the entry in the glossary, if it is spelled differently |
 
-In headings, table headers, captions of tables and links, the term prints as normal text.
+In headings, table headers, captions of tables, links and todos, the term prints as normal text.
 
 ### glossary
 
@@ -440,6 +440,14 @@ Closed on public holidays
 | Option | Default | Meaning |
 |---|---|---|
 | `format` | required | `latex`. With another value or none, the block doesn't print. |
+
+For a short piece of code, there are two more forms:
+
+```markdown
+::raw[\vspace{1cm}]{format=latex}
+
+We roast:raw[\textsuperscript{2}]{format=latex} our beans twice.
+```
 
 ## Markdown elements
 

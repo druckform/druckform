@@ -17,9 +17,9 @@ druck: engine=auto → docker (missing tools below)
   ✓ java           found
 ```
 
-All other commands, such as `druck lint`, always run on your computer.
+`druck kit check` renders the example of a kit, and chooses in the same way. If the kit contains code and your Node is older than version 26, it always uses Docker. All other commands, such as `druck lint`, run on your computer.
 
-Choose yourself with `--engine`, or with the variable `DRUCK_ENGINE` for all commands. `--engine` counts more.
+Choose yourself with `--engine`, or with the variable `DRUCK_ENGINE` for all commands. `--engine` counts more. For `druck kit check`, only the variable works.
 
 ```bash
 druck render menu.md --engine docker
@@ -44,6 +44,8 @@ The image is `ghcr.io/druckform/druckform`, with the version of druckform as its
 - `rsvg-convert` for SVG files
 - the Liberation and Noto fonts
 
+LaTeX in the image can read only the images of the document, the files that components pass to it, its own packages and its fonts. This uses Landlock, a part of Linux from version 5.13 on. On a Linux computer without it, the render stops with "LaTeX could not be contained".
+
 Fonts of your computer aren't in it. [Styles](../design/styles.md#fonts) explains how to use your own.
 
 | Variable | Example | Effect |
@@ -61,7 +63,7 @@ You don't need Node for this. The image starts `druck`, so write the command and
 docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.8.0 render menu.md
 ```
 
-`-v "$PWD:/work"` gives the container the current folder, and `menu.pdf` appears there. The container sees nothing outside of this folder, so start in the folder of the project. On Linux, the PDF belongs to the user `root`. The option `--user` of Docker doesn't work with this image.
+`-v "$PWD:/work"` gives the container the current folder, and `menu.pdf` appears there. The container sees nothing outside of this folder, so start in the folder of the project. Use a new container for each render, as `--rm` does. In a container that keeps running, a document can change the downloaded LaTeX packages for the documents after it. On Linux, the PDF belongs to the user `root`. The option `--user` of Docker doesn't work with this image.
 
 ## In CI
 
@@ -96,4 +98,4 @@ If the project uses kits, install them first. This needs Node and the `druck` co
       - run: druck render offer.md
 ```
 
-`druck render` then uses Docker by itself. Kits and components that [ask for permissions](../extend/permissions.md#in-ci) need an approval, which no one can give in a CI job.
+`druck render` then uses Docker by itself. Kits and components that [ask for permissions](../extend/permissions.md#in-ci) need an approval. The link explains how to give it in a CI job.

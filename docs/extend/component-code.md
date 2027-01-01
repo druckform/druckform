@@ -104,7 +104,7 @@ Characters such as `&`, `%` and `_` have a meaning in LaTeX. Text from a documen
 - `raw(...)` inserts something unchanged. Use it only for text that is LaTeX already: `children`, the results of `ctx.color`, `ctx.token`, `ctx.asset` and `ctx.label`, and your own code.
 - `escapeTeX(...)` makes a single value safe outside ``Tex`...` ``.
 
-`children` is the content of the component, already turned into LaTeX.
+`children` is the content of the component, already turned into LaTeX. An `inline` component stands in a sentence, so its code must not contain an empty line or start a paragraph.
 
 `druck doctor` warns if the code inserts an option without these helpers:
 
@@ -131,7 +131,7 @@ The third argument of `render` gives access to the style and the document:
 | `ctx.directiveContent` | for `inline` components, the text in the square brackets as written |
 | `ctx.plainContext` | for `inline` components, `true` in headings, table headers, captions of tables and links |
 | `ctx.profile`, `ctx.includeDrafts` | `"client"` or `"internal"`, and whether drafts are shown |
-| `ctx.glossary` | the terms of the [glossary](../write/glossary.md) that the document uses |
+| `ctx.glossary` | the terms of the [glossary](#terms-of-the-glossary) that the document uses |
 | `ctx.permissions` | [what the code may do](permissions.md#print-something-instead) |
 
 List every colour and length the code uses in `requiredTokens`. `druck lint` then reports a style that lacks one:
@@ -217,6 +217,21 @@ export const render: Component<typeof schema> = (_params, children, ctx) => {
 
 With the heading `# Menu {#menu}`, `:see[#menu]` prints "section 1 on page 1".
 
+## Terms of the glossary
+
+`ctx.glossary` is for your own version of [`term` or `glossary`](../reference/components.md#term), which you [redraw in a template](override.md#redraw-a-component). It knows the terms that the document marks with `:term` and that the files of the [glossary](../write/glossary.md) explain. A component with another name doesn't count as a mark.
+
+| Name | Result |
+|---|---|
+| `hasGlossary` | whether the document prints a `::glossary` |
+| `entries` | the list of terms in alphabetical order |
+| `keyOf(ctx.directiveContent, key)` | the name of the term: `key` if it is given, otherwise the marked words |
+| `lookup("Lungo")` | one entry, or `undefined` |
+| `use("Lungo", plain)` | records a use of the term. `first` in the result is `true` for the first one. If `label` is there, write it as `\label` at this place. Pass `ctx.plainContext ?? false` as `plain`. |
+| `claimTargets()` | `true` for the first list in the document. Only this one may write the targets of the links. |
+
+An entry has `key`, `definition`, `target` for `\hyperlink`, and `useLabel` for `\pageref` if the page of the first use is known.
+
 ## Code for the start of the document
 
 `preamble` holds `\usepackage` and your own commands. Several components can have the same preamble, and druckform writes it once:
@@ -301,6 +316,8 @@ test("the title is safe for LaTeX", () => {
 ```bash
 node --test
 ```
+
+If a component reads the glossary, put `glossary: emptyGlossaryView()` into `ctx`. The function comes from `@druckform/core`.
 
 This needs Node 22.18 or later. The installed package also lets your editor check the types and suggest names.
 
