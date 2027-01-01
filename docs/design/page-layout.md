@@ -52,14 +52,15 @@ druck doctor --template cafe
 druck render offer.md
 ```
 
-druckform fills in these parts:
+druckform replaces the words in double braces:
 
-| Part | Content |
+| Written | Replaced by |
 |---|---|
 | `{{stylePreamble}}` | colours, fonts and margins of the style |
 | `{{componentPreamble}}` | LaTeX code that the components need |
 | `{{body}}` | the text of the document |
 | `{{fm.title}}` | the key `title` from the start of the document. Any other key works the same way. |
+| `{{part.letterhead}}` | [a part that other templates can change](#parts-that-other-templates-can-change), if the template has one |
 
 Keep the first three, in this order. Everything else is yours. Don't write `\documentclass`, because druckform adds it.
 
@@ -165,6 +166,90 @@ Put the font files into a folder `fonts` in the template and load them in `docum
 ```
 
 `*` stands for the name in the first braces. `\\setmonofont` does the same for the font of code. Use one file for each weight, because LaTeX often finds no bold in a variable font. If you only have a variable font, [`AutoFakeBold`](../reference/style.md#fonts) helps. Check that the licence of the font lets you pass the files on.
+
+## Parts that other templates can change
+
+If several templates share a page layout, one of them often needs another letterhead or footer. Make the letterhead a part: a component that only the page layout can place. Another template can then redraw it and keep the rest of the layout.
+
+This example has two templates. `house` holds the layout and a plain letterhead. `catering` builds on it and has a letterhead of its own.
+
+`templates/house/template.yaml`:
+
+```yaml
+name: house
+description: "Letters of the corner café."
+extends: base
+frontmatter:
+  title: { required: true }
+```
+
+`templates/house/components/document.component.yaml` places the part with `{{part.letterhead}}`:
+
+```yaml
+name: document
+description: "Letterhead, title and text, with the page number at the bottom."
+params: {}
+emits: |
+  {{stylePreamble}}
+  {{componentPreamble}}
+  \pagestyle{plain}
+  \begin{document}
+  {{part.letterhead}}
+  \vspace{2em}
+  {\noindent\Large\bfseries {{fm.title}}\par}
+  \vspace{1em}
+  {{body}}
+  \end{document}
+```
+
+`templates/house/components/letterhead.component.yaml` draws it:
+
+```yaml
+name: letterhead
+description: "Name and address of the café."
+form: part
+params: {}
+emits: |
+  {\raggedleft\textbf{Corner café}\\ Market Street 4, 10115 Berlin\par}
+```
+
+`templates/catering/template.yaml`:
+
+```yaml
+name: catering
+description: "Letters of the catering team."
+extends: house
+```
+
+`templates/catering/components/letterhead.component.yaml` has the same name and replaces the letterhead of `house`:
+
+```yaml
+name: letterhead
+description: "Name of the catering team between two lines."
+form: part
+params: {}
+emits: |
+  {\color{druckAccent}\noindent\rule{\linewidth}{1pt}\par
+  \centering\Large\bfseries Corner café catering\par
+  \noindent\rule{\linewidth}{1pt}\par}
+```
+
+Check both templates and render a document with each:
+
+```bash
+druck doctor --template house
+druck doctor --template catering
+druck render offer.md --template house --out house.pdf
+druck render offer.md --template catering --out catering.pdf
+```
+
+Both PDFs have the same layout, and only the letterhead differs.
+
+A part has no options and no content. It can use the keys from the start of the document, such as `{{fm.date}}`, and `preamble`. A document can't write `::letterhead`, and only templates can have parts, so the components of a project or a kit can't be one. The templates in a kit can have them.
+
+In TypeScript, a part has `form: "part" as const` in `meta`, `acceptsChildren: false` and `schema = z.object({})`. A layout in TypeScript finds the LaTeX code of the part in `element.parts.letterhead`.
+
+Place every part in all cases, also if it may print nothing. Let the part decide that. If a layout places a part only under a condition, for example if a key is set, `druck doctor` may report that the part isn't placed. It renders the layout once, with the default values of the template and a sample text for each required key.
 
 ## Common changes
 
