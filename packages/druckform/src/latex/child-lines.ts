@@ -17,8 +17,9 @@ export function copiesOf(latex: string, children: string): number[] {
     const whole =
       (start === 0 || latex[start - 1] === "\n") && (end === latex.length || latex[end] === "\n");
     copies.push({ line, whole });
-    line += newlines(children);
-    from = end;
+    // Not from `end`: a coincidence inside a line may overlap the real copy.
+    line += newlines(latex.slice(start, start + 1));
+    from = start + 1;
   }
   const whole = copies.filter((c) => c.whole);
   return (whole.length > 0 ? whole : copies).map((c) => c.line);
