@@ -50,7 +50,7 @@ Water and electricity don't mix.
 ::::
 ```
 
-`druck lint` reports unknown components, missing options and blocks without an end. This command lists the components of a template with all options and an example for each:
+`druck lint` reports unknown components, missing options and blocks without an end. The [component reference](../reference/components.md) has all options. This [command](../reference/commands.md#druck-components) lists them for a template, with an example for each:
 
 ```bash
 druck components --template base --json
@@ -69,7 +69,7 @@ A callout has a coloured title, a line and any content. Choose one by its name:
 
 The colours are those of the `base` template. Other templates and [styles](../design/styles.md#colours) can change them.
 
-`title` is required. `accent` sets another colour by its name in the style: `:::note{title="Hours" accent=danger}`. Every style has `accent`, `warning` and `danger`. A name that the style doesn't have stops the render.
+`title` is required. `accent` sets another colour by its name in the [style](../reference/style.md#colours): `:::note{title="Hours" accent=danger}`. Every style has `accent`, `warning` and `danger`. A name that the style doesn't have stops the render.
 
 ## Pull quotes
 

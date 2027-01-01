@@ -77,9 +77,9 @@ All keys are optional. An empty file is enough to make a folder a project.
 | `template` | the template for documents that name none |
 | `style` | a style file. The path starts at the folder of `druckform.yaml`. |
 | `kits` | the kits of the project. [`druck kit add`](../kits/use.md) writes them. |
-| `permissions` | what program code in the project's own components and templates may do, such as use the network |
+| `permissions` | [what program code](../extend/permissions.md) in the project's own components and templates may do, such as use the network |
 
-The folders `templates` and `components` next to `druckform.yaml` hold your own [templates](templates.md) and components.
+The folders `templates` and `components` next to `druckform.yaml` hold your own [templates](templates.md) and [components](../extend/first-component.md).
 
 ## Which settings win
 

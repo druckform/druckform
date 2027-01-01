@@ -69,7 +69,7 @@ Your layout replaces the one of `base` completely. The layout above therefore ig
 
 ## Cover page, logo and contents
 
-A YAML file can't decide whether to print something. For that, write the layout in TypeScript. This one has a logo and supports `cover` and `toc`.
+A YAML file can't decide whether to print something. For that, write the layout in [TypeScript](../extend/component-code.md). This one has a logo and supports `cover` and `toc`.
 
 Delete `document.component.yaml`, put your logo next to `template.yaml` as `logo.svg`, and save this as `templates/cafe/components/document.ts`:
 

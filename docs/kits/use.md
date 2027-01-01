@@ -186,7 +186,7 @@ Some kits and projects contain program code. druckform runs it with few rights:
 
 This doesn't protect you from every malicious program. There is also a gap: on your own computer, project code can use the network if your Node is older than version 26. In Docker it can't.
 
-Commands such as `druck lint`, `druck doctor` and `druck components` run the code with these rights and don't ask you. If a kit or project needs more, such as network access, it has to say so. druckform then asks you before it gives the code more rights.
+Commands such as `druck lint`, `druck doctor` and `druck components` run the code with these rights and don't ask you. If a kit or project needs more, such as network access, it has to [say so](../extend/permissions.md). druckform then asks you before it gives the code more rights.
 
 `druck kit add`, `druck kit install` and `druck render` ask in the terminal. When a program such as Claude runs them, they can't ask. Then open a terminal yourself, go to the project's folder and run:
 

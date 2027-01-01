@@ -133,13 +133,13 @@ An entry under `components` takes an existing component and sets its options. `e
 - With the name of an existing component, as in `note`, it changes the defaults. An option in the document still takes priority.
 - With a new name, as in `allergens`, it adds a component. The original stays as it is.
 
-If you change `callout`, the callouts `note`, `tip`, `warning` and `danger` change with it.
+[Redraw components and Markdown elements](../extend/override.md#change-defaults) has more examples. If you change `callout`, the callouts `note`, `tip`, `warning` and `danger` change with it.
 
 You can't remove components of `base`.
 
 ## Redraw a component
 
-This needs some LaTeX. To change how a component looks, put a file with its name into the `components` folder of the template. druckform finds it there without an entry in `template.yaml`.
+This needs some LaTeX. [Your first component](../extend/first-component.md) explains the files, and [Redraw components and Markdown elements](../extend/override.md) covers tables, code and charts. To change how a component looks, put a file with its name into the `components` folder of the template. druckform finds it there without an entry in `template.yaml`.
 
 This file prints badges in white on a coloured background. `templates/cafe/components/badge.component.yaml`:
 

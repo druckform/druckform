@@ -28,6 +28,14 @@ The generated file has this order: `\documentclass`, the packages of the engine,
 - `\druckSectionBarrier` runs before every level 1 heading and keeps figures in their section.
 - In Docker, Tectonic runs under Landlock. It can read only the images of the document, the files and folders that `ctx.asset` returned, and the system's fonts and packages.
 
+- The preamble of `todo` defines `\druckTodoBox`, and the layout of `base` defines `\druckWatermarkMark` for the watermark.
+
+## Testing components
+
+Tests in this repository render a single component with the helper `packages/druckform/tests/helpers/render-component.ts`. It isn't part of the npm package. `druck components --json` prints the version of the component interface as `contractVersion`.
+
+The examples in `docs/reference/components.md` have to match the `example` of each component. `tests/integration/examples-gallery-drift.test.ts` compares them.
+
 ## Templates and kits
 
 - Components are merged in this order: `base`, the kits in the order of `use`, the project's components, then the other templates of the `extends` chain.

@@ -39,7 +39,7 @@ If Claude doesn't use druckform on its own, start your request with `/druckform:
 
 Claude Code asks for your permission before it runs commands, unless your settings allow them. Claude may also tell you that a new version of `druck` is available and offer to install it.
 
-Some templates and components contain program code that needs extra rights, such as network access. Claude then asks you to run `druck approve` in a terminal yourself. Read the list it shows [before you agree](../kits/use.md#what-asks-for-your-approval).
+Some templates and components contain program code that needs [extra rights](../extend/permissions.md), such as network access. Claude then asks you to run `druck approve` in a terminal yourself. Read the list it shows [before you agree](../kits/use.md#what-asks-for-your-approval).
 
 ## Check the result
 

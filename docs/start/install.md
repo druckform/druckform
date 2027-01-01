@@ -28,7 +28,7 @@ If the install fails with a permissions error, give npm a folder you own as its 
 
 ### Typeset without Docker
 
-If you would rather not use Docker, install the typesetting tools yourself: Tectonic, PlantUML, Graphviz, mermaid and librsvg. `druck` uses them when it finds them on your machine and falls back to Docker otherwise. `--engine local` and `--engine docker` pick one explicitly.
+If you would rather not use Docker, install the typesetting tools yourself: Tectonic, PlantUML, Graphviz, mermaid and librsvg. `druck` uses them when it finds them on your machine and falls back to Docker otherwise. `--engine local` and `--engine docker` pick one explicitly. [Docker](../reference/docker.md) has the details.
 
 ## Use it with Claude Code
 

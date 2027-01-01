@@ -41,7 +41,7 @@ Render it for the reader, without the todo and the internal block:
 druck render offer.md
 ```
 
-Both commands write `offer.pdf`. To keep both versions, name one with `--out offer-internal.pdf`.
+Both commands write `offer.pdf`. To keep both versions, name one with [`--out offer-internal.pdf`](../reference/commands.md#druck-render).
 
 ## The two profiles
 

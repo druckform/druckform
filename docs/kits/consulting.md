@@ -131,7 +131,7 @@ overrides:
       defaults: { title: In short }
 ```
 
-To redraw a component, write it as a file in the template's folder and name the file instead of `defaults`:
+To [redraw a component](../extend/override.md#components-of-kits), write it as a file in the template's folder and name the file instead of `defaults`:
 
 ```yaml
 overrides:

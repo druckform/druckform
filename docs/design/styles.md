@@ -52,6 +52,8 @@ Write a colour as `#` and six hex digits, in quotation marks. These are the colo
 | `watermark` | the watermark |
 | `codeKeyword`, `codeString`, `codeComment` | keywords, strings and comments in code blocks |
 
+[Style settings](../reference/style.md#colours) lists all colours with their defaults.
+
 You can add colours of your own and use them in a document by name. Use only letters in the name:
 
 ```yaml

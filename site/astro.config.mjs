@@ -101,6 +101,26 @@ export default defineConfig({
             { slug: "docs/kits/company-plugins" },
           ],
         },
+        {
+          label: "Extend",
+          items: [
+            { slug: "docs/extend/first-component" },
+            { slug: "docs/extend/component-code" },
+            { slug: "docs/extend/override" },
+            { slug: "docs/extend/permissions" },
+          ],
+        },
+        {
+          label: "Reference",
+          items: [
+            { slug: "docs/reference/commands" },
+            { slug: "docs/reference/components" },
+            { slug: "docs/reference/style" },
+            { slug: "docs/reference/docker" },
+            { slug: "docs/reference/environment" },
+            { slug: "docs/reference/errors" },
+          ],
+        },
       ],
     }),
   ],
