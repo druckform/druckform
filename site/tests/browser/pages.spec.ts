@@ -14,6 +14,8 @@ const pages = [
   "/legal/",
   missingPage,
   docsPage,
+  "/docs/write/charts/",
+  "/docs/write/components/",
 ];
 
 const scrollWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
@@ -175,7 +177,7 @@ test("the styles of the docs stay in the docs", async ({ page }) => {
     page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--sl-font"));
   for (const path of pages) {
     await page.goto(path);
-    if (path === docsPage) expect(await docsStyle()).not.toBe("");
+    if (path.startsWith("/docs/")) expect(await docsStyle()).not.toBe("");
     else expect(await docsStyle(), path).toBe("");
   }
 });
@@ -235,16 +237,13 @@ for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 640 });
     await page.goto(docsPage);
     await page.getByRole("button", { name: "Search" }).press("Enter");
-    await page.getByRole("dialog").getByRole("textbox").fill("Markdown");
-    const result = page
-      .getByRole("dialog")
-      .getByRole("link", { name: "Your first document" })
-      .first();
+    await page.getByRole("dialog").getByRole("textbox").fill("chart");
+    const result = page.getByRole("dialog").getByRole("link", { name: "Charts" }).first();
     await expect(result).toBeVisible();
     expect(await scrollWidth(page)).toBeLessThanOrEqual(width);
     expect(await violations(page)).toEqual([]);
     await result.press("Enter");
-    await expect(page).toHaveURL(/\/docs\/start\/first-document\//);
+    await expect(page).toHaveURL(/\/docs\/write\/charts\//);
   });
 }
 

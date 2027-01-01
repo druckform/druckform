@@ -3,6 +3,9 @@ import { relative, resolve, sep } from "node:path";
 /** The folders of `docs/` that become pages on the site. */
 export const publishedFolders = ["start", "write", "design", "kits", "extend", "reference"];
 
+/** Glob for the published pages, relative to `docs/`. */
+export const publishedPages = `{${publishedFolders.join(",")}}/**/*.md`;
+
 const hasScheme = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
 
 /**

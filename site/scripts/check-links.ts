@@ -14,10 +14,21 @@ function htmlFiles(dir: string): string[] {
   );
 }
 
+const value = `"[^"]*"|'[^']*'|[^\\s>"']+`;
+const startTag = new RegExp(
+  `<[a-z][^\\s>/]*((?:[\\s/]+[^\\s=>/]+(?:=(?:${value}))?)+)[\\s/]*>`,
+  "gi",
+);
+const attribute = new RegExp(`([^\\s=>/]+)(?:=(${value}))?`, "g");
+
+/** The values of these attributes in all start tags. */
 function attributes(html: string, names: string[]): string[] {
   const out: string[] = [];
-  const re = new RegExp(`\\s(?:${names.join("|")})=("([^"]*)"|'([^']*)'|([^\\s>"']+))`, "gi");
-  for (const m of html.matchAll(re)) out.push(m[2] ?? m[3] ?? m[4] ?? "");
+  for (const [, tag = ""] of html.matchAll(startTag)) {
+    for (const [, name = "", quoted = ""] of tag.matchAll(attribute)) {
+      if (names.includes(name.toLowerCase())) out.push(quoted.replace(/^(["'])(.*)\1$/s, "$2"));
+    }
+  }
   return out;
 }
 

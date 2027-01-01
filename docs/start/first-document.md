@@ -49,6 +49,8 @@ This writes `document.pdf` next to the Markdown file and replaces an older one. 
 
 ## What next
 
+Add [tables](../write/tables.md), [images](../write/figures.md), [charts](../write/charts.md) or [callouts](../write/components.md) to your document. Set a cover page, a table of contents and the language in the [frontmatter](../write/language-and-metadata.md).
+
 To see which templates you have, run:
 
 ```bash

@@ -45,4 +45,13 @@ describe("checkLinks", () => {
     });
     expect(checkLinks(dist)).toEqual([]);
   });
+
+  it("ignores links in text and in other attributes", () => {
+    const dist = site({
+      "index.html":
+        '<code>::chart{type=line src="data/a.csv" id=x}</code>' +
+        "<button data-code='x src=\"data/b.csv\" y' disabled>Copy</button><a class=b href=/gone/>1</a>",
+    });
+    expect(checkLinks(dist)).toEqual(["/index.html: no file for /gone/"]);
+  });
 });

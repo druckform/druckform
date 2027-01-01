@@ -39,10 +39,10 @@ The Claude Code plugin adds a skill that teaches Claude how to write druckform d
 /plugin install druckform@druckform
 ```
 
-The plugin needs the `druck` command from the previous step. After that you describe the document you want, and Claude writes the Markdown and renders it.
+The plugin needs the `druck` command from the previous step. [Use druckform with Claude Code](claude-code.md) shows how to work with it.
 
 The plugin works wherever Claude Code runs: in the terminal, in the desktop app and in VS Code. In a claude.ai chat, Claude can write the Markdown and check it with `druck lint`, but the chat sandbox blocks the hosts that the typesetter loads its packages from, so the render has to happen elsewhere.
 
 ## Next step
 
-[Write and render your first document](first-document.md).
+[Write and render your first document](first-document.md), or [let Claude write it](claude-code.md).
