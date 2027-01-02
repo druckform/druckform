@@ -33,7 +33,9 @@ sentence named after the arrow changes or goes. The most important ones come fir
 - Paragraphs run together at the edges of `:::internal`, `:::draft`, `::include` and every hidden
   component. → `write/profiles.md`, "Where to place hidden parts", and the last rule in
   `write/several-files.md`, "Rules".
-- Characters that the font lacks leave a gap without a warning. → `write/text.md`, "Special characters".
+- Characters that the font lacks leave a gap without a warning, for example Cyrillic in the default font.
+  XeTeX writes "Missing character" into the log, so druckform can report them. Worth fixing before the
+  website launch. → `write/text.md`, "Special characters".
 - Straight double quotes print as two closing quotes. → `write/text.md`, "Special characters".
 - Lint misses missing images, and an SVG or WebP image in a document stops the render. → the introduction
   of `write/figures.md`, and `reference/errors.md`, "Images and diagrams".
@@ -106,6 +108,15 @@ Releases:
   release".
 - `sync-docs-version.mjs` can't leave out a version that a page names on purpose.
 
+## Found while building the letter kit
+
+- A YAML component can't load a file of its template, such as a logo, because only TypeScript has
+  `ctx.asset`. A slot such as `{{asset.logo.svg}}` would let a company write a letterhead in YAML alone.
+- In `x: { extends: other-template.x }` the resolver ignores the template name and uses the version of
+  `x` that the chain has merged so far (`template/resolver.ts`). Only a kit name as owner is checked.
+- Tectonic 0.17 lists an undefined command twice: "Undefined control sequence" and "Undefined LaTeX
+  command".
+
 ## Website
 
 Put off until after the launch, unless an item says otherwise:
@@ -148,8 +159,8 @@ Put off until after the launch, unless an item says otherwise:
 - Clash errors always suggest prefix `kit2`, also for `--use`; short kit name in `extends` gives a
   misleading hint; `preview-component --children` gives no kit hint; `preview-component --watch`
   crashes if the template folder is missing; components named `constructor`/`toString` crash `lint`
-  and `render`; `druck new template --name base` prints a stack trace; line numbers in table cells
-  can be slightly off.
+  and `render`; `druck new template --name base` prints a stack trace; findings in a table cell get the
+  line of the text block, not of the row (`parse/inline-walk.ts`).
 - A colour and a length with the same name give a LaTeX error; a colour name in different case is
   defined twice; an alias overridden in the same file as its target loses its reference type; an alias
   whose target was removed can get a wrong reference-type prefix; a broken, replaced component file
