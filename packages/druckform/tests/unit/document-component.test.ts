@@ -16,6 +16,7 @@ const layout: DocumentLayout = {
   stylePreamble: "%STYLE",
   componentPreamble: "%COMPONENTS",
   frontmatter: {},
+  parts: {},
 };
 
 describe("default document shell component", () => {

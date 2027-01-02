@@ -6,9 +6,10 @@ import fs from "node:fs";
 import v8 from "node:v8";
 import type { z } from "zod";
 import { paramsJsonSchema } from "../component/json-schema.js";
+import { guardParts } from "../component/part.js";
 import { localChecks } from "../component/schema-checks.js";
 import { tokenRefName } from "../sdk/token-ref.js";
-import type { ComponentMeta, RenderCtx, SchemaChecks } from "../sdk/types.js";
+import type { ComponentMeta, DocumentLayout, RenderCtx, SchemaChecks } from "../sdk/types.js";
 import {
   ANSWER_FD,
   CALL_FD,
@@ -132,7 +133,13 @@ async function run(m: Request): Promise<unknown> {
     case "render": {
       const { mod } = component(m.key);
       const validated = mod.schema.parse(m.params);
-      return mod.render(validated, m.children, makeCtx(m.ctx, m.id), m.element);
+      const element = m.element as { kind: string } | undefined;
+      return mod.render(
+        validated,
+        m.children,
+        makeCtx(m.ctx, m.id),
+        element?.kind === "document" ? guardParts(element as DocumentLayout) : element,
+      );
     }
     case "check": {
       const { checks } = component(m.key);

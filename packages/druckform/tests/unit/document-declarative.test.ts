@@ -11,6 +11,7 @@ const ctx = {
   token: (n: string) => `\\${n}`,
   style: { colors: {}, fonts: {}, spacing: {} },
   frontmatter: {},
+  parts: {},
 };
 
 const layout: DocumentLayout = {

@@ -86,7 +86,7 @@ beforeAll(async () => {
   for (const name of ["base", "legal", "plainfig", "untyped"]) {
     resolved[name] = await resolveTemplate(name, templates, { kits });
   }
-});
+}, 30_000);
 
 afterAll(() => fs.rmSync(projectDir, { recursive: true, force: true }));
 

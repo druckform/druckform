@@ -16,6 +16,7 @@ const layout: DocumentLayout = {
   stylePreamble: "S",
   componentPreamble: "C",
   frontmatter: {},
+  parts: {},
 };
 
 describe("DocumentLayout payload", () => {

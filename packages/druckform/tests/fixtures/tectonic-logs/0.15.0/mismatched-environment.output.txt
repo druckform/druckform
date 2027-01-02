@@ -1,0 +1,7 @@
+note: Running TeX ...
+error: document.tex:8: LaTeX Error: \begin{itemize} on input line 4 ended by \end{center}.
+
+See the LaTeX manual or LaTeX Companion for explanation.
+Type  H <return>  for immediate help
+note: Writing `document.log` (6.88 KiB)
+error: halted on potentially-recoverable error as specified

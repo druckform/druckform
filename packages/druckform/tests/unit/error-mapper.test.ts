@@ -54,6 +54,37 @@ describe("mapErrors", () => {
     expect(findings.some((f) => /Overfull/.test(f.message))).toBe(false);
   });
 
+  it.each([
+    ["to: the line is too wide", "to: the line is too wide."],
+    // TeX breaks its own copy after 79 characters. The number is not a line of document.tex.
+    [
+      "to: line 7 is too wide for the address field of the letter, which is 75 mm wide",
+      "to: line 7 is too wide for the address field of the letter, which is 75 mm w\nide.",
+    ],
+  ])("reports an error once that Tectonic and TeX both print: %s", (message, copy) => {
+    const map: SourceMap = new Map([
+      [7, { componentName: "text", sourceLine: 3 }],
+      [42, { componentName: "document" }],
+    ]);
+    const log = [
+      `error: document.tex:42: ${message}`,
+      "error: something bad happened inside XeTeX; its output follows:",
+      `! ${copy}`,
+      "l.42 \\errmessage{...}",
+    ].join("\n");
+    expect(mapErrors(log, map)).toEqual([{ severity: "error", component: "document", message }]);
+  });
+
+  it("names an undefined command that only TeX's own output shows", () => {
+    const log = [
+      "error: document.tex:42: Undefined control sequence",
+      "error: something bad happened inside XeTeX; its output follows:",
+      "! Undefined control sequence.",
+      "l.42 \\foo",
+    ].join("\n");
+    expect(mapErrors(log, bMap).map((f) => f.message)).toContain("Undefined LaTeX command: \\foo");
+  });
+
   it("falls back to unknown component when not in source map", () => {
     const log = "error: undefined reference at l. 99";
     const findings = mapErrors(log, new Map());

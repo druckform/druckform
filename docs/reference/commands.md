@@ -94,7 +94,7 @@ druck templates
 
 ## druck components
 
-Lists the components of a template, with the form of each: `container` for `:::note`, `leaf` for `::pagebreak`, `inline` for `:badge[...]`.
+Lists the components of a template, with the form of each: `container` for `:::note`, `leaf` for `::pagebreak`, `inline` for `:badge[...]`. `part` marks a [part of the page layout](../design/page-layout.md#parts-that-other-templates-can-change), which a document can't write.
 
 ```bash
 druck components --template base --use consulting
@@ -160,6 +160,10 @@ It finds:
 - names and options that druckform keeps for itself
 - changed components that [accept less than the original](../extend/override.md#redraw-a-component)
 - a page layout without the text of the document, or with `geometry` loaded a second time
+- a page layout that uses a [part](../design/page-layout.md#parts-that-other-templates-can-change) the template doesn't have
+- a part that this template adds or redraws and the page layout doesn't place
+
+To check the page layout, `doctor` renders it with the default values of the template and a sample text for each required key. If the layout rejects the sample text, for example because it expects a date, `doctor` uses only the default values. If a layout places a part only under a condition that these values don't meet, `doctor` reports the part although it can appear in a document.
 
 In a project, it also checks the project's components and style. Every finding gives the exit code 1, except for these notes: permissions that aren't approved, a kit of the user's own list that isn't installed, and a missing image with LaTeX packages.
 
@@ -184,7 +188,7 @@ druck preview-component --template base --name note --out note.pdf \
 | `--watch` | keeps running and renders again when a file of the template, the project or the style changes |
 | `--json` | prints [JSON](#json-output) |
 
-Without `--params` and `--children` it prints the example of the component. Components that Markdown uses, such as `block:table`, and the page layout `document` can't be previewed. Render a document instead.
+Without `--params` and `--children` it prints the example of the component. Components that Markdown uses, such as `block:table`, and the page layout `document` with its parts can't be previewed. Render a document instead.
 
 ## druck approve
 
@@ -366,7 +370,7 @@ Each entry of `components` has:
 | Field | Content |
 |---|---|
 | `name`, `description`, `example` | as in the [component reference](components.md) |
-| `form` | `container`, `leaf` or `inline` |
+| `form` | `container`, `leaf`, `inline` or `part` |
 | `params` | the options as a JSON Schema |
 | `defaults` | values that the template sets for options |
 | `acceptsChildren` | whether the component has content of its own |
@@ -374,4 +378,4 @@ Each entry of `components` has:
 | `ref` | the `kind` for `:ref`, if it can be referred to |
 | `kit` | the kit it comes from |
 | `source` | the code of the component |
-| `contractVersion` | the version of the interface for components, `3` |
+| `contractVersion` | the version of the interface for components, `4` |

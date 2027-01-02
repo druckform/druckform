@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { compareDefs } from "../component/compat.js";
 import { DOCUMENT_SLOTS } from "../component/declarative.js";
+import { isMissingPartMessage, isPart } from "../component/part.js";
 import { installedKits } from "../kit/install/installed.js";
 import { findLatexImage, type ProcRunner, realRunner } from "../kit/latex-image.js";
 import { findKit, type KitEntry } from "../kit/loader.js";
@@ -10,6 +11,7 @@ import { readOverrides } from "../kit/overrides.js";
 import { type KitUse, parseUseOption } from "../kit/use.js";
 import { emptyGlossaryView } from "../latex/glossary-view.js";
 import { DocumentError } from "../parse/document-error.js";
+import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { RESERVED_DIRECTIVES } from "../parse/parser.js";
 import { assertValidAudience, ENGINE_ATTRS } from "../parse/visibility.js";
 import { loadYaml } from "../parse/yaml.js";
@@ -21,14 +23,18 @@ import { Sandbox } from "../sandbox/sandbox.js";
 import type {
   DocumentLayout,
   Finding,
+  FrontmatterSpec,
   LintContract,
   RenderCtx,
+  ResolvedComponentEntry,
   ResolvedTemplate,
   StyleConfig,
 } from "../sdk/types.js";
 import { colorName } from "../style/compiler.js";
 import { mergeStyle } from "../style/merge.js";
 import { type Catalog, loadCatalog } from "../template/catalog.js";
+import { discoverComponents } from "../template/discover.js";
+import type { TemplateEntry } from "../template/loader.js";
 import { missingRefType } from "../template/ref-type.js";
 import { linearize, resolveTemplate } from "../template/resolver.js";
 import { loadExternalStyle } from "./external-style.js";
@@ -118,7 +124,7 @@ function checkDeclarativeSlots(resolved: ResolvedTemplate, findings: Finding[]):
         params.has(slot) ||
         (slot === "children" && acceptsChildren) ||
         slot.startsWith("fm.") ||
-        (name === "document" && DOCUMENT_SLOTS.has(slot));
+        (name === "document" && (DOCUMENT_SLOTS.has(slot) || slot.startsWith("part.")));
       if (!ok) {
         findings.push({
           severity: "error",
@@ -180,19 +186,50 @@ function checkHeadingOverride(resolved: ResolvedTemplate, findings: Finding[]): 
   });
 }
 
+type Frontmatter = Pick<RenderCtx, "frontmatter" | "frontmatterData">;
+
+/** The frontmatter of a document that writes only the required keys. */
+function sampleFrontmatter(spec: FrontmatterSpec = {}): Frontmatter {
+  const text = "Sample text";
+  const required = Object.entries(spec).filter(([, f]) => f.required && f.default === undefined);
+  return {
+    frontmatter: applyFrontmatterDefaults(
+      spec,
+      Object.fromEntries(required.map(([key]) => [key, text])),
+    ),
+    frontmatterData: applyFrontmatterDataDefaults(
+      spec,
+      Object.fromEntries(required.map(([key, f]) => [key, f.type === "list" ? [text] : text])),
+    ),
+  };
+}
+
+/** One redrawn with another form still counts: `checkOverrideCompat` names that mistake. */
+function wasPart({ def, replaces }: ResolvedComponentEntry): boolean {
+  return isPart(replaces ?? def);
+}
+
+/**
+ * Renders the page layout as in a document, with a marker for each part, and checks the
+ * output. A layout that rejects the sample text gets the template's defaults only.
+ */
 function checkDocumentShell(
   resolved: ResolvedTemplate,
   style: StyleConfig,
+  templates: Catalog["templates"],
   findings: Finding[],
 ): void {
   const entry = resolved.components.document;
   if (!entry) return;
-  const ctx: RenderCtx = {
+  const names = Object.keys(resolved.components).filter((name) =>
+    wasPart(resolved.components[name] as ResolvedComponentEntry),
+  );
+  // `END` keeps a marker from being the start of another one.
+  const markers = Object.fromEntries(names.map((name, i) => [name, `DRUCKFORMPART${i}END`]));
+  const ctx: Omit<RenderCtx, keyof Frontmatter> = {
     token: (n) => `\\druck${n.charAt(0).toUpperCase()}${n.slice(1)}`,
     color: (n) => colorName(n, style.tokens.colors ?? {}),
     style: { colors: {}, fonts: {}, spacing: {}, page: {} },
-    frontmatter: {},
-    frontmatterData: {},
     profile: "client",
     includeDrafts: false,
     templateDir: entry.templateDir,
@@ -203,30 +240,111 @@ function checkDocumentShell(
     glossary: emptyGlossaryView(),
     permissions: { ...ALL_PERMISSIONS, env: [] },
   };
-  const layout: DocumentLayout = {
+  const layout: Omit<DocumentLayout, "frontmatter"> = {
     kind: "document",
     documentclass: "article",
     stylePreamble: "%STYLE",
     componentPreamble: "%COMPONENTS",
-    frontmatter: {},
+    parts: markers,
   };
-  let out: string;
-  try {
-    out = entry.def.render({}, "", ctx, layout);
-  } catch (err) {
+  const render = (fm: Frontmatter): { out: string } | { error: string } => {
+    try {
+      const { frontmatter } = fm;
+      return { out: entry.def.render({}, "", { ...ctx, ...fm }, { ...layout, frontmatter }) };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  let result = render(sampleFrontmatter(resolved.frontmatter));
+  if ("error" in result && !isMissingPartMessage(result.error)) {
+    result = render({
+      frontmatter: applyFrontmatterDefaults(resolved.frontmatter, {}),
+      frontmatterData: applyFrontmatterDataDefaults(resolved.frontmatter, {}),
+    });
+  }
+  if ("error" in result) {
+    const { error } = result;
     findings.push({
       severity: "error",
       component: "document",
-      message: `document shell threw during probe: ${err instanceof Error ? err.message : String(err)}`,
+      message: isMissingPartMessage(error)
+        ? error
+        : `the page layout 'document' can't be rendered: ${error}`,
     });
     return;
   }
+  const { out } = result;
   if (!out.includes("DRUCKFORM_BODY")) {
     findings.push({
       severity: "error",
       component: "document",
       message:
         "document shell must emit the body marker DRUCKFORM_BODY (declarative: {{body}}); the composer substitutes the rendered body there",
+    });
+  }
+  const placed = names.filter((name) => out.includes(markers[name] as string));
+  checkPartsPlaced(resolved, templates, names, placed, findings);
+}
+
+/** How the template brings in the component `name` itself, if it does. */
+function ownEntry(template: TemplateEntry, name: string): "file" | "alias" | undefined {
+  const spec = template.config.components?.[name];
+  if (spec?.source !== undefined || discoverComponents(template).has(name)) return "file";
+  return spec?.extends !== undefined && spec.extends.split(".").at(-1) !== name
+    ? "alias"
+    : undefined;
+}
+
+/**
+ * Whether the last template of `chain` has an entry `<name>: { extends: <template>.<name> }`
+ * for another version than the one it inherits. Otherwise such an entry only changes texts.
+ */
+function extendsOtherVersion(
+  chain: string[],
+  templates: Catalog["templates"],
+  name: string,
+): boolean {
+  const written = templates.get(chain.at(-1) ?? "")?.config.components?.[name]?.extends;
+  const dot = written?.lastIndexOf(".") ?? -1;
+  if (written === undefined || dot < 0) return false;
+  const owner = written.slice(0, dot);
+  const versionIn = (names: string[]) =>
+    names
+      .filter((t) => {
+        const template = templates.get(t);
+        return template !== undefined && ownEntry(template, name) !== undefined;
+      })
+      .at(-1);
+  const named = chain.indexOf(templates.get(owner)?.config.name ?? owner);
+  return versionIn(chain.slice(0, named + 1)) !== versionIn(chain.slice(0, -1));
+}
+
+/**
+ * Reports the parts in `names` that the checked template defines or redraws itself and the
+ * page layout doesn't place. Its author would otherwise see no effect and no message.
+ */
+function checkPartsPlaced(
+  resolved: ResolvedTemplate,
+  templates: Catalog["templates"],
+  names: string[],
+  placed: string[],
+  findings: Finding[],
+): void {
+  const fileOf = (name: string) => resolved.components[name]?.sourcePath;
+  const own = templates.get(resolved.name);
+  if (!own) return;
+  for (const name of names) {
+    if (placed.includes(name)) continue;
+    const entry = ownEntry(own, name);
+    if (!entry && !extendsOtherVersion(resolved.extendsChain, templates, name)) continue;
+    // Its file still prints if the layout places an alias of it.
+    if (entry === "file" && placed.some((other) => fileOf(other) === fileOf(name))) continue;
+    const places =
+      placed.length > 0 ? `it places: ${[...placed].sort().join(", ")}` : "it places no parts";
+    findings.push({
+      severity: "error",
+      component: name,
+      message: `the page layout 'document' doesn't place the part '${name}'; ${places}. Correct the name of the part, or place it in the page layout.`,
     });
   }
 }
@@ -473,7 +591,7 @@ async function resolveWithKits(
 
 function checkResolved(
   resolved: ResolvedTemplate,
-  { externalStyle }: Context,
+  { externalStyle, catalog }: Context,
   findings: Finding[],
 ): void {
   checkReservedNames(resolved, findings);
@@ -481,7 +599,8 @@ function checkResolved(
   checkMeta(resolved, findings);
   checkDeclarativeSlots(resolved, findings);
   checkTsSource(resolved, findings);
-  checkDocumentShell(resolved, mergeStyle(resolved.style, externalStyle), findings);
+  const style = mergeStyle(resolved.style, externalStyle);
+  checkDocumentShell(resolved, style, catalog.templates, findings);
   checkGeometryClash(resolved, findings);
   checkHeadingOverride(resolved, findings);
   checkOverrideCompat(resolved, findings);

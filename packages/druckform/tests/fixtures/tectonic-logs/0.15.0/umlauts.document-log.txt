@@ -1,0 +1,5 @@
+! für: Die Zeile "Größe ändern in der Königsstraße" ist zu breit für das Feld, 
+please.
+l.4 ...sstraße" ist zu breit für das Feld, please}
+                                                  
+No pages of output.

@@ -7,6 +7,7 @@ import type { ProcResult, ProcRunner } from "../../src/kit/latex-image.js";
 import type { Finding } from "../../src/sdk/types.js";
 import { addConsultingKit } from "../helpers/consulting-kit.js";
 import { installedKitProject, makeWritable } from "../helpers/installed-kit.js";
+import { run } from "../helpers/run-command.js";
 import { componentYaml, writeFiles, writeKit } from "../helpers/temp-kit.js";
 import { templateProject } from "../helpers/template-project.js";
 
@@ -188,7 +189,7 @@ describe("druck doctor", () => {
         (f: { severity: string; component: string; message: string }) =>
           f.severity === "error" &&
           f.component === "document" &&
-          /threw during probe/i.test(f.message),
+          f.message.startsWith("the page layout 'document' can't be rendered: "),
       ),
     ).toBe(true);
     restore();
@@ -751,5 +752,277 @@ describe("druck doctor: the prepared LaTeX image", () => {
     const { out, calls } = await doctorWith([], () => ok);
     expect(note(out)).toEqual([]);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("druck doctor: parts of the page layout", () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "druckform-doctor-parts-"));
+    fs.writeFileSync(path.join(root, "druckform.yaml"), "");
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const part = (name: string) => componentYaml(name, "form: part\n");
+  const layout = (...slots: string[]) =>
+    `name: document\ndescription: d\nparams: {}\nemits: |\n${[
+      "{{stylePreamble}}",
+      ...slots,
+      "{{body}}",
+    ]
+      .map((line) => `  ${line}\n`)
+      .join("")}`;
+  const codeLayout = (body: string) => `import { z } from "zod";
+export const schema = z.object({});
+export const meta = { name: "document", description: "d", acceptsChildren: true };
+export const render = (_p, _c, ctx, element) => { ${body} };
+`;
+
+  /** `files` are relative to the folder `components` of the template. */
+  function writeTemplate(name: string, yaml: string, files: Record<string, string> = {}): void {
+    writeFiles(path.join(root, "templates", name), {
+      "template.yaml": `name: ${name}\n${yaml}`,
+      ...Object.fromEntries(Object.entries(files).map(([f, text]) => [`components/${f}`, text])),
+    });
+  }
+
+  /** A template with a layout that places the parts letterhead and letterfooter. */
+  function writeParent(): void {
+    writeTemplate("parent", "extends: base\n", {
+      "document.component.yaml": layout("{{part.letterhead}}", "{{part.letterfooter}}"),
+      "letterhead.component.yaml": part("letterhead"),
+      "letterfooter.component.yaml": part("letterfooter"),
+    });
+  }
+
+  async function doctor(template: string): Promise<Finding[]> {
+    const { out } = await run<{ findings: Finding[] }>(() =>
+      doctorCommand(template, true, { cwd: root }),
+    );
+    return out.findings;
+  }
+
+  const notPlaced = (name: string, places: string) => ({
+    severity: "error",
+    component: name,
+    message: `the page layout 'document' doesn't place the part '${name}'; ${places}. Correct the name of the part, or place it in the page layout.`,
+  });
+
+  it.each([
+    ["in YAML", { "document.component.yaml": layout("{{part.letterhaed}}") }],
+    [
+      "in TypeScript",
+      { "document.ts": codeLayout('return element.parts.letterhaed + "DRUCKFORM_BODY";') },
+    ],
+  ])("reports a layout %s that uses an unknown part", async (_, files) => {
+    writeTemplate("mine", "extends: base\n", {
+      ...files,
+      "letterhead.component.yaml": part("letterhead"),
+    });
+    expect(await doctor("mine")).toEqual([
+      {
+        severity: "error",
+        component: "document",
+        message:
+          "The page layout uses the part 'letterhaed', but the template has no such part. Correct the name in the page layout, or add the part to the template.",
+      },
+    ]);
+  });
+
+  it("accepts a layout and the parts it places", async () => {
+    writeParent();
+    writeTemplate("mine", "extends: parent\n", { "letterhead.component.yaml": part("letterhead") });
+    expect(await doctor("parent")).toEqual([]);
+    expect(await doctor("mine")).toEqual([]);
+  });
+
+  it("reports a part of the checked template that the layout doesn't place", async () => {
+    writeParent();
+    writeTemplate("mine", "extends: parent\n", { "letterhaed.component.yaml": part("letterhaed") });
+    expect(await doctor("mine")).toEqual([
+      notPlaced("letterhaed", "it places: letterfooter, letterhead"),
+    ]);
+  });
+
+  it("reports a part when the layout places none", async () => {
+    writeTemplate("mine", "extends: base\n", { "letterhead.component.yaml": part("letterhead") });
+    expect(await doctor("mine")).toEqual([notPlaced("letterhead", "it places no parts")]);
+  });
+
+  it("reports a part that template.yaml registers, from a file or as an alias", async () => {
+    writeParent();
+    writeTemplate(
+      "mine",
+      "extends: parent\ncomponents:\n  header: { source: ../shared/header.yaml }\n  head: { extends: parent.letterhead }\n",
+    );
+    writeFiles(root, { "templates/shared/header.yaml": part("header") });
+    expect(await doctor("mine")).toEqual([
+      notPlaced("header", "it places: letterfooter, letterhead"),
+      notPlaced("head", "it places: letterfooter, letterhead"),
+    ]);
+  });
+
+  it("says nothing about a redrawn part that the layout places under the name of an alias", async () => {
+    writeTemplate(
+      "parent",
+      "extends: base\ncomponents:\n  head: { extends: parent.letterhead }\n  spare: { extends: parent.letterhead }\n",
+      {
+        "document.component.yaml": layout("{{part.head}}"),
+        "letterhead.component.yaml": part("letterhead"),
+      },
+    );
+    writeTemplate("mine", "extends: parent\n", { "letterhead.component.yaml": part("letterhead") });
+    expect(await doctor("mine")).toEqual([]);
+  });
+
+  describe("with an entry that extends a part of the same name", () => {
+    // `plain` has its own letterhead and a layout without parts.
+    beforeEach(() => {
+      writeParent();
+      writeTemplate("plain", "extends: parent\n", {
+        "document.component.yaml": layout(),
+        "letterhead.component.yaml": part("letterhead"),
+      });
+    });
+    const extend = (target: string) =>
+      writeTemplate(
+        "mine",
+        `extends: plain\ncomponents:\n  letterhead: { extends: ${target}, description: Ours }\n`,
+      );
+
+    it.each(["plain.letterhead", "letterhead"])(
+      "says nothing when %s is inherited anyway",
+      async (target) => {
+        extend(target);
+        expect(await doctor("mine")).toEqual([]);
+      },
+    );
+
+    it("reports one that names another version than the inherited one", async () => {
+      extend("parent.letterhead");
+      expect(await doctor("mine")).toEqual([notPlaced("letterhead", "it places no parts")]);
+    });
+  });
+
+  it("says nothing about an inherited part that a new layout doesn't place", async () => {
+    writeParent();
+    writeTemplate("mine", "extends: parent\n", {
+      "document.component.yaml": layout("{{part.letterhead}}"),
+    });
+    expect(await doctor("mine")).toEqual([]);
+  });
+
+  it("gives the layout the template's defaults and sample text for required keys", async () => {
+    writeTemplate(
+      "mine",
+      'extends: base\nfrontmatter:\n  title: { required: true }\n  tags: { type: list, required: true }\n  size: { required: true, default: "a4" }\n  note: { default: "" }\n  fax: {}\n',
+      {
+        "document.ts": codeLayout(`
+          for (const fm of [ctx.frontmatter, element.frontmatter]) {
+            if (!fm.title.trim() || !fm.tags.trim() || fm.size !== "a4" || fm.note !== "" || "fax" in fm) {
+              throw new Error(JSON.stringify(fm));
+            }
+          }
+          const data = ctx.frontmatterData;
+          if (!Array.isArray(data.tags) || data.title !== ctx.frontmatter.title || data.size !== "a4") {
+            throw new Error(JSON.stringify(data));
+          }
+          return (ctx.frontmatter.title ? element.parts.letterhead : "") + "DRUCKFORM_BODY";`),
+        "letterhead.component.yaml": part("letterhead"),
+      },
+    );
+    expect(await doctor("mine")).toEqual([]);
+  });
+
+  describe("with a layout that checks a required key", () => {
+    const DATE = "extends: base\nfrontmatter:\n  date: { required: true }\n";
+    const strict = (rest: string) =>
+      codeLayout(`
+        const { date } = ctx.frontmatter;
+        if (date !== undefined && !/^\\d{4}-\\d\\d-\\d\\d$/.test(date)) throw new Error("bad date " + date);
+        ${rest}`);
+
+    it("accepts one that rejects the sample text", async () => {
+      writeTemplate("mine", DATE, {
+        "document.ts": strict('return element.parts.letterhead + "DRUCKFORM_BODY";'),
+        "letterhead.component.yaml": part("letterhead"),
+      });
+      expect(await doctor("mine")).toEqual([]);
+    });
+
+    it("still finds a part that it doesn't place", async () => {
+      writeTemplate("mine", DATE, {
+        "document.ts": strict('return "DRUCKFORM_BODY";'),
+        "letterhead.component.yaml": part("letterhead"),
+      });
+      expect(await doctor("mine")).toEqual([notPlaced("letterhead", "it places no parts")]);
+    });
+
+    it("reports only a part that doesn't exist", async () => {
+      writeTemplate("mine", DATE, {
+        "document.ts": strict('return element.parts.letterhaed + "DRUCKFORM_BODY";'),
+        "letterhead.component.yaml": part("letterhead"),
+      });
+      expect(await doctor("mine")).toMatchObject([
+        { component: "document", message: expect.stringMatching(/^The page layout uses the part/) },
+      ]);
+    });
+
+    it("reports a part that doesn't exist also when the layout needs the key", async () => {
+      writeTemplate("mine", DATE, {
+        "document.ts": codeLayout(
+          'return ctx.frontmatter.date.trim() + element.parts.letterhaed + "DRUCKFORM_BODY";',
+        ),
+      });
+      expect(await doctor("mine")).toMatchObject([
+        { component: "document", message: expect.stringMatching(/^The page layout uses the part/) },
+      ]);
+    });
+
+    it("accepts one that needs the key", async () => {
+      writeTemplate("mine", DATE, {
+        "document.ts": codeLayout('return ctx.frontmatter.date.toUpperCase() + "DRUCKFORM_BODY";'),
+      });
+      expect(await doctor("mine")).toEqual([]);
+    });
+
+    it("reports one error, without the sample text, when it can't be rendered either way", async () => {
+      writeTemplate("mine", DATE, {
+        "document.ts": strict('throw new Error("no paper");'),
+        "letterhead.component.yaml": part("letterhead"),
+      });
+      expect(await doctor("mine")).toEqual([
+        {
+          severity: "error",
+          component: "document",
+          message: "the page layout 'document' can't be rendered: no paper",
+        },
+      ]);
+    });
+  });
+
+  it("reports a part redrawn with another form once", async () => {
+    writeParent();
+    writeTemplate("mine", "extends: parent\n", {
+      "letterhead.component.yaml": componentYaml("letterhead"),
+    });
+    expect(await doctor("mine")).toEqual([
+      {
+        severity: "error",
+        component: "letterhead",
+        message:
+          "the override does not accept everything the original component accepts: form 'container' instead of 'part'",
+      },
+    ]);
+  });
+
+  it("accepts {{part.x}} as a slot of document only", async () => {
+    writeParent();
+    writeTemplate("mine", "extends: parent\n", {
+      "box.component.yaml": componentYaml("box").replace('"box"', '"{{part.letterhead}}"'),
+    });
+    expect(await doctor("mine")).toMatchObject([
+      { component: "box", message: expect.stringContaining("unknown slot '{{part.letterhead}}'") },
+    ]);
   });
 });

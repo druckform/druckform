@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isPart } from "../component/part.js";
 import { documentSettings } from "../latex/document-settings.js";
 import { changelogFindings } from "../parse/changelog-findings.js";
 import { chartFindings } from "../parse/chart-findings.js";
@@ -44,6 +45,7 @@ import { resolveErrorFinding, resolveForDocument } from "./resolve-document.js";
 import {
   blockLocation,
   type DirectiveScope,
+  partFindings,
   unknownComponentFinding,
 } from "./unknown-components.js";
 
@@ -99,6 +101,9 @@ function lintInline(
     if (!entry) {
       const unknown = unknownComponentFinding(meta.name, scope, node.sourceFile, location);
       if (unknown) findings.push(unknown);
+    } else if (isPart(entry.def)) {
+      // `partFindings` reports the visible ones.
+      return true;
     } else if (entry.def.meta.form !== "inline") {
       findings.push({
         severity: "error",
@@ -149,15 +154,12 @@ function lintNodes(nodes: ASTNode[], scope: DirectiveScope, findings: Finding[])
     }
     const location = blockLocation(node.block, rootFile);
     const unknown = unknownComponentFinding(name, scope, node.block.sourceFile, location);
+    const entry = resolved.components[name] as ResolvedComponentEntry;
     if (unknown) {
       findings.push(unknown);
-    } else {
-      const found = paramFinding(
-        node.block.name,
-        resolved.components[node.block.name] as ResolvedComponentEntry,
-        node.block.params,
-        location,
-      );
+    } else if (!isPart(entry.def)) {
+      // `partFindings` reports the visible parts.
+      const found = paramFinding(name, entry, node.block.params, location);
       if (found) findings.push(found);
     }
     // Recurse into children
@@ -248,11 +250,8 @@ export async function lintCommand(
     const findings: Finding[] = escalateUnclosedFences(doc.findings);
 
     // Validate component names and required params recursively (handles nested blocks)
-    lintNodes(
-      doc.nodes,
-      { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
-      findings,
-    );
+    const scope = { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) };
+    lintNodes(doc.nodes, scope, findings);
 
     // Open todos and client drafts gate lint; inline audience values are always validated.
     findings.push(
@@ -269,12 +268,10 @@ export async function lintCommand(
       resolved.style || external.style ? mergeStyle(resolved.style, external.style) : undefined;
 
     // Broken links and section references (warnings), checked against what the profile renders.
-    const visibleNodes = filterVisible(
-      doc.nodes,
-      { profile: profile.name, includeDrafts: profile.includeDrafts },
-      resolved.components,
-    );
+    const visibility = { profile: profile.name, includeDrafts: profile.includeDrafts };
+    const visibleNodes = filterVisible(doc.nodes, visibility, resolved.components);
     findings.push(
+      ...partFindings(visibleNodes, scope, visibility),
       ...linkFindings({ ...doc, nodes: visibleNodes }, profile.name, resolved.components),
       ...tableFindings({ ...doc, nodes: visibleNodes }, resolved.components),
       ...landscapeFindings({ ...doc, nodes: visibleNodes }),
@@ -286,11 +283,7 @@ export async function lintCommand(
         applyFrontmatterDefaults(resolved.frontmatter, doc.frontmatter),
         styleConfig ? new Set(Object.keys(styleConfig.tokens.colors ?? {})) : undefined,
       ),
-      ...glossaryFindings(
-        { ...doc, nodes: visibleNodes },
-        { profile: profile.name, includeDrafts: profile.includeDrafts },
-        resolved.components,
-      ),
+      ...glossaryFindings({ ...doc, nodes: visibleNodes }, visibility, resolved.components),
     );
 
     // Validate frontmatter against the template's declared schema

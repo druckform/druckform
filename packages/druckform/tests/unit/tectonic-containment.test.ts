@@ -168,3 +168,27 @@ describe("runTectonic containment", () => {
     expect(result.contained).toBe(false);
   });
 });
+
+describe("TeX's own log after a failure", () => {
+  const modes: [string, () => NodeJS.ProcessEnv][] = [
+    ["uncontained", () => ({ PATH: binDir })],
+    ["contained", () => ON],
+  ];
+
+  it.each(modes)("is in the result, %s", (_, env) => {
+    fs.writeFileSync(path.join(workDir, "document.log"), "! für: Größe.\n");
+    const failing = fake({ status: 1, stderr: "error: x" });
+    const result = runTectonic(tex, out, undefined, [], { spawn: failing, env: env() });
+    expect(result).toMatchObject({ ok: false, log: "error: x", texLog: "! für: Größe.\n" });
+    expect(fs.readFileSync(result.logPath as string, "utf8")).toBe(
+      "error: x\ndocument.log:\n! für: Größe.\n",
+    );
+  });
+
+  it.each(modes)("is left out when TeX did not run, %s", (_, env) => {
+    const failing = fake({ status: 1, stderr: "error: x" });
+    const result = runTectonic(tex, out, undefined, [], { spawn: failing, env: env() });
+    expect(result).not.toHaveProperty("texLog");
+    expect(fs.readFileSync(result.logPath as string, "utf8")).toBe("error: x");
+  });
+});

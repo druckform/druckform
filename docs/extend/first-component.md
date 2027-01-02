@@ -92,7 +92,7 @@ druck render recipes.md
 | `description` | yes | a sentence for the list of components |
 | `params` | yes | the options. Write `params: {}` if there are none. |
 | `emits` | yes | the LaTeX code |
-| `form` | no | `container` for `:::recipe`, `leaf` for `::recipe` on a single line, `inline` for `:recipe[...]` in a sentence. Without it, `container`. |
+| `form` | no | `container` for `:::recipe`, `leaf` for `::recipe` on a single line, `inline` for `:recipe[...]` in a sentence. Without it, `container`. In a template, `part` makes [a part of the page layout](../design/page-layout.md#parts-that-other-templates-can-change). |
 | `slots` | no | `children: true` if the component has content of its own |
 | `preamble` | no | LaTeX code for the start of the document |
 | `ref` | no | makes the component [a target for `:ref`](#refer-to-a-component) |

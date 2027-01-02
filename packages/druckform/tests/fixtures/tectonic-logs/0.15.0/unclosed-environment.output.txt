@@ -1,0 +1,7 @@
+note: Running TeX ...
+error: document.tex:10: LaTeX Error: \begin{itemize} on input line 6 ended by \end{document}.
+
+See the LaTeX manual or LaTeX Companion for explanation.
+Type  H <return>  for immediate help
+note: Writing `document.log` (6.89 KiB)
+error: halted on potentially-recoverable error as specified

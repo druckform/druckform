@@ -12,6 +12,7 @@ export type {
   ChartData,
   Component,
   ComponentDef,
+  ComponentForm,
   ComponentMeta,
   ComponentsContract,
   DocumentLayout,

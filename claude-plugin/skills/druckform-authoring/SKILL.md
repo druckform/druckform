@@ -48,7 +48,7 @@ Add `--watch` to `preview-component` to re-render on every save while editing.
 `preview-component` previews any registered `inline`, `leaf`, or
 `container` component — it synthesizes the directive in the component's own `form`
 (from `meta.form`), so the preview exercises the real render path. The `document`
-shell and `block:*` overrides are renderer-internal and cannot be previewed in
+shell, its parts (`form: part`) and `block:*` overrides are renderer-internal and cannot be previewed in
 isolation — iterate on them with a full `render` against a small test document instead.
 
 To iterate on a `block:table` override, render a one-table document:
@@ -126,7 +126,7 @@ ${raw(children)}
 };
 ```
 
-**Valid `meta` keys:** `name` (required, same as the filename stem), `description` (required), `acceptsChildren` (bool), `form?` (`"inline" | "leaf" | "container"`, default `"container"`), `ref?` (reference type, see below), `example?`, `requiredTokens?` (legacy, prefer `tokenRef`; the two are unioned).
+**Valid `meta` keys:** `name` (required, same as the filename stem), `description` (required), `acceptsChildren` (bool), `form?` (`"inline" | "leaf" | "container" | "part"`, default `"container"`; `"part"` see Layout Parts), `ref?` (reference type, see below), `example?`, `requiredTokens?` (legacy, prefer `tokenRef`; the two are unioned).
 
 **Escaping rules — read before splicing LaTeX:**
 
@@ -199,7 +199,7 @@ A component that writes a label declares its type itself; `:ref[id]{kind=<type>}
 - `ctx.label` / `{{label}}` without a type is an error. An override keeps the original's type, so it needs no `ref` of its own; for a kit's component the kit's type always applies.
 - `\ref` prints the last `\refstepcounter`. Without a counter set `\@currentlabel`, as `finding` of the consulting kit does (`components/finding.ts` in github.com/druckform/consulting-kit).
 - **Older templates:** a hard-coded `\label{finding:…}` no longer works with `:ref{kind=finding}`. Declare the type, use `ctx.label(id)` / `{{label}}`, and remove a custom `ref` component with a longer `kind` enum. To keep a restyled `ref`, use `kind: z.string().default("fig")` and throw when `ctx.refTypes` doesn't include it.
-- `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes` (component contract version `3`).
+- `ctx.refTypes` lists the valid types. A hand-built `RenderCtx` needs `label` and `refTypes`.
 
 ## Template-Bundled Assets (`ctx.asset`, `ctx.templateDir`)
 
@@ -223,7 +223,7 @@ Only populated for:
   - **Codeblock element:** `language` and `code` as written, plus `highlighted?` (the fvextra `Verbatim` body with `commandchars`: `\druckCode{<Group>}{…}` tokens, `\druckCodeBS{}`/`LB`/`RB` for `\ { }`), `lang?` and `attrs: { highlight: number[]; numbers: boolean; firstLine: number }` (`highlight` in printed numbers: pass `firstnumber` and `highlightlines` as they are). `::code{src=…}` arrives as the same element. The engine always defines the code macros and colours (`\druckCode`, `\druckCodeStyle<Group>`, `\druckCodeBS`/`LB`/`RB`, `\druckCodeWrap`, `\druckInlineCode`, colours `druckCode<Group>`/`druckCodeHighlight` from style tokens `codeKeyword`… with fallbacks), so an override needs none of them in its own preamble and may `\renewcommand` them; base adds only `fvextra`, token line-breaking and bold line numbers. Inline code is `\druckInlineCode{…}` (default `\texttt`). See https://github.com/druckform/druckform/blob/main/docs/extend/override.md#code-blocks.
   - Frontmatter `lang:` is applied by the engine (babel in the composer), so a template that loads babel/polyglossia itself conflicts with it; `figure-numbering: section` adds `\counterwithin` after the engine core.
 - **`chart`, its aliases and overrides** — receive `ChartData` (`kind: "chart-data"`: `columns`, `rows`, typeset `headerLatex`/`cellLatex`, `numberFormat`, `lang`, `tableLatex`, resolved `cols`), already validated. An override must be TypeScript with `meta.chartData: true` (declarative `chart` is an error) and keep base's attribute names; it may reuse `renderChart(params, data, ctx)`, `parseChartNumber` and `CHART_PREAMBLE`. See https://github.com/druckform/druckform/blob/main/docs/extend/override.md#charts.
-- **`document` shell** — receives `DocumentLayout` (`kind: "document"`, `documentclass`, `stylePreamble`, `componentPreamble`, `frontmatter`). The body marker is **not** a payload field — a TS shell emits the literal string `DRUCKFORM_BODY`; a declarative (YAML) shell writes `{{body}}` in its `emits:`.
+- **`document` shell** — receives `DocumentLayout` (`kind: "document"`, `documentclass`, `stylePreamble`, `componentPreamble`, `frontmatter`, and `parts`, the rendered LaTeX of every part by name; component contract version `4`). The body marker is **not** a payload field — a TS shell emits the literal string `DRUCKFORM_BODY`; a declarative (YAML) shell writes `{{body}}` in its `emits:`.
 
 **RenderCtx fields:** `ctx.token(name)` returns the LaTeX macro (e.g. `\druckAccent`); `ctx.style` exposes raw token values as `{ colors: Record<string,string>, fonts: { main?, mono? }, spacing: Record<string,string> }` — use it when you need a raw value (e.g. `ctx.style.fonts.main`), as opposed to `ctx.token(name)` which returns the macro.
   Frontmatter is available both on the payload (`element.frontmatter`) and mirrored on `ctx.frontmatter` — same `Record<string,string>`, use either. Typical title block:
@@ -260,6 +260,29 @@ Guard on `kind` and fall back gracefully for `:::` components (element is undefi
   `\begin{landscape}` of every `:::landscape` block; redefine it with
   `\renewcommand`, e.g. `\renewcommand{\druckLandscapeHook}{\thispagestyle{empty}}`.
 
+## Layout Parts (`form: part`)
+
+A part is a component that only the `document` shell places, such as a letterhead. Another template redraws it with a file of the same name and keeps the inherited shell.
+
+```yaml
+# templates/acme/components/letterhead.component.yaml
+name: letterhead
+description: "Name and address of the sender."
+form: part
+params: {}
+emits: |
+  {\raggedleft\textbf{Acme}\par {{fm.date}}\par}
+```
+
+- Give `date` a default in `template.yaml` (`frontmatter: { date: { default: "" } }`). Without one, a YAML part prints `fm.date` when the document has no date.
+- TypeScript: `form: "part" as const`, `acceptsChildren: false`, `schema = z.object({})`. `render` returns a string, `""` to print nothing.
+- No params, no content, no `defaults` in `template.yaml`. It can use the frontmatter, the style, `ctx.asset` and `preamble`.
+- Every part is rendered once, before the shell. A YAML shell writes `{{part.letterhead}}`; a TS shell reads `element.parts.letterhead`, which is raw LaTeX, so don't escape it. A name the template doesn't have is an error.
+- Parts belong to templates, also to those in a kit. A project's or kit's own `components/` can't have one, and a document that writes `::letterhead` is an error.
+- Place every part in all cases and let the part decide whether it prints something. `doctor` renders the shell with the frontmatter defaults and sample text for required keys, or with the defaults alone if the shell rejects the sample text, and reports each part the checked template adds or redraws that the shell doesn't place. A part placed only under a condition can be reported wrongly.
+
+Worked example: https://github.com/druckform/druckform/blob/main/docs/design/page-layout.md#parts-that-other-templates-can-change
+
 ## Mermaid Diagrams
 
 - Labels render as SVG `<text>` (druckform sets `htmlLabels:false`) — librsvg can't
@@ -291,6 +314,7 @@ Explicit `template.yaml` entries win over auto-discovered files (use for `defaul
 | Redraw a kit's component | `overrides: { consulting: { finding: { source: components/finding.component.yaml } } }` |
 | Other defaults for a kit's component | `overrides: { consulting: { exec-summary: { defaults: { title: Summary } } } }` |
 | Alias of a kit's component | `extends: consulting.finding` + `defaults:` (works only in documents with that kit; `doctor` activates the kit itself, so it passes there) |
+| Redraw a part of the page layout | `components/letterhead.component.yaml` with `form: part`; no entry needed |
 | Override block renderer | `"block:table": { source: components/block-table.ts }` |
 
 ## Kits
@@ -327,6 +351,7 @@ A kit adds components to any template; the document activates it with `use: [con
 | preview renders nothing | Omitted `meta.example` and no `--params`/`--children` — add `example` to `meta` |
 | `Template 'x' must extend 'base'` | Add `extends: base` to `template.yaml` |
 | `cannot remove 'x': it is a component of 'base'` | Delete the `null` entry, or redraw the component |
+| doctor: `the page layout 'document' doesn't place the part 'x'` | Use one of the part names it lists, or place the part in your own `document` |
 | doctor: `the override does not accept everything the original component accepts` | Add the param or value it names |
 | `has its own entry for 'x', which is a component of the active kit` | Move the entry to `overrides:` or rename it |
 

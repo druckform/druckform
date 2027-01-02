@@ -4,7 +4,7 @@ import type { Permissions } from "../sandbox/permissions.js";
 // ── Findings & contract shapes ──────────────────────────────────────────────
 
 /** Bump when the component authoring contract changes shape. */
-export const COMPONENT_CONTRACT_VERSION = "3";
+export const COMPONENT_CONTRACT_VERSION = "4";
 
 export interface Finding {
   severity: "error" | "warning";
@@ -73,7 +73,7 @@ export interface ComponentsContract {
     params: Record<string, unknown>; // JSON Schema
     acceptsChildren: boolean;
     acceptsElement: boolean; // reads the BlockElement/DocumentLayout payload
-    form: "inline" | "leaf" | "container"; // directive form the component fires in
+    form: ComponentForm; // directive form the component fires in, or "part"
     contractVersion: string;
     example?: string;
     /** Reference type of the labels this component writes, e.g. "finding" (`ref:` / `meta.ref`). */
@@ -354,6 +354,8 @@ export interface DocumentLayout {
   stylePreamble: string; // compiled style (raw LaTeX)
   componentPreamble: string; // deduped component preambles (raw LaTeX); excludes `document`
   frontmatter: Record<string, string>; // {} in Phase 2; populated in Phase 3
+  /** The rendered parts of the template by name (raw LaTeX). Reading a missing one throws. */
+  parts: Record<string, string>;
 }
 
 export type Component<TSchema extends ZodObject<ZodRawShape>> = (
@@ -364,12 +366,18 @@ export type Component<TSchema extends ZodObject<ZodRawShape>> = (
   element?: BlockElement | DocumentLayout | ChartData,
 ) => string;
 
+/**
+ * How a component is used: as a directive of one of three forms, or as a `part` that only
+ * the page layout (`document`) places.
+ */
+export type ComponentForm = "inline" | "leaf" | "container" | "part";
+
 export interface ComponentMeta {
   name: string;
   description: string;
   acceptsChildren: boolean;
-  /** Directive form. Defaults to "container". */
-  form?: "inline" | "leaf" | "container";
+  /** Defaults to "container". A "part" has no params and takes no content. */
+  form?: ComponentForm;
   example?: string;
   /** Token names this component reads from ctx.token() — for static validation */
   requiredTokens?: string[];
@@ -534,7 +542,8 @@ export interface ParsedDocument {
 
 export interface SourceMapEntry {
   componentName: string;
-  sourceLine: number; // line in source .md
+  /** Line in the source .md; absent for the page layout, its parts and the preambles. */
+  sourceLine?: number;
   sourceFile?: string; // absolute path of that .md, when known
 }
 

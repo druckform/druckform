@@ -304,3 +304,28 @@ describe("druck new", () => {
     expect(stderr).not.toMatch(/\n\s+at /);
   });
 });
+
+describe.skipIf(!hasTectonic)("a LaTeX error", () => {
+  const findings = (text: string) => {
+    writeFiles(root, { "offer.md": text });
+    return JSON.parse(render("offer.md", "--json").stdout).error.findings;
+  };
+
+  it("is reported once and with umlauts as written", () => {
+    const message =
+      'für: Die Zeile "Königsstraße 12 in der Nähe" ist zu breit, bitte Größe ändern.';
+    expect(findings(`Text\n\n:::raw{format=latex}\n\\errmessage{${message}}\n:::\n`)).toEqual([
+      { severity: "error", component: "raw", message, file: "offer.md", line: 3 },
+    ]);
+  });
+
+  it.each([
+    ["is never closed", "", "\\end{document}"],
+    ["is closed by another", ":::raw{format=latex}\n\\end{center}\n:::\n", "\\end{center}"],
+  ])("names the place of an environment that %s", (_, rest, closedBy) => {
+    const text = `One\n\nTwo\n\n:::raw{format=latex}\n\\begin{itemize}\n\\item a\n:::\n\nAfter\n\n${rest}`;
+    const found = findings(text);
+    expect(found).toMatchObject([{ component: "raw", file: "offer.md", line: 5 }]);
+    expect(found[0].message).toContain(`ended by ${closedBy}`);
+  });
+});

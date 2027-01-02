@@ -1,6 +1,6 @@
 ---
 title: Error messages
-description: Messages of druck lint and druck render, with their cause and how to fix them.
+description: Messages of druck lint, druck render and druck doctor, with their cause and how to fix them.
 ---
 
 Search this page for a part of the message. In the tables, `…` stands for names and numbers from your document.
@@ -61,6 +61,7 @@ The commands of `druck kit` have more messages, which say what to do. They aren'
 | `landscape must be at the top level of the document …` | Move `:::landscape` out of the other block. |
 | `audience must be 'internal', 'client' or 'all' (got '…')` | Use one of the three. |
 | `Component 'document' is renderer-internal …` | `document` is the page layout of a template. It can't be written in a document. |
+| `'…' is a part of the page layout and can't be used in the text` | Only the page layout of the template prints it, such as a letterhead. Delete the line from the document. |
 | `Missing required style token '…' (needed by component '…')` | The component uses a colour, a font or a length that the style lacks. Add it to the [style](style.md). `fontMain` and `fontMono` stand for `fonts.main` and `fonts.mono`. |
 | `Unknown colour token '…'; defined colours: …` | The style has no colour of this name. Use one from the list, or add it. |
 
@@ -264,6 +265,14 @@ These messages are for people who write templates, components or kits.
 | `… has no reference type …`, `it does not declare a reference type …` | `ctx.label` and `{{label}}` need [`ref`](../extend/first-component.md#refer-to-a-component) in the component. |
 | `component file … is not valid YAML`, `'name' must be text` | A mistake in a `.component.yaml` file. Look at the indentation below `emits`. |
 | `The 'document' component must include the body marker …` | The page layout of the template has no place for the text. Add [`{{body}}`](../design/page-layout.md#header-and-footer), or `DRUCKFORM_BODY` in TypeScript. |
+| `The page layout uses the part '…', but the template has no such part. …` | `{{part.…}}` or `element.parts.…` in the page layout names a [part](../design/page-layout.md#parts-that-other-templates-can-change) that doesn't exist. Often one of the two names is misspelled, or `form: part` is missing in the file of the part. |
+| `the page layout 'document' can't be rendered: …` | From `druck doctor`. The code of the page layout fails. The rest of the message says why. If it needs a key in a certain form, such as a date, let it also work when the key is missing. |
+| `the page layout 'document' doesn't place the part '…'; it places: …` | From `druck doctor`. Your template has a part that never prints. Use one of the names in the message, or add `{{part.…}}` to your own page layout. If the layout places the part only under a condition, [place it in all cases](../design/page-layout.md#parts-that-other-templates-can-change). |
+| `… the original component accepts: form '…' instead of '…'` | From `druck doctor`. Your version of a component or part needs the same `form` as the original. |
+| `Component … is a part of the page layout and can have no options. …`, `… and can have no content. …`, `'…' is a part of the page layout and has no options. …` | The message names what to remove. |
+| `The part '…' must return text …`, `The part '…' must not contain DRUCKFORM_BODY …` | `render` of a part returns LaTeX code, or `""` to print nothing. Only the page layout has the place for the text. |
+| `… is a part of the page layout, which belongs to …` | A project or a kit has a component with `form: part`. Move the file into the `components` folder of a template. |
+| `'…' is a part of the page layout; …` | `druck preview-component` can't show a part on its own. Render a document. |
 | `the 'chart' component must be a TypeScript component that accepts chart data` | Your own `chart` has to follow [Charts](../extend/override.md#charts). |
 | `Cannot read component file …`, `ENOENT: no such file or directory, open '….component.yaml'` | The file after `source` doesn't exist. The path starts at the folder of `template.yaml` or `kit.yaml`. |
 | `Unknown component file extension: …` | Components end in `.ts`, `.js`, `.mjs`, `.yaml` or `.yml`. |

@@ -114,6 +114,7 @@ druck render menu.md
 | Charts | [your own `chart`](#charts) |
 | A component of a kit | [`overrides`](#components-of-kits) in `template.yaml` |
 | Header, footer and cover page | [the component `document`](../design/page-layout.md) |
+| A letterhead or another part of the page layout | [a file with its name](../design/page-layout.md#parts-that-other-templates-can-change) |
 
 ## Change defaults
 

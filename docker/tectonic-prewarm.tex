@@ -28,8 +28,25 @@
 \usepackage{pgfplots}   % chart
 \pgfplotsset{compat=1.18}
 \usepgfplotslibrary{polar} % chart (radar)
+% Kits that set the text at 11 pt load the class's size file themselves, so it
+% has to be in the cache too. The rest of the warm document stays at 10 pt.
+\makeatletter\input{size11.clo}\makeatother
 \begin{document}
 Druckform pre-warm.
+% Fonts that kits load by file name (the letter kit prints in Latin Modern Sans).
+% fontspec fetches a font file into the cache only when it is set, so each of the
+% four files is used here, at the body size and at a small size, to cache
+% whatever either size needs.
+\newfontfamily\warmsansregular{lmsans10-regular.otf}
+\newfontfamily\warmsansbold{lmsans10-bold.otf}
+\newfontfamily\warmsansoblique{lmsans10-oblique.otf}
+\newfontfamily\warmsansboldoblique{lmsans10-boldoblique.otf}
+{\fontsize{11}{13}\selectfont\warmsansregular Regular \warmsansbold Bold \warmsansoblique Oblique \warmsansboldoblique BoldOblique\par}
+{\fontsize{8}{10}\selectfont\warmsansregular Regular \warmsansbold Bold \warmsansoblique Oblique \warmsansboldoblique BoldOblique\par}
+% The monospaced font has its own file per size. Code blocks and inline code set at
+% 8 and 9 pt (the small sizes of a letter) need those files in the cache.
+{\fontsize{9}{11}\selectfont\ttfamily warm}
+{\fontsize{8}{10}\selectfont\ttfamily warm}
 % Exercise the float and sectioning machinery so their .aux/.toc handling is cached.
 \section{Warm}
 \begin{figure}[htbp]\centering\rule{1cm}{1cm}\caption{Warm}\label{fig:warm}\end{figure}

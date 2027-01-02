@@ -174,6 +174,8 @@ Otherwise it names the component and the problem. Here the option `accent` is mi
 [error] badge: the override does not accept everything the original component accepts: missing param 'accent'
 ```
 
+A component with `form: part`, such as a letterhead, prints only if the page layout places it. `doctor` reports one that your template adds or redraws and the layout doesn't place, for example because of a typing mistake in its name. [Parts](page-layout.md#parts-that-other-templates-can-change) explains how the two belong together.
+
 `doctor` doesn't typeset anything, so it misses mistakes in the LaTeX code and names of colours that don't exist. Render a document that uses every component you changed, and look at the PDF.
 
 ## Use a template in several folders

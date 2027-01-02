@@ -50,7 +50,7 @@ import {
   tryResolveProfile,
 } from "./profile.js";
 import { resolveErrorFinding, resolveForDocument } from "./resolve-document.js";
-import { unknownComponentFindings } from "./unknown-components.js";
+import { partFindings, unknownComponentFindings } from "./unknown-components.js";
 
 /** Attach parse-time warnings to a contract (only when there are any). */
 function withWarnings(contract: RenderContract, doc: ParsedDocument): RenderContract {
@@ -170,7 +170,7 @@ async function renderToFileInner(
         },
       };
     }
-    const { ok, log, logPath, contained } = tectonic;
+    const { ok, log, texLog, logPath, contained } = tectonic;
     if (ok) {
       return { schemaVersion: "1", status: "ok", pdf: outPdf };
     }
@@ -178,6 +178,7 @@ async function renderToFileInner(
       log,
       sourceMap,
       doc.rootFile ? path.dirname(doc.rootFile) : undefined,
+      texLog,
     );
     const summary = summarizeFinding(findings);
     // A template that hands LaTeX a path of its own (not through ctx.asset) fails only here.
@@ -347,17 +348,15 @@ export async function renderCommand(
       visibility,
       resolved.components,
     );
+    const scope = { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) };
     const blocking = [
       ...nestedLandscape,
       ...changelogIssues.filter((x) => x.severity === "error"),
       ...chartIssues.filter((x) => x.severity === "error"),
       ...codeIssues.filter((x) => x.severity === "error"),
       ...glossaryIssues.filter((x) => x.severity === "error"),
-      ...unknownComponentFindings(
-        visibleNodes,
-        { resolved, catalog, ...(doc.rootFile ? { rootFile: doc.rootFile } : {}) },
-        visibility,
-      ),
+      ...unknownComponentFindings(visibleNodes, scope, visibility),
+      ...partFindings(visibleNodes, scope, visibility),
     ];
     if (blocking.length > 0) {
       emit(

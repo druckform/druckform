@@ -5,6 +5,7 @@ import { chartDataFormat, resolveChartColumns } from "../chart/validate.js";
 import { chartWords } from "../chart/words.js";
 import { CODE_PREAMBLE } from "../code/preamble.js";
 import { codeFileElement } from "../code/source.js";
+import { isPart, partInTextMessage } from "../component/part.js";
 import { DocumentError } from "../parse/document-error.js";
 import { applyFrontmatterDataDefaults, applyFrontmatterDefaults } from "../parse/frontmatter.js";
 import { loadGlossary } from "../parse/glossary.js";
@@ -28,11 +29,13 @@ import type {
   ResolvedComponentEntry,
   ResolvedTemplate,
   SourceMap,
+  SourceMapEntry,
   StyleConfig,
   Visibility,
 } from "../sdk/types.js";
 import { colorName, compileStyle, tokenMacro } from "../style/compiler.js";
 import { missingRefType } from "../template/ref-type.js";
+import { copiesOf } from "./child-lines.js";
 import {
   documentSettings,
   engineCore,
@@ -193,6 +196,24 @@ export function composeDocument(
       `Template '${template.name}' is missing the built-in 'document' shell component. Templates must extend 'base'.`,
     );
   }
+  // Every part is rendered once; the page layout decides where it goes.
+  const parts = Object.fromEntries(
+    Object.entries(template.components)
+      .filter(([, entry]) => isPart(entry.def))
+      .map(([name, entry]) => {
+        const latex = entry.def.render({}, "", ctxFor(entry));
+        // A component in TypeScript can return anything.
+        if (typeof latex !== "string") {
+          throw new Error(`The part '${name}' must return text; return "" to print nothing.`);
+        }
+        if (latex.includes(BODY_MARKER)) {
+          throw new Error(
+            `The part '${name}' must not contain ${BODY_MARKER}: only the page layout places the text of the document.`,
+          );
+        }
+        return [name, latex];
+      }),
+  );
   const documentclass = "article"; // Phase 3: overridable via params/frontmatter
   const layout: DocumentLayout = {
     kind: "document",
@@ -200,6 +221,7 @@ export function composeDocument(
     stylePreamble,
     componentPreamble,
     frontmatter,
+    parts,
   };
   const shellCtx = ctxFor(docEntry);
   const shell = docEntry.def.render({}, "", shellCtx, layout);
@@ -241,8 +263,40 @@ export function composeDocument(
     }
   }
 
+  /**
+   * Tracks the lines of a component. `children` is what it got as content, already tracked
+   * from the line after `before` on: these entries move to where the component printed it.
+   */
+  function trackComponent(
+    latex: string,
+    children: string,
+    before: number,
+    block: ComponentBlock,
+  ): void {
+    const first = before + PREAMBLE_LINES + 1;
+    const inside: Array<{ offset: number; entry: SourceMapEntry }> = [];
+    for (let offset = 0; offset < lineCounter - before; offset++) {
+      const entry = sourceMap.get(first + offset);
+      if (entry) inside.push({ offset, entry });
+      sourceMap.delete(first + offset);
+    }
+    lineCounter = before;
+    trackLines(latex, block.name, block.sourceLine, block.sourceFile);
+    for (const line of copiesOf(latex, children)) {
+      for (const { offset, entry } of inside) sourceMap.set(first + line + offset, entry);
+    }
+  }
+
   function renderNodes(nodes: ASTNode[]): string {
-    return nodes.map(renderNode).join("\n");
+    return nodes
+      .map((node) => {
+        const before = lineCounter;
+        const latex = renderNode(node);
+        // Also counts the empty line of a node that prints nothing and tracks no line.
+        lineCounter = before + latex.split("\n").length;
+        return latex;
+      })
+      .join("\n");
   }
 
   function renderNode(node: ASTNode): string {
@@ -252,12 +306,15 @@ export function composeDocument(
       let text = node.content;
       const placeholders = new Map<string, string>();
       let idx = 0;
+      // Longer when the text itself contains it, which must be printed as written.
+      let stem = "DRUCKFORMDIAGRAM";
+      while (text.includes(stem)) stem += "X";
       for (const [fence, { pdfPath, maxHeight }] of diagramMap) {
         // Placeholder must survive mdToLatex's escapeTeX untouched: letters and
         // digits only (no `_` — escapeTeX turns `_` into `\_`, which would break
         // the post-pass replaceAll below). The `END` terminator keeps no index a
         // prefix of another (e.g. "...1END" never matches inside "...10END").
-        const placeholder = `DRUCKFORMDIAGRAM${idx++}END`;
+        const placeholder = `${stem}${idx++}END`;
         const heightArg = maxHeight ?? "\\druckDiagramMaxHeight";
         placeholders.set(
           placeholder,
@@ -283,7 +340,7 @@ export function composeDocument(
       });
       // Replace placeholders with actual LaTeX after escaping
       for (const [placeholder, latexCmd] of placeholders) {
-        latex = latex.replaceAll(placeholder, latexCmd);
+        latex = latex.replaceAll(placeholder, () => latexCmd);
       }
       trackLines(latex, "text", node.sourceLine, node.sourceFile);
       return latex;
@@ -330,6 +387,7 @@ export function composeDocument(
       return renderNodes(block.children);
     }
     if (block.name === "draft") {
+      const before = lineCounter;
       const children = renderNodes(block.children);
       const note = block.params.note?.trim();
       const todo = template.components.todo;
@@ -339,12 +397,16 @@ export function composeDocument(
           escapeTeX(note),
           ctxFor(todo, block.sourceFile),
         );
-        return `${marker}\n\n${children}`;
+        const latex = `${marker}\n\n${children}`;
+        trackComponent(latex, children, before, block);
+        return latex;
       }
       return children;
     }
     if (block.name === "raw") {
-      return block.params.format === "latex" ? (block.rawBody ?? "") : "";
+      const latex = block.params.format === "latex" ? (block.rawBody ?? "") : "";
+      trackLines(latex, "raw", block.sourceLine, block.sourceFile);
+      return latex;
     }
 
     const entry = template.components[block.name];
@@ -356,15 +418,17 @@ export function composeDocument(
       );
     }
 
+    if (isPart(entry.def)) {
+      throw new DocumentError(partInTextMessage(block.name), blockFile, block.sourceLine);
+    }
+
     // A chart's body is its data, handed over as a payload instead of rendered children.
     const isChart =
       entry.def.meta.chartData === true &&
       isTodoDirective(block.name, template.components, "chart");
 
-    // Render children first (children track their own lines)
-    const preChildCounter = lineCounter;
+    const before = lineCounter;
     const childLatex = isChart ? "" : renderNodes(block.children);
-    const childLineCount = lineCounter - preChildCounter;
 
     // Merge defaults with explicit params; engine attributes (from either) never reach components.
     const mergedParams = stripEngineAttrs({ ...entry.defaults, ...block.params });
@@ -389,19 +453,7 @@ export function composeDocument(
           isChart ? chartData(block, mergedParams, entry, blockFile) : undefined,
         );
 
-    // Track only the lines added by this component's own template wrapper
-    // (total lines minus the embedded child lines to avoid double-counting)
-    const totalLatexLines = latex.split("\n").length;
-    const componentOwnLines = Math.max(0, totalLatexLines - childLineCount);
-    for (let i = 0; i < componentOwnLines; i++) {
-      lineCounter++;
-      sourceMap.set(lineCounter + PREAMBLE_LINES, {
-        componentName: block.name,
-        sourceLine: block.sourceLine,
-        ...(block.sourceFile ? { sourceFile: block.sourceFile } : {}),
-      });
-    }
-
+    trackComponent(latex, childLatex, before, block);
     return latex;
   }
 
@@ -466,7 +518,17 @@ export function composeDocument(
   }
 
   const body = renderNodes(doc.nodes);
-  const tex = full.replace(BODY_MARKER, body);
+  // Functions as replacements: in a string, `$$` or `$'` would have a meaning.
+  const tex = full.replace(BODY_MARKER, () => body);
+
+  // Everything around the body comes from the page layout, its parts or a preamble.
+  const bodyEnd = PREAMBLE_LINES + body.split("\n").length;
+  const lineCount = tex.split("\n").length;
+  for (let line = 1; line <= lineCount; line++) {
+    if (line <= PREAMBLE_LINES || line > bodyEnd) {
+      sourceMap.set(line, { componentName: "document" });
+    }
+  }
 
   return { tex, sourceMap, readable };
 }
