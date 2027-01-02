@@ -50,7 +50,7 @@ Fonts of your computer aren't in it. [Styles](../design/styles.md#fonts) explain
 
 | Variable | Example | Effect |
 |---|---|---|
-| `DRUCK_DOCKER_IMAGE` | `registry.example.com/druckform:0.8.0` | uses this image |
+| `DRUCK_DOCKER_IMAGE` | `registry.example.com/druckform:0.9.0` | uses this image |
 | `DRUCK_DOCKER_PLATFORM` | `linux/amd64` | sets the platform |
 
 If a kit needs LaTeX packages, `druck kit install` prepares an extra image with them on your computer. `druck kit prune` deletes those that no project needs.
@@ -60,7 +60,7 @@ If a kit needs LaTeX packages, `druck kit install` prepares an extra image with 
 You don't need Node for this. The image starts `druck`, so write the command and its options after the name of the image:
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.8.0 render menu.md
+docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.9.0 render menu.md
 ```
 
 `-v "$PWD:/work"` gives the container the current folder, and `menu.pdf` appears there. The container sees nothing outside of this folder, so start in the folder of the project. Use a new container for each render, as `--rm` does. In a container that keeps running, a document can change the downloaded LaTeX packages for the documents after it. On Linux, the PDF belongs to the user `root`. The option `--user` of Docker doesn't work with this image.
@@ -77,8 +77,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.8.0 lint offer.md --strict
-      - run: docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.8.0 render offer.md
+      - run: docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.9.0 lint offer.md --strict
+      - run: docker run --rm -v "$PWD:/work" ghcr.io/druckform/druckform:0.9.0 render offer.md
       - uses: actions/upload-artifact@v7
         with:
           name: offer
@@ -93,7 +93,7 @@ If the project uses kits, install them first. This needs Node and the `druck` co
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: npm install -g @druckform/core@0.8.0
+      - run: npm install -g @druckform/core@0.9.0
       - run: druck kit install
       - run: druck render offer.md
 ```
