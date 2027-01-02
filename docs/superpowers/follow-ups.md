@@ -36,6 +36,9 @@ sentence named after the arrow changes or goes. The most important ones come fir
 - Characters that the font lacks leave a gap without a warning, for example Cyrillic in the default font.
   XeTeX writes "Missing character" into the log, so druckform can report them. Worth fixing before the
   website launch. → `write/text.md`, "Special characters".
+- A long word or web address in the text can run over the margin, even over the edge of the paper, without
+  a warning. TeX writes "Overfull \hbox" into the log, so druckform can report it. → the letter kit's
+  README, "If you get a message instead of a PDF".
 - Straight double quotes print as two closing quotes. → `write/text.md`, "Special characters".
 - Lint misses missing images, and an SVG or WebP image in a document stops the render. → the introduction
   of `write/figures.md`, and `reference/errors.md`, "Images and diagrams".

@@ -146,7 +146,7 @@ it("accepts {{part.x}} as a slot of document only", …);
 - Produces: `words(pdf, page?)` → `{ text, x, y, right, bottom }[]` in mm from the top left; `marks(pdf, page?)` → vertical positions in mm of short lines at the left edge; `pageCount(pdf)`
 
 - [ ] **Step 1:** `package.json` after the model of `../druckform-consulting-kit`: name `@druckform/letter-kit`, version `1.0.0`, MIT, `files` `["kit.yaml", "templates", "README.md", "LICENSE"]`, `druckform: { versions: ["0.9"], permissions: {} }`, dev dependency `@druckform/core` `^0.9.0`.
-- [ ] **Step 2:** `scripts/use-local-druckform.sh <druckform folder>` packs a build in a temporary copy whose `package.json` says `0.9.0`, installs it with `npm install --no-save --no-package-lock`, and prints the `DRUCK_BIN` line to use. It changes nothing in the druckform folder. Delete the script in task 10.
+- [ ] **Step 2:** `scripts/use-local-druckform.sh <druckform folder>` packs a build in a temporary copy whose `package.json` says `0.9.0`, installs it with `npm install --no-save --no-package-lock`, and prints the `DRUCK_BIN` line to use. It changes nothing in the druckform folder. The script stays in the repository and takes the version as its second argument.
 - [ ] **Step 3:** `template.yaml`: `extends: base`, every key of the spec under `frontmatter` with default `""`, `format` with `din-b`, `marks` with `"true"`. `document.ts` is a stub that prints the text.
 - [ ] **Step 4:** Smoke test: a one-line letter renders, `words` finds its text at a plausible place, a measured test line at 105 mm is found within 0.5 mm. Run. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: kit skeleton and tools that measure a PDF`
@@ -279,6 +279,6 @@ export function readKeys(fm: Record<string, string>): LetterKeys; // throws with
 - [ ] **Step 1 (agent):** Render two letters for the envelope test, `din-a` and `din-b`, and write down what to check: print at 100%, measure 105 mm to the first fold mark, fold, put the letter into a window envelope, push it to each side. The whole address and the return address stay visible, and nothing else does.
 - [ ] **Step 2 (owner):** The test. If something is hidden, correct the format and repeat.
 - [ ] **Step 3 (owner):** Publish a consulting kit that lists 0.9, then druckform 0.9.0, as in `.github/workflows/README.md`.
-- [ ] **Step 4 (agent):** In the kit: delete `scripts/use-local-druckform.sh`, install druckform 0.9.0 from npm, write the lock file, run all checks with the published Docker image too. Commit `chore: use the released druckform`.
+- [ ] **Step 4 (agent):** In the kit: install druckform 0.9.0 from npm, write the lock file, run all checks with the published Docker image too. `scripts/use-local-druckform.sh` stays, for tests with a druckform that isn't on npm. Commit `chore: use the released druckform`.
 - [ ] **Step 5 (owner):** Create `druckform/letter-kit` on GitHub, push, publish 1.0.0 by hand, set up the trusted publisher.
 - [ ] **Step 6 (agent):** Update "Release order" in druckform's `.github/workflows/README.md`: the letter kit exists. Then start task 11 of the website plan.

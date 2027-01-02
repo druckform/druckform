@@ -262,7 +262,9 @@ druck render letter.md --template catering --out catering.pdf
 
 Both PDFs have the same layout, and only the letterhead differs.
 
-A part has no options and no content. It can use the keys from the start of the document, such as `{{fm.date}}`, and `preamble`. A document can't write `::letterhead`, and only templates can have parts, so the components of a project or a kit can't be one. The templates in a kit can have them.
+A part has no options and no content. It can use the keys from the start of the document, such as `{{fm.date}}`, and `preamble`. Give such a key a default in `template.yaml`, for example `date: { default: "" }`. Without one, a document that has no date prints "fm.date", and `druck doctor` doesn't report it.
+
+A document can't write `::letterhead`, and only templates can have parts, so the components of a project or a kit can't be one. The templates in a kit can have them.
 
 In TypeScript, a part has `form: "part" as const` in `meta`, `acceptsChildren: false` and `schema = z.object({})`. A layout in TypeScript finds the LaTeX code of the part in `element.parts.letterhead`.
 
