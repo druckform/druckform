@@ -165,7 +165,7 @@ Raise `version` in `package.json`, then check, pack and share the kit again.
 
 ```json
 {
-  "druckform": { "versions": ["0.8"] }
+  "druckform": { "versions": ["0.9"] }
 }
 ```
 
@@ -202,7 +202,7 @@ If a component loads a LaTeX package with `\usepackage`, list the package in `pa
 
 ```json
 {
-  "druckform": { "versions": ["0.8"], "latex": ["lipsum"] }
+  "druckform": { "versions": ["0.9"], "latex": ["lipsum"] }
 }
 ```
 
@@ -216,7 +216,7 @@ Code can read the files of the kit. It can't write files, start programs, use th
 
 ```json
 {
-  "druckform": { "versions": ["0.8"], "permissions": { "network": true } }
+  "druckform": { "versions": ["0.9"], "permissions": { "network": true } }
 }
 ```
 

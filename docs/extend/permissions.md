@@ -63,7 +63,7 @@ In a kit, `package.json` declares the same keys:
 
 ```json
 {
-  "druckform": { "versions": ["0.8"], "permissions": { "readProject": true } }
+  "druckform": { "versions": ["0.9"], "permissions": { "readProject": true } }
 }
 ```
 
@@ -134,7 +134,7 @@ projects:
 ```bash
 docker run --rm -v "$PWD:/work" \
   -v "$HOME/ci-approvals:/approvals:ro" -e DRUCKFORM_HOME=/approvals \
-  ghcr.io/druckform/druckform:0.8.0 render offer.md
+  ghcr.io/druckform/druckform:0.9.0 render offer.md
 ```
 
 The file has to allow everything that `permissions` in `druckform.yaml` asks for. Otherwise the render stops.

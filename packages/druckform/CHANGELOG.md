@@ -1,5 +1,20 @@
 # @druckform/core
 
+## 0.9.0
+
+### Minor Changes
+
+- 952fafa: Templates can change the letterhead, the footer or another part of a page layout without replacing the layout. A component with `form: part` draws the part, the page layout places it with `{{part.letterhead}}` or `element.parts.letterhead`, and a template that builds on this one redraws it with a file of the same name. `druck doctor` reports parts that are missing or never placed. `druck components --json` can list the new `form` `part`, and `contractVersion` is `4`.
+
+### Patch Changes
+
+- 47f57a1: The README and the packaged skills link to the new documentation pages on GitHub. The druckform skill
+  names only the chart colours that work.
+- 5c26706: A dollar sign directly before an apostrophe or a backtick, as in `5$'s`, no longer makes the text after it disappear from the PDF or the text before it appear twice. Two dollar signs in a row in code and raw LaTeX are kept, and raw LaTeX inside a YAML component is no longer searched for slots such as `{{fm.title}}`.
+- 5fd2f31: Errors from LaTeX name the right line of the document when the mistake is inside a component or a `:::raw` block. Messages with umlauts and other special characters are readable and appear once.
+- d6769ab: The Docker image includes the sans serif font Latin Modern Sans, so documents that use it render without internet.
+- 47f57a1: The Docker image uses the MIT edition of PlantUML.
+
 ## 0.8.0
 
 ### Minor Changes
